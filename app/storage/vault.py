@@ -14,6 +14,7 @@ Reglas:
 
 from __future__ import annotations
 
+import json
 from datetime import date
 from pathlib import Path
 from typing import Any, Iterable
@@ -38,13 +39,10 @@ from app.storage.fs import (
 )
 
 from app.core.report_models import (
-    BalanceResumen,
-    ItemResumen,
     ReporteDiario,
     ReporteMensual,
     ReporteSemanal,
 )
-from app.core.results import Fuente, Nutrientes
 
 # ---------------------------------------------------------------------------
 # Meses sin acentos, para rutas portables
@@ -92,6 +90,49 @@ def _dump_items(items: Iterable[dict[str, Any]]) -> str:
     return "\n".join(out)
 
 
+_DATOS_REPORTE_ENCABEZADO = "## Datos de la aplicación"
+_DATOS_REPORTE_FENCE = "```json"
+
+
+def _lineas_datos_reporte(modelo: Any) -> list[str]:
+    """Bloque JSON que permite reconstruir el reporte sin parsear tablas."""
+    payload = modelo.model_dump(mode="json")
+    return [
+        "",
+        _DATOS_REPORTE_ENCABEZADO,
+        "",
+        _DATOS_REPORTE_FENCE,
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        "```",
+    ]
+
+
+def _leer_datos_reporte(text: str) -> dict[str, Any]:
+    """Extrae y valida el bloque JSON de un reporte generado por la app."""
+    idx = text.rfind(_DATOS_REPORTE_ENCABEZADO)
+    if idx == -1:
+        raise VaultError(
+            "El reporte no contiene el bloque de datos de la aplicación. "
+            "Regenéralo con los comandos /reporte."
+        )
+    resto = text[idx:]
+    inicio = resto.find(_DATOS_REPORTE_FENCE)
+    if inicio == -1:
+        raise VaultError("El bloque de datos del reporte no tiene apertura ```json.")
+    inicio += len(_DATOS_REPORTE_FENCE)
+    fin = resto.find("```", inicio)
+    if fin == -1:
+        raise VaultError("El bloque de datos del reporte no tiene cierre.")
+    raw = resto[inicio:fin].strip()
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise VaultError(f"Los datos del reporte no son JSON válido: {exc}") from exc
+    if not isinstance(data, dict):
+        raise VaultError("Los datos del reporte no son un objeto JSON.")
+    return data
+
+
 def _parse_items(body: str, *, id_key: str = "id") -> list[dict[str, Any]]:
     """Parsea secciones '## id' + ```yaml ... ``` y devuelve dicts con id."""
     items: list[dict[str, Any]] = []
@@ -130,6 +171,9 @@ def _parse_items(body: str, *, id_key: str = "id") -> list[dict[str, Any]]:
 # Vault
 # ---------------------------------------------------------------------------
 class Vault:
+    # Claves de frontmatter que no forman parte del modelo y se ignoran al leer.
+    _META_IGNORADAS = {"tipo", "version"}
+
     def __init__(
         self,
         data_dir: Path,
@@ -161,9 +205,6 @@ class Vault:
     @property
     def recetas_path(self) -> Path:
         return self.data_dir / "02-Alimentos" / "recetas.md"
-
-        # Claves de frontmatter que no forman parte del modelo y se ignoran al leer.
-    _META_IGNORADAS = {"tipo", "version"}
 
     def _read_typed(self, path: Path, model: type, default: Any = None) -> Any:
         if not path.exists():
@@ -636,6 +677,7 @@ class Vault:
             lines.append("")
             for n in r.notas:
                 lines.append(f"- {n}")
+        lines.extend(_lineas_datos_reporte(r))
         body = "\n".join(lines) + "\n"
         text = frontmatter.dump(meta, body)
         atomic_write_text(path, text)
@@ -645,23 +687,18 @@ class Vault:
         path = self._reporte_diario_path(d)
         if not path.exists():
             return None
-        text = read_text(path)
-        meta, _ = frontmatter.parse(text)
-        meta.pop("tipo", None)
-        meta.pop("fecha", None)
-        fuente_str = meta.pop("fuente", "desconocido")
         try:
-            fuente = Fuente(fuente_str)
-        except ValueError:
-            fuente = Fuente.DESCONOCIDO
-        return ReporteDiario(
-            fecha=d,
-            items=[],
-            totales=Nutrientes(),
-            balance=BalanceResumen(fuente=fuente),
-            fuente=fuente,
-            notas=["Leído desde Markdown; regenera para detalles completos."],
-        )
+            data = _leer_datos_reporte(read_text(path))
+            reporte = ReporteDiario.model_validate(data)
+            if reporte.fecha != d:
+                raise VaultError(
+                    f"El reporte guardado es de {reporte.fecha} y se pidió {d}."
+                )
+            return reporte
+        except VaultError:
+            raise
+        except Exception as exc:
+            raise VaultError(f"No se pudo leer el reporte diario {d}: {exc}") from exc
 
     def write_reporte_semanal(self, r: ReporteSemanal) -> Path:
         # Semana ISO
@@ -731,6 +768,7 @@ class Vault:
             lines.append("")
             for n in r.notas:
                 lines.append(f"- {n}")
+        lines.extend(_lineas_datos_reporte(r))
         body = "\n".join(lines) + "\n"
         text = frontmatter.dump(meta, body)
         atomic_write_text(path, text)
@@ -740,34 +778,22 @@ class Vault:
         path = self._reporte_semanal_path(anio, semana)
         if not path.exists():
             return None
-        text = read_text(path)
-        meta, _ = frontmatter.parse(text)
-        meta.pop("tipo", None)
-        desde_str = meta.pop("desde", None)
-        hasta_str = meta.pop("hasta", None)
-        meta.pop("anio", None)
-        meta.pop("semana", None)
-        dias_con = int(meta.pop("dias_con_datos", 0))
-        dias_sin = int(meta.pop("dias_sin_datos", 0))
-        entrenados = int(meta.pop("dias_entrenados", 0))
-        fuente_str = meta.pop("fuente", "desconocido")
         try:
-            fuente = Fuente(fuente_str)
-        except ValueError:
-            fuente = Fuente.DESCONOCIDO
-        if desde_str is None or hasta_str is None:
-            return None
-        return ReporteSemanal(
-            desde=date.fromisoformat(str(desde_str)),
-            hasta=date.fromisoformat(str(hasta_str)),
-            dias_con_datos=dias_con,
-            dias_sin_datos=dias_sin,
-            dias_entrenados=entrenados,
-            promedios=Nutrientes(),
-            balance_promedio=BalanceResumen(fuente=fuente),
-            fuente=fuente,
-            notas=["Leído desde Markdown; regenera para detalles completos."],
-        )
+            data = _leer_datos_reporte(read_text(path))
+            reporte = ReporteSemanal.model_validate(data)
+            iso = reporte.desde.isocalendar()
+            if (iso[0], iso[1]) != (anio, semana):
+                raise VaultError(
+                    f"El reporte guardado es de {iso[0]}-W{iso[1]:02d} "
+                    f"y se pidió {anio}-W{semana:02d}."
+                )
+            return reporte
+        except VaultError:
+            raise
+        except Exception as exc:
+            raise VaultError(
+                f"No se pudo leer el reporte semanal {anio}-W{semana:02d}: {exc}"
+            ) from exc
 
     def write_reporte_mensual(self, r: ReporteMensual) -> Path:
         anio = r.desde.year
@@ -839,6 +865,7 @@ class Vault:
             lines.append("")
             for n in r.notas:
                 lines.append(f"- {n}")
+        lines.extend(_lineas_datos_reporte(r))
         body = "\n".join(lines) + "\n"
         text = frontmatter.dump(meta, body)
         atomic_write_text(path, text)
@@ -848,33 +875,18 @@ class Vault:
         path = self._reporte_mensual_path(anio, mes)
         if not path.exists():
             return None
-        text = read_text(path)
-        meta, _ = frontmatter.parse(text)
-        meta.pop("tipo", None)
-        desde_str = meta.pop("desde", None)
-        hasta_str = meta.pop("hasta", None)
-        meta.pop("anio", None)
-        meta.pop("mes", None)
-        dias_con = int(meta.pop("dias_con_datos", 0))
-        dias_sin = int(meta.pop("dias_sin_datos", 0))
-        entrenados = int(meta.pop("dias_entrenados", 0))
-        consistencia = meta.pop("consistencia_pct", None)
-        fuente_str = meta.pop("fuente", "desconocido")
         try:
-            fuente = Fuente(fuente_str)
-        except ValueError:
-            fuente = Fuente.DESCONOCIDO
-        if desde_str is None or hasta_str is None:
-            return None
-        return ReporteMensual(
-            desde=date.fromisoformat(str(desde_str)),
-            hasta=date.fromisoformat(str(hasta_str)),
-            dias_con_datos=dias_con,
-            dias_sin_datos=dias_sin,
-            dias_entrenados=entrenados,
-            consistencia_pct=consistencia,
-            promedios=Nutrientes(),
-            balance_promedio=BalanceResumen(fuente=fuente),
-            fuente=fuente,
-            notas=["Leído desde Markdown; regenera para detalles completos."],
-        )
+            data = _leer_datos_reporte(read_text(path))
+            reporte = ReporteMensual.model_validate(data)
+            if (reporte.desde.year, reporte.desde.month) != (anio, mes):
+                raise VaultError(
+                    f"El reporte guardado es de {reporte.desde.year}-"
+                    f"{reporte.desde.month:02d} y se pidió {anio}-{mes:02d}."
+                )
+            return reporte
+        except VaultError:
+            raise
+        except Exception as exc:
+            raise VaultError(
+                f"No se pudo leer el reporte mensual {anio}-{mes:02d}: {exc}"
+            ) from exc

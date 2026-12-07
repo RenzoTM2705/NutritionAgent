@@ -6,7 +6,7 @@ Comandos locales: /hoy, /ayuda, /salir. El resto va al modelo.
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from typing import Optional
 from rich.prompt import Confirm, Prompt
 
@@ -14,9 +14,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 
-from app.agent.operations import AltaAlimentoOp, EditarItemOp
-from app.models.domain import Alimento, ItemComida
-
+from app.core.nutrition import calcular_item
 from app.core.reports import (
     generar_reporte_diario,
     generar_reporte_mensual,
@@ -32,13 +30,14 @@ from app.setup.console import (
 )
 from app.setup.wizard import SetupInput, aplicar_setup, perfil_existente
 from app.models.domain import (
+    ActividadDia,
     ActividadHabitual,
     Alimento,
+    ItemComida,
     Objetivos,
     Perfil,
     Receta,
     RegistroDiario,
-    ActividadDia,
 )
 
 from app.agent.interpreter import interpretar
@@ -198,7 +197,7 @@ def _confirmar_registrar_actividad(console: Console, op: RegistrarActividadOp) -
         table.add_row(k, str(v))
     console.print(table)
     return Confirm.ask(
-        "Ya hay actividad registrada hoy. ¿Sobrescribir?",
+        "Ya hay actividad registrada para ese día. ¿Sobrescribir?",
         default=False,
         console=console,
     )
@@ -292,9 +291,6 @@ def _ejecutar_operacion(
             )
             return registro, False
         item_actual = reg.items[op.indice - 1]
-        if not _confirmar_editar_item(console, item_actual, op):
-            console.print("[dim]Edición cancelada.[/dim]")
-            return registro, False
         update: dict = {}
         if op.cantidad is not None:
             update["cantidad"] = op.cantidad
@@ -303,6 +299,11 @@ def _ejecutar_operacion(
         if op.etiqueta is not None:
             update["etiqueta"] = op.etiqueta if op.etiqueta != "" else None
         item_nuevo = item_actual.model_copy(update=update)
+        # Valida la edición antes de confirmar: un item incalculable no se guarda.
+        calcular_item(item_nuevo, vault)
+        if not _confirmar_editar_item(console, item_actual, op):
+            console.print("[dim]Edición cancelada.[/dim]")
+            return registro, False
         nuevos = list(reg.items)
         nuevos[op.indice - 1] = item_nuevo
         reg_nuevo = reg.model_copy(update={"items": nuevos})
@@ -328,7 +329,7 @@ def _ejecutar_operacion(
                 notas=op.notas,
             )
             vault.add_alimento(alimento)
-        except Exception as exc:
+        except (ValueError, VaultError) as exc:
             console.print(f"[red]No se pudo dar de alta el alimento: {exc}[/red]")
             return registro, False
         console.print(f"[green]Alimento agregado: {op.id}[/green]")
@@ -372,7 +373,7 @@ def _ejecutar_operacion(
                     console.print(
                         f"[dim]Balance no calculable ({bal.fuente.value}).[/dim]"
                     )
-        except Exception as exc:
+        except (VaultError, NutritionError) as exc:
             console.print(f"[dim]No se pudo calcular el balance: {exc}[/dim]")
         return reg_nuevo, True
 
@@ -385,9 +386,7 @@ def _ejecutar_operacion(
     return registro, False
 
 
-def _nuevo_registro(fecha: date, vault: Vault):
-    from app.models.domain import RegistroDiario
-
+def _nuevo_registro(fecha: date, vault: Vault) -> RegistroDiario:
     existente = vault.read_registro(fecha)
     return existente or RegistroDiario(fecha=fecha)
 
@@ -470,7 +469,7 @@ def _mostrar_recetas(console: Console, recetas: list[Receta]) -> None:
     console.print(table)
 
 
-def _manejar_configurar(vault: Vault, console: Console, client: OllamaClient) -> None:
+def _manejar_configurar(vault: Vault, console: Console) -> None:
     if perfil_existente(vault):
         if not Prompt.ask(
             "Ya hay un perfil. ¿Sobrescribir? (s/N)",
@@ -583,7 +582,11 @@ def _mostrar_resumen_reporte_mensual(console: Console, r) -> None:
 
 
 def run_loop(vault: Vault, client: OllamaClient, console: Console) -> int:
-    """Bucle conversacional. Devuelve código de salida."""
+    """Bucle conversacional. Devuelve código de salida.
+
+    Ningún error de almacenamiento, cálculo o archivo debe cerrar el bucle:
+    se informa al usuario y se continúa con la sesión.
+    """
     console.print(
         Panel.fit(
             "Bienvenido a NutricionAgent.\n"
@@ -593,7 +596,11 @@ def run_loop(vault: Vault, client: OllamaClient, console: Console) -> int:
     )
 
     fecha_actual = date.today()
-    registro = _nuevo_registro(fecha_actual, vault)
+    try:
+        registro = _nuevo_registro(fecha_actual, vault)
+    except VaultError as exc:
+        console.print(f"[red]No se pudo leer el registro de hoy: {exc}[/red]")
+        registro = RegistroDiario(fecha=fecha_actual)
 
     while True:
         try:
@@ -606,104 +613,121 @@ def run_loop(vault: Vault, client: OllamaClient, console: Console) -> int:
         if not linea:
             continue
 
-        if linea in ("/salir", "/exit", "/quit"):
-            console.print("[dim]Hasta luego.[/dim]")
-            return 0
-        if linea == "/ayuda":
-            console.print(Panel(_AYUDA, border_style="cyan"))
-            continue
-        if linea == "/hoy":
-            registro = _nuevo_registro(fecha_actual, vault)
-            _mostrar_items(console, registro, vault)
-            _mostrar_totales(console, registro, vault)
-            continue
-
-        if linea == "/reporte":
-            from datetime import date as _d
-            hoy = _d.today()
-            r = generar_reporte_diario(hoy, vault)
-            path = vault.write_reporte_diario(r)
-            rel = path.relative_to(vault.data_dir)
-            _mostrar_resumen_reporte_diario(console, r)
-            console.print(f"[dim]Guardado en {rel}[/dim]")
-            continue
-
-        if linea == "/reporte-semana":
-            from datetime import date as _d, timedelta as _td
-            hoy = _d.today()
-            desde = hoy - _td(days=6)
-            r = generar_reporte_semanal(desde, hoy, vault)
-            path = vault.write_reporte_semanal(r)
-            rel = path.relative_to(vault.data_dir)
-            _mostrar_resumen_reporte_semanal(console, r)
-            console.print(f"[dim]Guardado en {rel}[/dim]")
-            continue
-
-        if linea == "/reporte-mes":
-            from datetime import date as _d
-            hoy = _d.today()
-            r = generar_reporte_mensual(hoy.year, hoy.month, vault)
-            path = vault.write_reporte_mensual(r)
-            rel = path.relative_to(vault.data_dir)
-            _mostrar_resumen_reporte_mensual(console, r)
-            console.print(f"[dim]Guardado en {rel}[/dim]")
-            continue
-
-        if linea == "/perfil":
-            p = vault.read_perfil()
-            if p is None:
-                console.print("[dim]Sin perfil configurado.[/dim]")
-            else:
-                _mostrar_perfil(console, p)
-            continue
-        if linea == "/objetivos":
-            _mostrar_objetivos(console, vault.read_objetivos())
-            continue
-        if linea == "/actividad":
-            _mostrar_actividad(console, vault.read_actividad())
-            continue
-        if linea == "/alimentos":
-            _mostrar_alimentos(console, vault.read_alimentos())
-            continue
-        if linea == "/recetas":
-            _mostrar_recetas(console, vault.read_recetas())
-            continue
-        if linea == "/configurar":
-            _manejar_configurar(vault, console, client)
-            continue
-        if linea == "/modelo":
-            client = _manejar_modelo(console, client)
-            continue
-
-        # Cualquier línea que empiece por "/" y no sea un comando conocido
-        # se rechaza sin llamar al modelo.
-        if linea.startswith("/"):
-            console.print(
-                f"[yellow]Comando no reconocido: {linea}[/yellow]\n"
-                "Usa /ayuda para ver los comandos disponibles."
-            )
-            continue
-
-        # Lenguaje natural
         try:
-            op = interpretar(linea, vault=vault, client=client, registro=registro)
-        except OllamaError as exc:
-            console.print(
-                f"[red]Ollama no responde: {exc}[/red]\n"
-                "Comprueba que Ollama esté en ejecución."
-            )
-            continue
+            hoy = date.today()
+            if hoy != fecha_actual:
+                fecha_actual = hoy
+                try:
+                    registro = _nuevo_registro(fecha_actual, vault)
+                except VaultError as exc:
+                    console.print(f"[red]No se pudo cargar el nuevo día: {exc}[/red]")
+                    registro = RegistroDiario(fecha=fecha_actual)
+                console.print(f"[dim]Nuevo día: {fecha_actual.isoformat()}[/dim]")
 
-        try:
-            nuevo_reg, cambio = _ejecutar_operacion(op, registro, vault, console)
-        except (ReferenciaInexistente, IndexError, OperacionInvalida, NutritionError) as exc:
-            console.print(f"[red]Error: {exc}[/red]")
-            continue
-
-        if cambio:
-            try:
-                vault.write_registro(nuevo_reg)  # type: ignore[arg-type]
-            except VaultError as exc:
-                console.print(f"[red]No se pudo guardar el registro: {exc}[/red]")
+            if linea in ("/salir", "/exit", "/quit"):
+                console.print("[dim]Hasta luego.[/dim]")
+                return 0
+            if linea == "/ayuda":
+                console.print(Panel(_AYUDA, border_style="cyan"))
                 continue
-        registro = nuevo_reg  # type: ignore[assignment]
+            if linea == "/hoy":
+                registro = _nuevo_registro(fecha_actual, vault)
+                _mostrar_items(console, registro, vault)
+                _mostrar_totales(console, registro, vault)
+                continue
+
+            if linea == "/reporte":
+                r = generar_reporte_diario(hoy, vault)
+                path = vault.write_reporte_diario(r)
+                rel = path.relative_to(vault.data_dir)
+                _mostrar_resumen_reporte_diario(console, r)
+                console.print(f"[dim]Guardado en {rel}[/dim]")
+                continue
+
+            if linea == "/reporte-semana":
+                desde = hoy - timedelta(days=6)
+                r = generar_reporte_semanal(desde, hoy, vault)
+                path = vault.write_reporte_semanal(r)
+                rel = path.relative_to(vault.data_dir)
+                _mostrar_resumen_reporte_semanal(console, r)
+                console.print(f"[dim]Guardado en {rel}[/dim]")
+                continue
+
+            if linea == "/reporte-mes":
+                r = generar_reporte_mensual(hoy.year, hoy.month, vault)
+                path = vault.write_reporte_mensual(r)
+                rel = path.relative_to(vault.data_dir)
+                _mostrar_resumen_reporte_mensual(console, r)
+                console.print(f"[dim]Guardado en {rel}[/dim]")
+                continue
+
+            if linea == "/perfil":
+                p = vault.read_perfil()
+                if p is None:
+                    console.print("[dim]Sin perfil configurado.[/dim]")
+                else:
+                    _mostrar_perfil(console, p)
+                continue
+            if linea == "/objetivos":
+                _mostrar_objetivos(console, vault.read_objetivos())
+                continue
+            if linea == "/actividad":
+                _mostrar_actividad(console, vault.read_actividad())
+                continue
+            if linea == "/alimentos":
+                _mostrar_alimentos(console, vault.read_alimentos())
+                continue
+            if linea == "/recetas":
+                _mostrar_recetas(console, vault.read_recetas())
+                continue
+            if linea == "/configurar":
+                _manejar_configurar(vault, console)
+                continue
+            if linea == "/modelo":
+                client = _manejar_modelo(console, client)
+                continue
+
+            # Cualquier línea que empiece por "/" y no sea un comando conocido
+            # se rechaza sin llamar al modelo.
+            if linea.startswith("/"):
+                console.print(
+                    f"[yellow]Comando no reconocido: {linea}[/yellow]\n"
+                    "Usa /ayuda para ver los comandos disponibles."
+                )
+                continue
+
+            # Lenguaje natural
+            try:
+                op = interpretar(linea, vault=vault, client=client, registro=registro)
+            except OllamaError as exc:
+                console.print(
+                    f"[red]Ollama no responde: {exc}[/red]\n"
+                    "Comprueba que Ollama esté en ejecución."
+                )
+                continue
+
+            try:
+                nuevo_reg, cambio = _ejecutar_operacion(op, registro, vault, console)
+            except (
+                ReferenciaInexistente,
+                IndexError,
+                OperacionInvalida,
+                NutritionError,
+            ) as exc:
+                console.print(f"[red]Error: {exc}[/red]")
+                continue
+
+            if cambio:
+                try:
+                    vault.write_registro(nuevo_reg)  # type: ignore[arg-type]
+                except VaultError as exc:
+                    console.print(f"[red]No se pudo guardar el registro: {exc}[/red]")
+                    continue
+            registro = nuevo_reg  # type: ignore[assignment]
+
+        except VaultError as exc:
+            console.print(f"[red]Error de almacenamiento: {exc}[/red]")
+        except NutritionError as exc:
+            console.print(f"[red]Error de cálculo: {exc}[/red]")
+        except OSError as exc:
+            console.print(f"[red]Error de archivos: {exc}[/red]")

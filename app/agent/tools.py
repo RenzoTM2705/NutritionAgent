@@ -43,6 +43,8 @@ def agregar_item(
         unidad=unidad,
         etiqueta=etiqueta,
     )
+    # Valida la conversión de unidad antes de dejar el item en el registro.
+    calcular_item(item, vault)
     return registro.model_copy(
         update={"items": [*registro.items, item]}
     )
@@ -68,6 +70,8 @@ def agregar_item_receta(
         unidad=unidad,
         etiqueta=etiqueta,
     )
+    # Valida que la receta se pueda calcular antes de dejar el item registrado.
+    calcular_item(item, vault)
     return registro.model_copy(
         update={"items": [*registro.items, item]}
     )
