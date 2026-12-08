@@ -20,9 +20,10 @@ En desarrollo. Fases completadas:
 - **Fase 5** — Configuración inicial, agente conversacional, actividad y reportes.
 - **Fase 6** — Proveedores de IA, credenciales en el llavero del sistema y app de escritorio con vistas propias de registros, resúmenes y ajustes.
 
-Pendiente:
+Distribución:
 
-- **Distribución** — empaquetado sin consola (PyInstaller), instalador (Inno Setup) y prueba en limpio.
+- Empaquetado sin consola con PyInstaller e instalador con Inno Setup.
+- Pendiente: prueba completa en una máquina limpia.
 
 ## Requisitos
 
@@ -103,6 +104,26 @@ Scripts de humo contra servicios reales:
 python -m app._smoke_ollama   # contra Ollama
 python -m app._smoke_vault    # contra data/vault
 
+## Empaquetado (Windows)
+
+Compila primero la interfaz y después el ejecutable sin consola:
+
+cd desktop
+npm install
+npm run build
+cd ..
+
+.\.venv\Scripts\python.exe -m PyInstaller nutricionagent.spec --noconfirm
+
+El resultado queda en `dist\NutricionAgent\`. Para generar el instalador
+(requiere Inno Setup 6+):
+
+iscc installer.iss
+
+El instalador se crea en `dist\NutricionAgent-Setup-X.Y.Z.exe`.
+
+El ejecutable abre la app de escritorio. Para usar la CLI desde el mismo
+binario, define `NUTRICIONAGENT_CLI=1` en el entorno.
 
 ## Privacidad
 
