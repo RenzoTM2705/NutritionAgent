@@ -1,0 +1,458 @@
+"""API que expone la aplicación a la interfaz de escritorio.
+
+pywebview convierte cada método público de esta clase en una función
+JavaScript disponible en ``window.pywebview.api``. Todo devuelve un
+sobre ``{ok: true, ...}`` o ``{ok: false, error}`` para que la UI nunca
+se quede con una promesa rota.
+"""
+
+from __future__ import annotations
+
+import os
+from datetime import date
+from pathlib import Path
+from typing import Any, Callable
+
+from pydantic import BaseModel, ValidationError
+
+from app.agent.operations import (
+    AgregarItemOp,
+    AgregarRecetaOp,
+    EditarItemOp,
+    EliminarItemOp,
+    validar_operacion,
+)
+from app.bootstrap import AppContext
+from app.core.reports import (
+    generar_reporte_diario,
+    generar_reporte_mensual,
+    generar_reporte_semanal,
+)
+from app.models.domain import (
+    ActividadHabitual,
+    Alimento,
+    Objetivos,
+    Perfil,
+    Receta,
+    Unidad,
+)
+from app.security.credentials import (
+    CredentialError,
+    api_key_configurada,
+    borrar_api_key,
+    guardar_api_key,
+    keyring_disponible,
+)
+from app.services.agent_service import Resultado
+from app.settings_store import AjustesApp, COLUMNAS_ALIMENTOS
+
+PROVEEDORES = {
+    "ollama": "Ollama (local)",
+    "openai_compatible": "Compatible con OpenAI",
+    "ninguno": "Solo memoria (sin IA)",
+}
+
+
+def _dump(obj: Any) -> Any:
+    """Convierte modelos, fechas y resultados a JSON simple."""
+    if isinstance(obj, BaseModel):
+        return obj.model_dump(mode="json")
+    if isinstance(obj, date):
+        return obj.isoformat()
+    if isinstance(obj, list):
+        return [_dump(x) for x in obj]
+    if isinstance(obj, dict):
+        return {k: _dump(v) for k, v in obj.items()}
+    return obj
+
+
+class DesktopApi:
+    """Métodos invocables desde React."""
+
+    def __init__(self, ctx: AppContext) -> None:
+        self.ctx = ctx
+
+    # --- errores ---
+    @staticmethod
+    def _error(exc: Exception) -> dict[str, Any]:
+        return {"ok": False, "error": str(exc) or type(exc).__name__}
+
+    @staticmethod
+    def _ok(**data: Any) -> dict[str, Any]:
+        return {"ok": True, **data}
+
+    def _safe(self, fn: Callable[[], Any]) -> dict[str, Any]:
+        try:
+            return self._ok(data=_dump(fn()))
+        except (ValidationError, ValueError, OSError, RuntimeError, KeyError) as exc:
+            return self._error(exc)
+        except Exception as exc:  # proveedor, vault, cálculo…
+            return self._error(exc)
+
+    # --- estado general ---
+    def estado(self) -> dict[str, Any]:
+        return self._safe(
+            lambda: {
+                "fecha_hoy": self.ctx.servicio.fecha_hoy().isoformat(),
+                "hay_perfil": self.ctx.servicio.perfil() is not None,
+                "proveedor": self.ctx.servicio.estado_proveedor(),
+                "data_dir": str(self.ctx.data_dir),
+                "tema": self.ctx.ajustes.tema,
+            }
+        )
+
+    def fecha_hoy(self) -> dict[str, Any]:
+        return self._ok(data=self.ctx.servicio.fecha_hoy().isoformat())
+
+    # --- resumen y registros ---
+    def resumen_dia(self, fecha: str | None = None) -> dict[str, Any]:
+        return self._safe(lambda: self.ctx.servicio.resumen_dia(self._fecha(fecha)))
+
+    def items(self, fecha: str | None = None) -> dict[str, Any]:
+        return self._safe(lambda: self.ctx.servicio.items(self._fecha(fecha)))
+
+    def totales(self, fecha: str | None = None) -> dict[str, Any]:
+        return self._safe(
+            lambda: _dump(self.ctx.servicio.totales(self._fecha(fecha)))
+        )
+
+    # --- registro manual desde la UI ---
+    def agregar_item(
+        self,
+        alimento_id: str,
+        cantidad: float,
+        unidad: str,
+        etiqueta: str | None = None,
+        fecha: str | None = None,
+    ) -> dict[str, Any]:
+        def accion():
+            d = self._fecha(fecha)
+            op = AgregarItemOp(
+                tipo="agregar_item",
+                alimento_id=alimento_id,
+                cantidad=float(cantidad),
+                unidad=Unidad(unidad),
+                etiqueta=etiqueta or None,
+                fecha=d.isoformat(),
+            )
+            resultado = self.ctx.servicio.ejecutar(
+                op, self.ctx.servicio.registro(d)
+            )
+            return {"resultado": self._dump_resultado(resultado)}
+
+        return self._safe(accion)
+
+    def agregar_receta(
+        self,
+        receta_id: str,
+        cantidad: float,
+        etiqueta: str | None = None,
+        fecha: str | None = None,
+    ) -> dict[str, Any]:
+        def accion():
+            d = self._fecha(fecha)
+            op = AgregarRecetaOp(
+                tipo="agregar_receta",
+                receta_id=receta_id,
+                cantidad=float(cantidad),
+                etiqueta=etiqueta or None,
+                fecha=d.isoformat(),
+            )
+            resultado = self.ctx.servicio.ejecutar(
+                op, self.ctx.servicio.registro(d)
+            )
+            return {"resultado": self._dump_resultado(resultado)}
+
+        return self._safe(accion)
+
+    def editar_item(
+        self,
+        indice: int,
+        fecha: str | None = None,
+        cantidad: float | None = None,
+        unidad: str | None = None,
+        etiqueta: str | None = None,
+    ) -> dict[str, Any]:
+        def accion():
+            d = self._fecha(fecha)
+            op = EditarItemOp(
+                tipo="editar_item",
+                indice=int(indice),
+                cantidad=cantidad,
+                unidad=Unidad(unidad) if unidad else None,
+                etiqueta=etiqueta,
+                fecha=d.isoformat(),
+            )
+            resultado = self.ctx.servicio.ejecutar(
+                op, self.ctx.servicio.registro(d), confirmado=True
+            )
+            return {"resultado": self._dump_resultado(resultado)}
+
+        return self._safe(accion)
+
+    def eliminar_item(
+        self, indice: int, fecha: str | None = None
+    ) -> dict[str, Any]:
+        def accion():
+            d = self._fecha(fecha)
+            op = EliminarItemOp(
+                tipo="eliminar_item", indice=int(indice), fecha=d.isoformat()
+            )
+            resultado = self.ctx.servicio.ejecutar(
+                op, self.ctx.servicio.registro(d), confirmado=True
+            )
+            return {"resultado": self._dump_resultado(resultado)}
+
+        return self._safe(accion)
+
+    def historial(self, desde: str, hasta: str) -> dict[str, Any]:
+        return self._safe(
+            lambda: self.ctx.servicio.historial(
+                self._fecha(desde), self._fecha(hasta)
+            )
+        )
+
+    # --- perfil ---
+    def perfil(self) -> dict[str, Any]:
+        return self._safe(lambda: self.ctx.servicio.perfil())
+
+    def guardar_perfil(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def accion():
+            perfil = Perfil.model_validate(payload)
+            self.ctx.vault.write_perfil(perfil)
+            return perfil
+
+        return self._safe(accion)
+
+    def objetivos(self) -> dict[str, Any]:
+        return self._safe(lambda: self.ctx.servicio.objetivos())
+
+    def guardar_objetivos(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def accion():
+            obj = Objetivos.model_validate(payload)
+            self.ctx.vault.write_objetivos(obj)
+            return obj
+
+        return self._safe(accion)
+
+    def actividad(self) -> dict[str, Any]:
+        return self._safe(lambda: self.ctx.servicio.actividad())
+
+    def guardar_actividad(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def accion():
+            act = ActividadHabitual.model_validate(payload)
+            self.ctx.vault.write_actividad(act)
+            return act
+
+        return self._safe(accion)
+
+    # --- alimentos y recetas ---
+    def alimentos(self) -> dict[str, Any]:
+        return self._safe(lambda: self.ctx.servicio.alimentos())
+
+    def columnas_alimentos(self) -> dict[str, Any]:
+        def accion():
+            extra: list[str] = []
+            for a in self.ctx.servicio.alimentos():
+                for clave in a.extras:
+                    if clave not in extra:
+                        extra.append(clave)
+            return {
+                "base": list(COLUMNAS_ALIMENTOS),
+                "extras": extra,
+                "seleccionadas": self.ctx.ajustes.columnas_alimentos,
+            }
+
+        return self._safe(accion)
+
+    def guardar_alimento(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def accion():
+            alimento = Alimento.model_validate(payload)
+            actuales = self.ctx.vault.read_alimentos()
+            for i, existente in enumerate(actuales):
+                if existente.id == alimento.id:
+                    actuales[i] = alimento
+                    break
+            else:
+                actuales.append(alimento)
+            self.ctx.vault.write_alimentos(actuales)
+            return alimento
+
+        return self._safe(accion)
+
+    def eliminar_alimento(self, id_: str) -> dict[str, Any]:
+        return self._safe(lambda: {"eliminado": self.ctx.vault.remove_alimento(id_)})
+
+    def recetas(self) -> dict[str, Any]:
+        return self._safe(lambda: self.ctx.servicio.recetas())
+
+    def guardar_receta(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def accion():
+            receta = Receta.model_validate(payload)
+            actuales = self.ctx.vault.read_recetas()
+            for i, existente in enumerate(actuales):
+                if existente.id == receta.id:
+                    actuales[i] = receta
+                    break
+            else:
+                actuales.append(receta)
+            self.ctx.vault.write_recetas(actuales)
+            return receta
+
+        return self._safe(accion)
+
+    def eliminar_receta(self, id_: str) -> dict[str, Any]:
+        return self._safe(lambda: {"eliminado": self.ctx.vault.remove_receta(id_)})
+
+    # --- chat ---
+    def responder(self, mensaje: str, fecha: str | None = None) -> dict[str, Any]:
+        def accion():
+            resultado = self.ctx.servicio.responder(
+                mensaje, fecha=self._fecha(fecha)
+            )
+            return {"resultado": self._dump_resultado(resultado)}
+
+        return self._safe(accion)
+
+    def confirmar(
+        self, operacion: dict[str, Any], fecha: str | None = None
+    ) -> dict[str, Any]:
+        def accion():
+            op = validar_operacion(operacion)
+            registro = self.ctx.servicio.registro(self._fecha(fecha))
+            resultado = self.ctx.servicio.ejecutar(
+                op, registro, confirmado=True
+            )
+            return {"resultado": self._dump_resultado(resultado)}
+
+        return self._safe(accion)
+
+    def _dump_resultado(self, resultado: Resultado) -> dict[str, Any]:
+        return {
+            "mensaje": resultado.mensaje,
+            "cambio": resultado.cambio,
+            "requiere_confirmacion": resultado.requiere_confirmacion,
+            "confirmacion": resultado.confirmacion,
+            "datos": _dump(resultado.datos),
+            "operacion": (
+                resultado.operacion.model_dump(mode="json")
+                if resultado.operacion is not None
+                else None
+            ),
+            "error": resultado.error,
+        }
+
+    # --- reportes ---
+    def reporte_diario(self, fecha: str | None = None) -> dict[str, Any]:
+        def accion():
+            d = self._fecha(fecha)
+            r = generar_reporte_diario(d, self.ctx.vault)
+            path = self.ctx.vault.write_reporte_diario(r)
+            return {"reporte": _dump(r), "archivo": str(path)}
+
+        return self._safe(accion)
+
+    def reporte_semanal(self, hasta: str | None = None) -> dict[str, Any]:
+        def accion():
+            from datetime import timedelta
+
+            fin = self._fecha(hasta)
+            r = generar_reporte_semanal(fin - timedelta(days=6), fin, self.ctx.vault)
+            path = self.ctx.vault.write_reporte_semanal(r)
+            return {"reporte": _dump(r), "archivo": str(path)}
+
+        return self._safe(accion)
+
+    def reporte_mensual(self, anio: int, mes: int) -> dict[str, Any]:
+        def accion():
+            r = generar_reporte_mensual(anio, mes, self.ctx.vault)
+            path = self.ctx.vault.write_reporte_mensual(r)
+            return {"reporte": _dump(r), "archivo": str(path)}
+
+        return self._safe(accion)
+
+    # --- ajustes ---
+    def ajustes(self) -> dict[str, Any]:
+        def accion():
+            ajustes = self.ctx.ajustes
+            return {
+                "proveedor": ajustes.proveedor,
+                "proveedores": PROVEEDORES,
+                "ollama": ajustes.ollama.model_dump(mode="json"),
+                "openai": ajustes.openai.model_dump(mode="json"),
+                "tema": ajustes.tema,
+                "columnas_alimentos": ajustes.columnas_alimentos,
+                "carpeta_datos": str(self.ctx.data_dir),
+                "aviso_privacidad_aceptado": ajustes.aviso_privacidad_aceptado,
+                "keyring_disponible": keyring_disponible(),
+                "api_key_configurada": api_key_configurada(
+                    "openai_compatible"
+                ),
+            }
+
+        return self._safe(accion)
+
+    def guardar_ajustes(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def accion():
+            ajustes = AjustesApp.model_validate(payload)
+            self.ctx.guardar_ajustes(ajustes)
+            return {
+                "proveedor": self.ctx.ajustes.proveedor,
+                "data_dir": str(self.ctx.data_dir),
+            }
+
+        return self._safe(accion)
+
+    def guardar_api_key(self, api_key: str) -> dict[str, Any]:
+        def accion():
+            guardar_api_key("openai_compatible", api_key)
+            self.ctx.reconfigurar()
+            return {"configurada": True}
+
+        return self._safe(accion)
+
+    def borrar_api_key(self) -> dict[str, Any]:
+        def accion():
+            borrar_api_key("openai_compatible")
+            self.ctx.reconfigurar()
+            return {"configurada": False}
+
+        return self._safe(accion)
+
+    def probar_proveedor(self) -> dict[str, Any]:
+        return self._safe(lambda: self.ctx.servicio.estado_proveedor())
+
+    def listar_modelos(self) -> dict[str, Any]:
+        return self._safe(lambda: self.ctx.servicio.listar_modelos())
+
+    def cambiar_modelo(self, modelo: str) -> dict[str, Any]:
+        def accion():
+            nuevo = self.ctx.servicio.cambiar_modelo(modelo)
+            if self.ctx.ajustes.proveedor == "ollama":
+                self.ctx.ajustes.ollama.model = nuevo
+            else:
+                self.ctx.ajustes.openai.model = nuevo
+            self.ctx.guardar_ajustes(self.ctx.ajustes)
+            return {"modelo": nuevo}
+
+        return self._safe(accion)
+
+    # --- utilidades ---
+    def abrir_carpeta_datos(self) -> dict[str, Any]:
+        def accion():
+            ruta = str(self.ctx.data_dir)
+            if os.name == "nt":
+                os.startfile(ruta)  # type: ignore[attr-defined]
+            else:
+                import subprocess
+
+                subprocess.Popen(["xdg-open", ruta])
+            return {"ruta": ruta}
+
+        return self._safe(accion)
+
+    @staticmethod
+    def _fecha(valor: str | None) -> date:
+        if not valor:
+            return date.today()
+        return date.fromisoformat(valor)

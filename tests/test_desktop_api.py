@@ -1,0 +1,174 @@
+"""Pruebas del puente de escritorio (métodos que llama React)."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from app.bootstrap import construir_contexto
+from app.config import AISettings, OllamaSettings, OpenAICompatSettings, Settings
+from app.desktop_api import DesktopApi
+
+
+def _contexto(tmp_path: Path):
+    data = tmp_path / "data" / "vault"
+    data.mkdir(parents=True)
+    ollama = OllamaSettings()
+    openai = OpenAICompatSettings()
+    settings = Settings(
+        project_root=tmp_path,
+        data_dir=data,
+        log_level="WARNING",
+        ollama=ollama,
+        ai=AISettings(proveedor="ninguno", ollama=ollama, openai=openai),
+    )
+    return construir_contexto(settings)
+
+
+@pytest.fixture
+def api(tmp_path: Path):
+    ctx = _contexto(tmp_path)
+    yield DesktopApi(ctx)
+    ctx.cerrar()
+
+
+def _ok(respuesta: dict):
+    assert respuesta["ok"] is True, respuesta
+    return respuesta.get("data")
+
+
+def test_estado_inicial(api: DesktopApi):
+    data = _ok(api.estado())
+    assert data["hay_perfil"] is False
+    assert data["proveedor"]["proveedor"] == "ninguno"
+
+
+def test_guardar_y_leer_perfil(api: DesktopApi):
+    _ok(
+        api.guardar_perfil(
+            {
+                "nombre": "Renzo",
+                "edad": 30,
+                "peso_kg": 78.5,
+                "altura_cm": 178,
+                "sexo": "masculino",
+                "objetivo": "perdida_grasa",
+            }
+        )
+    )
+    perfil = _ok(api.perfil())
+    assert perfil["nombre"] == "Renzo"
+    assert perfil["peso_kg"] == 78.5
+
+
+def test_guardar_objetivos_y_actividad(api: DesktopApi):
+    _ok(api.guardar_objetivos({"kcal_diarias": 2200, "proteina_g": 150}))
+    _ok(api.guardar_actividad({"pasos_diarios_promedio": 8000}))
+    assert _ok(api.objetivos())["kcal_diarias"] == 2200
+    assert _ok(api.actividad())["pasos_diarios_promedio"] == 8000
+
+
+def test_alimento_con_extras_y_columnas(api: DesktopApi):
+    _ok(
+        api.guardar_alimento(
+            {
+                "id": "arroz",
+                "nombre": "Arroz cocido",
+                "kcal_por_100": 130,
+                "extras": {"codigo_barras": "123"},
+            }
+        )
+    )
+    alimentos = _ok(api.alimentos())
+    assert alimentos[0]["extras"]["codigo_barras"] == "123"
+
+    columnas = _ok(api.columnas_alimentos())
+    assert "codigo_barras" in columnas["extras"]
+    assert "nombre" in columnas["base"]
+
+
+def test_agregar_editar_eliminar_item(api: DesktopApi):
+    _ok(
+        api.guardar_alimento(
+            {"id": "arroz", "nombre": "Arroz", "kcal_por_100": 130}
+        )
+    )
+    anadido = _ok(
+        api.agregar_item("arroz", 100, "g", "almuerzo", "2026-12-06")
+    )
+    assert anadido["resultado"]["cambio"] is True
+
+    resumen = _ok(api.resumen_dia("2026-12-06"))
+    assert resumen["total"]["kcal"] == pytest.approx(130)
+
+    _ok(api.editar_item(1, "2026-12-06", 200, "g", "cena"))
+    resumen = _ok(api.resumen_dia("2026-12-06"))
+    assert resumen["total"]["kcal"] == pytest.approx(260)
+
+    _ok(api.eliminar_item(1, "2026-12-06"))
+    assert _ok(api.items("2026-12-06")) == []
+
+
+def test_unidad_incompatible_devuelve_error_sin_romper(api: DesktopApi):
+    _ok(
+        api.guardar_alimento(
+            {"id": "arroz", "nombre": "Arroz", "kcal_por_100": 130}
+        )
+    )
+    respuesta = api.agregar_item("arroz", 100, "ml", None, "2026-12-06")
+    assert respuesta["ok"] is False
+    assert "densidad" in respuesta["error"].lower()
+    assert _ok(api.items("2026-12-06")) == []
+
+
+def test_receta_y_historial(api: DesktopApi):
+    _ok(
+        api.guardar_alimento(
+            {"id": "arroz", "nombre": "Arroz", "kcal_por_100": 130}
+        )
+    )
+    _ok(
+        api.guardar_receta(
+            {
+                "id": "bowl",
+                "nombre": "Bowl de arroz",
+                "rendimiento_porciones": 2,
+                "ingredientes": [
+                    {"alimento_id": "arroz", "cantidad": 200, "unidad": "g"}
+                ],
+            }
+        )
+    )
+    recetas = _ok(api.recetas())
+    assert recetas[0]["id"] == "bowl"
+
+    filas = _ok(api.historial("2026-12-01", "2026-12-03"))
+    assert [f["fecha"] for f in filas] == [
+        "2026-12-01",
+        "2026-12-02",
+        "2026-12-03",
+    ]
+
+
+def test_guardar_ajustes_persiste_columnas(api: DesktopApi):
+    actuales = _ok(api.ajustes())
+    actuales["columnas_alimentos"] = ["nombre", "kcal_por_100"]
+    actuales["tema"] = "oscuro"
+    actuales["aviso_privacidad_aceptado"] = True
+    _ok(api.guardar_ajustes(actuales))
+
+    recargados = _ok(api.ajustes())
+    assert recargados["columnas_alimentos"] == ["nombre", "kcal_por_100"]
+    assert recargados["tema"] == "oscuro"
+    assert recargados["aviso_privacidad_aceptado"] is True
+
+
+def test_reporte_diario_escribe_archivo(api: DesktopApi):
+    resultado = _ok(api.reporte_diario("2026-12-06"))
+    assert Path(resultado["archivo"]).exists()
+
+
+def test_fecha_invalida_devuelve_error(api: DesktopApi):
+    respuesta = api.resumen_dia("no-es-fecha")
+    assert respuesta["ok"] is False
