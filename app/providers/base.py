@@ -1,0 +1,105 @@
+"""Contrato común para proveedores de IA.
+
+La aplicación debe poder hablar con un modelo local (Ollama) o con un
+servicio remoto compatible con OpenAI sin cambiar el agente. Todo lo que
+el agente necesita es un objeto que cumpla ``ProveedorIA``.
+
+Reglas:
+- El proveedor solo traduce texto a texto. No conoce nutrición.
+- Los errores se normalizan para que la UI muestre un mensaje claro.
+- Las credenciales nunca forman parte de esta capa.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Any, Protocol, runtime_checkable
+
+
+class ProveedorError(Exception):
+    """Base para errores de cualquier proveedor de IA."""
+
+
+class ProveedorNoDisponible(ProveedorError):
+    """El proveedor no responde o no está configurado."""
+
+
+class ProveedorTimeout(ProveedorNoDisponible):
+    """El proveedor tardó más de lo permitido en responder."""
+
+
+class ProveedorHTTPError(ProveedorError):
+    """El proveedor devolvió una respuesta HTTP no exitosa."""
+
+    def __init__(self, status_code: int, body: str, url: str) -> None:
+        super().__init__(f"HTTP {status_code} en {url}: {body[:300]}")
+        self.status_code = status_code
+        self.body = body
+        self.url = url
+
+
+class ProveedorRespuestaError(ProveedorError):
+    """La respuesta no tiene el formato esperado."""
+
+
+class ProveedorConfigError(ProveedorError):
+    """Falta configuración obligatoria (por ejemplo, la API Key)."""
+
+
+@dataclass(frozen=True)
+class ModeloIA:
+    """Modelo disponible en un proveedor, con un nombre legible."""
+
+    id: str
+    nombre: str
+    detalle: str = ""
+
+
+@runtime_checkable
+class ProveedorIA(Protocol):
+    """Interfaz mínima que consume el intérprete del agente."""
+
+    @property
+    def model(self) -> str:
+        """Identificador del modelo activo."""
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        model: str | None = None,
+        format_json: bool = False,
+        options: dict[str, Any] | None = None,
+        keep_alive: str | None = None,
+        timeout: float | None = None,
+    ) -> str:
+        """Genera texto a partir de un prompt."""
+
+    def list_models(self) -> list[Any]:
+        """Lista los modelos disponibles."""
+
+    def check_model(self, name: str, *, timeout_s: float = 60.0) -> None:
+        """Comprueba que el modelo existe y responde."""
+
+    def with_model(self, nuevo_modelo: str) -> "ProveedorIA":
+        """Devuelve otro proveedor equivalente con otro modelo."""
+
+    def close(self) -> None:
+        """Libera recursos de red."""
+
+
+def nombre_de_modelo(modelo: Any) -> str:
+    """Normaliza los distintos formatos de modelo (Ollama u OpenAI)."""
+    if isinstance(modelo, str):
+        return modelo
+    if isinstance(modelo, dict):
+        for key in ("name", "id"):
+            value = modelo.get(key)
+            if isinstance(value, str) and value:
+                return value
+        return str(modelo)
+    for attr in ("name", "id"):
+        value = getattr(modelo, attr, None)
+        if isinstance(value, str) and value:
+            return value
+    return str(modelo)

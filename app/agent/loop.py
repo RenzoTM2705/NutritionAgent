@@ -64,7 +64,7 @@ from app.agent.tools import (
     totales,
 )
 from app.core.errors import NutritionError, ReferenciaInexistente
-from app.ollama_client import OllamaClient, OllamaError
+from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
 from app.storage.vault import Vault, VaultError
 
 
@@ -327,6 +327,7 @@ def _ejecutar_operacion(
                 carbo_g_por_100=op.carbo_g_por_100,
                 fuente=op.fuente,
                 notas=op.notas,
+                extras=op.extras,
             )
             vault.add_alimento(alimento)
         except (ValueError, VaultError) as exc:
@@ -496,8 +497,8 @@ def _manejar_configurar(vault: Vault, console: Console) -> None:
 
 
 def _manejar_modelo(
-    console: Console, client: OllamaClient
-) -> OllamaClient:
+    console: Console, client: ProveedorIA | None
+) -> ProveedorIA | None:
     """Muestra el modelo activo, permite cambiarlo en memoria.
 
     Devuelve el cliente que debe usar el bucle:
@@ -505,9 +506,15 @@ def _manejar_modelo(
     - Si se cambia, un cliente nuevo con el modelo elegido.
     El cliente viejo se cierra si se reemplaza.
     """
+    if client is None:
+        console.print(
+            "[yellow]No hay proveedor de IA configurado. "
+            "Usa /configurar o Ajustes.[/yellow]"
+        )
+        return None
     try:
-        modelos = [m.name for m in client.list_models()]
-    except OllamaError as exc:
+        modelos = [nombre_de_modelo(m) for m in client.list_models()]
+    except ProveedorError as exc:
         console.print(f"[red]No se pudo listar modelos: {exc}[/red]")
         return client
 
@@ -581,7 +588,9 @@ def _mostrar_resumen_reporte_mensual(console: Console, r) -> None:
     console.print(table)
 
 
-def run_loop(vault: Vault, client: OllamaClient, console: Console) -> int:
+def run_loop(
+    vault: Vault, client: ProveedorIA | None, console: Console
+) -> int:
     """Bucle conversacional. Devuelve código de salida.
 
     Ningún error de almacenamiento, cálculo o archivo debe cerrar el bucle:
@@ -697,12 +706,19 @@ def run_loop(vault: Vault, client: OllamaClient, console: Console) -> int:
                 continue
 
             # Lenguaje natural
+            if client is None:
+                console.print(
+                    "[yellow]No hay proveedor de IA configurado. "
+                    "Puedes usar los comandos locales o configurar un modelo "
+                    "en Ajustes.[/yellow]"
+                )
+                continue
             try:
                 op = interpretar(linea, vault=vault, client=client, registro=registro)
-            except OllamaError as exc:
+            except ProveedorError as exc:
                 console.print(
-                    f"[red]Ollama no responde: {exc}[/red]\n"
-                    "Comprueba que Ollama esté en ejecución."
+                    f"[red]El proveedor de IA no responde: {exc}[/red]\n"
+                    "Comprueba la configuración en Ajustes."
                 )
                 continue
 

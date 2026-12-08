@@ -72,12 +72,30 @@ class DuplicateIdError(VaultError):
 # ---------------------------------------------------------------------------
 # Utilidades para listas planas: '## <id>' + bloque ```yaml```
 # ---------------------------------------------------------------------------
+def _meta_plana(meta: dict[str, Any]) -> dict[str, Any]:
+    """Convierte valores anidados (extras) a JSON de una línea.
+
+    El frontmatter solo guarda escalares. Los campos libres se escriben
+    como JSON para que sigan siendo legibles por máquina y no rompan el
+    parser de una línea por clave.
+    """
+    out: dict[str, Any] = {}
+    for clave, valor in meta.items():
+        if isinstance(valor, (dict, list)):
+            out[clave] = json.dumps(valor, ensure_ascii=False, sort_keys=True)
+        else:
+            out[clave] = valor
+    return out
+
+
 def _dump_items(items: Iterable[dict[str, Any]]) -> str:
     """Serializa una lista de dicts como secciones '## id' + bloque ```yaml."""
     out: list[str] = []
     for item in items:
         item_id = item["id"]
-        meta = {k: v for k, v in item.items() if k != "id"}
+        meta = {
+            k: v for k, v in _meta_plana(item).items() if k != "id"
+        }
         block = frontmatter.dump(meta, "")
         lines = block.splitlines()
         inner = lines[1:-1] if lines and lines[0] == "---" else lines
@@ -221,7 +239,7 @@ class Vault:
         try:
             if path.exists():
                 backup_file(path, self.backup_root, self._root_for_backup)
-            meta = model.model_dump(mode="json")
+            meta = _meta_plana(model.model_dump(mode="json"))
             text = frontmatter.dump(meta, "")
             atomic_write_text(path, text)
         except Exception as exc:
@@ -577,7 +595,9 @@ class Vault:
                 body_lines.append(f"## item-{idx}")
                 body_lines.append("")
                 body_lines.append("```yaml")
-                item_meta = item.model_dump(mode="json", exclude_none=True)
+                item_meta = _meta_plana(
+                    item.model_dump(mode="json", exclude_none=True)
+                )
                 block = frontmatter.dump(item_meta, "")
                 inner = block.splitlines()
                 inner = inner[1:-1] if inner and inner[0] == "---" else inner

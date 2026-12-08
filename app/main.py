@@ -20,7 +20,7 @@ from rich.console import Console
 from rich.panel import Panel
 from rich.prompt import Confirm
 
-from app.config import get_settings
+from app.bootstrap import construir_contexto
 from app.ollama_client import OllamaClient
 from app.setup.checks import (
     estado_ollama,
@@ -37,7 +37,7 @@ from app.setup.console import (
     preguntar_perfil,
 )
 from app.setup.wizard import SetupInput, aplicar_setup, perfil_existente
-from app.storage.vault import Vault, VaultError
+from app.storage.vault import VaultError
 
 
 def _banner(console: Console) -> None:
@@ -115,22 +115,41 @@ def run() -> int:
     console = Console()
     _banner(console)
 
-    settings = get_settings()
-    backup_root = settings.data_dir.parent / "backups"
-    vault = Vault(
-        data_dir=settings.data_dir,
-        backup_root=backup_root,
-        root_for_backup=settings.data_dir.parent,
-    )
+    ctx = construir_contexto()
+    settings = ctx.settings
+    vault = ctx.vault
+    client = ctx.proveedor
 
-    client = OllamaClient(settings.ollama)
     try:
         if not perfil_existente(vault):
             console.print("No hay perfil configurado. Iniciando asistente.\n")
-            continuar, modelo = _flujo_ollama(console, client, settings.ollama.model)
-            if not continuar:
-                console.print("[yellow]Configuración cancelada.[/yellow]")
-                return 2
+            modelo: str | None = None
+            if isinstance(client, OllamaClient):
+                continuar, modelo = _flujo_ollama(
+                    console, client, settings.ollama.model
+                )
+                if not continuar:
+                    console.print("[yellow]Configuración cancelada.[/yellow]")
+                    return 2
+                if modelo and modelo != ctx.ajustes.ollama.model:
+                    ctx.ajustes.ollama.model = modelo
+                    ctx.guardar_ajustes(ctx.ajustes)
+                    vault = ctx.vault
+                    client = ctx.proveedor
+            else:
+                estado = ctx.servicio.estado_proveedor()
+                if estado["proveedor"] == "ninguno":
+                    console.print("[dim]Modo solo memoria (sin IA).[/dim]")
+                elif estado["disponible"]:
+                    console.print(
+                        f"[green]{estado['proveedor']} disponible[/green] "
+                        f"({estado['modelo']})."
+                    )
+                else:
+                    console.print(
+                        f"[yellow]El proveedor de IA no responde: "
+                        f"{estado['error']}[/yellow]"
+                    )
 
             perfil_data = preguntar_perfil(console)
             objetivos_data = preguntar_objetivos(console)
@@ -170,7 +189,7 @@ def run() -> int:
         console.print(f"[red]Error de almacenamiento: {exc}[/red]")
         return 1
     finally:
-        client.close()
+        ctx.cerrar()
 
 
 def main() -> None:
