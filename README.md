@@ -2,11 +2,12 @@
 
 Asistente nutricional local impulsado por IA, con memoria en Markdown y cálculos deterministas en Python.
 
-- **IA local** vía Ollama (modelo intercambiable).
+- **App de escritorio** (React + Tailwind sobre pywebview) y CLI.
+- **IA local** vía Ollama o **API remota compatible con OpenAI**, intercambiables desde Ajustes.
 - **Memoria** en Markdown (compatible con Obsidian como bóveda independiente).
 - **Cálculos** en Python, no en el modelo.
 - **Portable**: código y datos separados, sin rutas absolutas en el código.
-- **Privado**: los datos del usuario se almacenan localmente y no se suben al repositorio.
+- **Privado**: los datos se guardan localmente; un proveedor remoto solo se usa si el usuario lo elige.
 
 ## Estado
 
@@ -16,36 +17,24 @@ En desarrollo. Fases completadas:
 - **Fase 2** — Cliente Ollama, configuración tipada, errores, pruebas.
 - **Fase 3** — Sistema de memoria Markdown: modelos de dominio, almacenamiento atómico, backups, frontmatter, Vault para perfil, objetivos, actividad, alimentos, recetas y registro diario.
 - **Fase 4** — Motor nutricional: conversión de unidades, cálculo por item, totales diarios, recetas con ingredientes anidados, BMR (Mifflin-St Jeor), factor de actividad, TDEE y balance energético. Regla estricta: nutrientes desconocidos = `None`, nunca `0`; resultados parciales explícitos.
+- **Fase 5** — Configuración inicial, agente conversacional, actividad y reportes.
+- **Fase 6** — Proveedores de IA, credenciales en el llavero del sistema y app de escritorio con vistas propias de registros, resúmenes y ajustes.
 
-Próximas fases:
+Pendiente:
 
-- **Fase 5** — Configuración inicial del usuario.
-- **Fase 6** — Registro diario vía agente.
-- **Fase 7** — Agente conversacional.
-- **Fase 8** — Actividad y gasto energético.
-- **Fase 9** — Reportes.
-- **Fase 10** — Distribución (PyInstaller, Inno Setup, GitHub Releases).
-
-Próximas fases:
-
-- **Fase 4** — Motor nutricional (cálculos, conversión, recetas, macros).
-- **Fase 5** — Configuración inicial del usuario.
-- **Fase 6** — Registro diario vía agente.
-- **Fase 7** — Agente conversacional.
-- **Fase 8** — Actividad y gasto energético.
-- **Fase 9** — Reportes.
-- **Fase 10** — Distribución (PyInstaller, Inno Setup, GitHub Releases).
+- **Distribución** — empaquetado sin consola (PyInstaller), instalador (Inno Setup) y prueba en limpio.
 
 ## Requisitos
 
 - Python 3.10+ (probado con 3.12).
-- Ollama instalado y con al menos un modelo descargado (probado con `qwen3:4b-instruct-2507-q4_K_M`).
+- Node.js 18+ y npm (solo para compilar la interfaz).
+- Ollama instalado y con al menos un modelo descargado si se usa IA local (probado con `qwen3:4b-instruct-2507-q4_K_M`).
 - Windows (inicial). Linux/macOS previstos.
 
 ## Estructura
 
-app/        código
-config/     configuración técnica
+app/        código Python (motor, API de escritorio y backend)
+desktop/    interfaz React + Vite + Tailwind
 data/       datos del usuario (NO versionado)
 docs/       documentación
 tests/      pruebas
@@ -54,14 +43,41 @@ tests/      pruebas
 
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 
-## Ollama
+cd desktop
+npm install
+npm run build
+cd ..
 
-Se usa la API HTTP de Ollama, no ollama run. El modelo activo y los parámetros (temperature, num_ctx, keep_alive) se configuran en .env.
+La app de escritorio se inicia con:
 
-Si Ollama no está corriendo, la app lo detecta y avisa. No descarga modelos automáticamente.
+python -m app.desktop
+
+Para desarrollo de la interfaz con recarga en caliente:
+
+cd desktop
+npm run dev
+
+y en otra terminal:
+
+$env:NUTRICIONAGENT_WEB_URL="http://localhost:5173"
+python -m app.desktop
+
+La CLI sigue disponible con `python -m app.main`.
+
+## Proveedores de IA
+
+La app soporta tres modos, seleccionables en **Ajustes → Inteligencia artificial**:
+
+- **Ollama (local)** — API HTTP de Ollama. El modelo y sus parámetros se eligen desde la app; `.env` solo aporta valores iniciales.
+- **Compatible con OpenAI** — cualquier servicio con `POST /chat/completions` (OpenAI, OpenRouter, Groq, LM Studio, vLLM…). La URL base y el modelo se configuran en Ajustes.
+- **Solo memoria** — sin asistente; los registros y cálculos siguen funcionando.
+
+La API Key remota se guarda en el Administrador de credenciales de Windows mediante `keyring`; nunca en `.env` ni en `settings.json`. Como respaldo puede definirse `NUTRICIONAGENT_API_KEY` en el entorno.
+
+Si el proveedor no responde, la app lo detecta y avisa. No descarga modelos automáticamente.
 
 ## Bóveda Markdown
 
@@ -79,8 +95,8 @@ Todas las escrituras son atómicas. Antes de sobrescribir se guarda un backup en
 
 ## Pruebas
 
-python -m pytest tests -v
-Actualmente: 92 pruebas en verde, sin red, con tmp_path.
+python -m pytest tests -q
+Actualmente: 365 pruebas en verde, sin red, con `tmp_path`.
 
 Scripts de humo contra servicios reales:
 
@@ -92,9 +108,9 @@ python -m app._smoke_vault    # contra data/vault
 
 data/ (bóveda y backups) está excluido de Git.
 
-.env está excluido de Git.
+.env y settings.json con datos personales no se versionan.
 
-No se envían datos a servicios externos.
+Por defecto no se envía nada a servicios externos. Si se elige un proveedor remoto, la app avisa y pide aceptación: el texto necesario para interpretar la petición (perfil, alimentos y registros) se envía a ese proveedor. La API Key vive en el llavero del sistema.
 
 ## Instalación para usuarios finales (Windows)
 
@@ -108,8 +124,9 @@ No se envían datos a servicios externos.
 ### Dónde están tus datos
 
 - Datos del usuario: `%LOCALAPPDATA%\NutricionAgent\data\vault\` (bóveda Markdown).
-- Configuración: `%LOCALAPPDATA%\NutricionAgent\.env`.
+- Configuración: `%LOCALAPPDATA%\NutricionAgent\data\settings.json` (elegida desde Ajustes).
 - Backups: `%LOCALAPPDATA%\NutricionAgent\data\backups\`.
+- API Key remota: Administrador de credenciales de Windows (servicio `NutricionAgent`).
 
 Al desinstalar, el instalador pregunta si quieres borrar tus datos. Por defecto, no.
 

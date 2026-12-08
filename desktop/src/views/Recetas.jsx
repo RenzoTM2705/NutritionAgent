@@ -1,0 +1,406 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { call } from "../api.js";
+import { UNIDADES, kcal, num, slug } from "../utils.js";
+import {
+  Empty,
+  ErrorBox,
+  Field,
+  Icon,
+  Modal,
+  Pill,
+  SectionHeader,
+  Spinner,
+} from "../ui.jsx";
+
+const VACIA = {
+  id: "",
+  nombre: "",
+  rendimiento_porciones: 1,
+  notas: "",
+  ingredientes: [],
+};
+
+export default function Recetas({ refreshKey, notify }) {
+  const [recetas, setRecetas] = useState([]);
+  const [alimentos, setAlimentos] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
+  const [modal, setModal] = useState(null);
+  const [editando, setEditando] = useState(false);
+  const [form, setForm] = useState(VACIA);
+  const [guardando, setGuardando] = useState(false);
+
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    setError("");
+    try {
+      const [rs, als] = await Promise.all([
+        call("recetas"),
+        call("alimentos"),
+      ]);
+      setRecetas(rs || []);
+      setAlimentos(als || []);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setCargando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    cargar();
+  }, [cargar, refreshKey]);
+
+  const porId = useMemo(() => {
+    const m = new Map();
+    for (const a of alimentos) m.set(a.id, a);
+    return m;
+  }, [alimentos]);
+
+  const abrirNueva = () => {
+    setForm({ ...VACIA, ingredientes: [] });
+    setEditando(false);
+    setModal("form");
+  };
+
+  const abrirEditar = (r) => {
+    setForm({
+      id: r.id,
+      nombre: r.nombre || "",
+      rendimiento_porciones: r.rendimiento_porciones ?? 1,
+      notas: r.notas || "",
+      ingredientes: (r.ingredientes || []).map((i) => ({
+        alimento_id: i.alimento_id,
+        cantidad: i.cantidad,
+        unidad: i.unidad || "g",
+      })),
+    });
+    setEditando(true);
+    setModal("form");
+  };
+
+  const guardar = async (e) => {
+    e?.preventDefault?.();
+    setGuardando(true);
+    try {
+      if (!form.id.trim()) throw new Error("El id es obligatorio.");
+      if (!form.nombre.trim()) throw new Error("El nombre es obligatorio.");
+      if (!form.ingredientes.length)
+        throw new Error("Añade al menos un ingrediente.");
+      const payload = {
+        id: form.id.trim(),
+        nombre: form.nombre.trim(),
+        rendimiento_porciones: Number(form.rendimiento_porciones) || 1,
+        notas: form.notas.trim() || null,
+        ingredientes: form.ingredientes.map((i) => ({
+          alimento_id: i.alimento_id,
+          cantidad: Number(i.cantidad),
+          unidad: i.unidad,
+        })),
+      };
+      await call("guardar_receta", payload);
+      notify(editando ? "Receta actualizada" : "Receta creada");
+      setModal(null);
+      await cargar();
+    } catch (err) {
+      notify(err.message, "error");
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const eliminar = async (r) => {
+    if (!window.confirm(`¿Eliminar la receta "${r.nombre}"?`)) return;
+    try {
+      await call("eliminar_receta", r.id);
+      notify("Receta eliminada");
+      await cargar();
+    } catch (e) {
+      notify(e.message, "error");
+    }
+  };
+
+  const cambiarIngrediente = (idx, campo, valor) => {
+    const ingredientes = [...form.ingredientes];
+    ingredientes[idx] = { ...ingredientes[idx], [campo]: valor };
+    if (campo === "alimento_id") {
+      const a = porId.get(valor);
+      if (a) ingredientes[idx].unidad = a.unidad_base || "g";
+    }
+    setForm({ ...form, ingredientes });
+  };
+
+  const resumenReceta = (r) => {
+    let kcalTotal = 0;
+    let desconocido = false;
+    for (const ing of r.ingredientes || []) {
+      const a = porId.get(ing.alimento_id);
+      if (!a || a.kcal_por_100 === null || a.kcal_por_100 === undefined) {
+        desconocido = true;
+        continue;
+      }
+      if (ing.unidad !== "g" && ing.unidad !== a.unidad_base) {
+        desconocido = true;
+        continue;
+      }
+      kcalTotal += (a.kcal_por_100 * ing.cantidad) / 100;
+    }
+    const porciones = r.rendimiento_porciones || 1;
+    return {
+      kcalTotal: desconocido && kcalTotal === 0 ? null : kcalTotal,
+      porPorcion: kcalTotal / porciones,
+    };
+  };
+
+  return (
+    <div className="space-y-4">
+      <SectionHeader
+        title="Recetas"
+        subtitle="Combina alimentos y registra la receta completa con un solo item."
+        actions={
+          <button className="btn-primary" onClick={abrirNueva}>
+            <Icon name="plus" size={17} /> Nueva receta
+          </button>
+        }
+      />
+
+      {error ? <ErrorBox onRetry={cargar}>{error}</ErrorBox> : null}
+
+      {recetas.length === 0 && !cargando ? (
+        <div className="card">
+          <Empty icon="recetas" title="Aún no hay recetas">
+            Crea una receta con sus ingredientes para reutilizarla.
+          </Empty>
+        </div>
+      ) : (
+        <div className="grid gap-3 md:grid-cols-2">
+          {recetas.map((r) => {
+            const calc = resumenReceta(r);
+            return (
+              <div key={r.id} className="card flex flex-col p-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-slate-800 dark:text-white">
+                      {r.nombre}
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      {r.ingredientes?.length || 0} ingredientes ·{" "}
+                      {num(r.rendimiento_porciones, 0)} porciones
+                    </p>
+                  </div>
+                  <div className="flex shrink-0 gap-1">
+                    <button
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      onClick={() => abrirEditar(r)}
+                      title="Editar"
+                    >
+                      <Icon name="edit" size={16} />
+                    </button>
+                    <button
+                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                      onClick={() => eliminar(r)}
+                      title="Eliminar"
+                    >
+                      <Icon name="trash" size={16} />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <Pill tone="brand">{kcal(calc.porPorcion)} kcal / porción</Pill>
+                  <Pill tone="slate">{kcal(calc.kcalTotal)} kcal total</Pill>
+                </div>
+
+                <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
+                  {(r.ingredientes || []).map((ing, i) => (
+                    <li key={i} className="flex justify-between gap-2">
+                      <span className="truncate">
+                        {porId.get(ing.alimento_id)?.nombre || ing.alimento_id}
+                      </span>
+                      <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
+                        {num(ing.cantidad, 0)} {ing.unidad}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+
+                {r.notas ? (
+                  <p className="mt-2 text-xs italic text-slate-500 dark:text-slate-400">
+                    {r.notas}
+                  </p>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <Modal
+        open={modal === "form"}
+        onClose={() => setModal(null)}
+        title={editando ? "Editar receta" : "Nueva receta"}
+        wide
+        footer={
+          <>
+            <button className="btn-ghost" onClick={() => setModal(null)}>
+              Cancelar
+            </button>
+            <button className="btn-primary" onClick={guardar} disabled={guardando}>
+              {guardando ? <Spinner /> : <Icon name="check" size={16} />}
+              Guardar
+            </button>
+          </>
+        }
+      >
+        <form className="space-y-4" onSubmit={guardar}>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="ID" hint="Se usa para registrar la receta en el chat.">
+              <input
+                className="input"
+                value={form.id}
+                onChange={(e) => setForm({ ...form, id: e.target.value })}
+                onBlur={() => {
+                  if (!editando && !form.id && form.nombre)
+                    setForm({ ...form, id: slug(form.nombre) });
+                }}
+                disabled={editando}
+                placeholder="avena-con-frutas"
+                required
+              />
+            </Field>
+            <Field label="Nombre">
+              <input
+                className="input"
+                value={form.nombre}
+                onChange={(e) => {
+                  const nombre = e.target.value;
+                  setForm({
+                    ...form,
+                    nombre,
+                    id: editando || form.id ? form.id : slug(nombre),
+                  });
+                }}
+                required
+              />
+            </Field>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Rendimiento (porciones)">
+              <input
+                type="number"
+                min="0.1"
+                step="0.1"
+                className="input"
+                value={form.rendimiento_porciones}
+                onChange={(e) =>
+                  setForm({ ...form, rendimiento_porciones: e.target.value })
+                }
+              />
+            </Field>
+            <Field label="Notas">
+              <input
+                className="input"
+                value={form.notas}
+                onChange={(e) => setForm({ ...form, notas: e.target.value })}
+                placeholder="Preparación, tiempo…"
+              />
+            </Field>
+          </div>
+
+          <div className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+            <div className="mb-2 flex items-center justify-between">
+              <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                Ingredientes
+              </p>
+              <button
+                type="button"
+                className="text-xs font-semibold text-brand-600 hover:underline dark:text-brand-300"
+                onClick={() =>
+                  setForm({
+                    ...form,
+                    ingredientes: [
+                      ...form.ingredientes,
+                      {
+                        alimento_id: alimentos[0]?.id || "",
+                        cantidad: 100,
+                        unidad: alimentos[0]?.unidad_base || "g",
+                      },
+                    ],
+                  })
+                }
+              >
+                + Añadir ingrediente
+              </button>
+            </div>
+
+            {form.ingredientes.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Añade los alimentos que componen la receta.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {form.ingredientes.map((ing, i) => (
+                  <div key={i} className="flex flex-wrap items-end gap-2">
+                    <select
+                      className="input min-w-0 flex-1"
+                      value={ing.alimento_id}
+                      onChange={(e) =>
+                        cambiarIngrediente(i, "alimento_id", e.target.value)
+                      }
+                    >
+                      <option value="">Selecciona…</option>
+                      {alimentos.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.nombre}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      type="number"
+                      min="0.1"
+                      step="0.1"
+                      className="input w-24"
+                      value={ing.cantidad}
+                      onChange={(e) =>
+                        cambiarIngrediente(i, "cantidad", e.target.value)
+                      }
+                    />
+                    <select
+                      className="input w-32"
+                      value={ing.unidad}
+                      onChange={(e) =>
+                        cambiarIngrediente(i, "unidad", e.target.value)
+                      }
+                    >
+                      {UNIDADES.map((u) => (
+                        <option key={u.value} value={u.value}>
+                          {u.label}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                      onClick={() =>
+                        setForm({
+                          ...form,
+                          ingredientes: form.ingredientes.filter(
+                            (_, j) => j !== i,
+                          ),
+                        })
+                      }
+                      title="Quitar"
+                    >
+                      <Icon name="x" size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </form>
+      </Modal>
+    </div>
+  );
+}
