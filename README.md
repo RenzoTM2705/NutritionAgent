@@ -73,24 +73,21 @@ La CLI sigue disponible con `python -m app.main`.
 La app soporta tres modos, seleccionables en **Ajustes → Inteligencia artificial**:
 
 - **Ollama (local)** — API HTTP de Ollama. El modelo y sus parámetros se eligen desde la app; `.env` solo aporta valores iniciales.
-- **Compatible con OpenAI** — cualquier servicio con `POST /chat/completions` (OpenAI, OpenRouter, Groq, LM Studio, vLLM…). La URL base y el modelo se configuran en Ajustes.
+- **API remota compatible** — cualquier servicio con `POST /chat/completions` (OpenAI, OpenRouter, NVIDIA NIM, Groq, LM Studio, vLLM…). La URL base y el modelo se configuran en Ajustes.
 - **Solo memoria** — sin asistente; los registros y cálculos siguen funcionando.
 
 La API Key remota se guarda en el Administrador de credenciales de Windows mediante `keyring`; nunca en `.env` ni en `settings.json`. Como respaldo puede definirse `NUTRICIONAGENT_API_KEY` (o `OPENAI_API_KEY`) en el entorno.
 
 Si el proveedor no responde, la app lo detecta y avisa. No descarga modelos automáticamente.
 
-### Conectar un modelo con API Key
+### Conectar un modelo solo con la API Key
 
-1. Abre **Ajustes → Inteligencia artificial** y elige **Compatible con OpenAI**.
-2. Escribe la **URL base** del proveedor. Ejemplos:
-   - OpenAI: `https://api.openai.com/v1`
-   - OpenRouter: `https://openrouter.ai/api/v1`
-   - Groq: `https://api.groq.com/openai/v1`
-3. Escribe el **modelo** exacto (por ejemplo `gpt-4o-mini`). Puedes usar el botón de actualizar para listar los modelos disponibles.
-4. Deja marcado **“Este servidor requiere API Key”**, pega la clave y pulsa **Guardar**. Se almacena en el llavero del sistema, no en un archivo.
-5. Pulsa **Probar conexión**: usa los valores del formulario sin guardarlos, así puedes corregir antes de aplicar.
-6. Pulsa **Guardar ajustes de IA**.
+1. Abre **Ajustes → Inteligencia artificial** y elige **API remota compatible**.
+2. Pega la **API Key** y pulsa **Conectar**.
+3. La app reconoce el proveedor por el prefijo de la clave (OpenAI, OpenRouter, NVIDIA, Groq, xAI, Gemini…), rellena la URL base y propone un modelo de la lista real del proveedor.
+4. Revisa el modelo (puedes cambiarlo o escribirlo a mano) y guarda.
+
+Si la clave es de un proveedor no reconocido, abre **Configuración avanzada** y escribe la URL base. El modelo también puede escribirse manualmente.
 
 La clave también puede definirse por entorno antes de abrir la app:
 
@@ -102,8 +99,8 @@ $env:NUTRICIONAGENT_API_KEY="tu-clave"
 
 LM Studio, vLLM y el propio Ollama en modo OpenAI no suelen pedir clave:
 
-1. Elige **Compatible con OpenAI**.
-2. Usa la URL local, por ejemplo `http://localhost:11434/v1` para Ollama o `http://localhost:1234/v1` para LM Studio.
+1. Elige **API remota compatible**.
+2. Abre **Configuración avanzada** y usa la URL local, por ejemplo `http://localhost:11434/v1` para Ollama o `http://localhost:1234/v1` para LM Studio.
 3. Escribe el modelo instalado.
 4. **Desmarca** “Este servidor requiere API Key”.
 5. Prueba la conexión y guarda.
@@ -127,7 +124,7 @@ Todas las escrituras son atómicas. Antes de sobrescribir se guarda un backup en
 ## Pruebas
 
 python -m pytest tests -q
-Actualmente: 370 pruebas en verde, sin red, con `tmp_path`.
+Actualmente: 393 pruebas en verde, sin red, con `tmp_path`.
 
 Scripts de humo contra servicios reales:
 

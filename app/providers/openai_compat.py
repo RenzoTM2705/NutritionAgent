@@ -63,7 +63,14 @@ class OpenAICompatibleClient:
         return f"{self._base}{path}"
 
     def _headers(self) -> dict[str, str]:
-        headers = {"Content-Type": "application/json"}
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "NutricionAgent/0.2",
+        }
+        if "openrouter.ai" in self._base:
+            # OpenRouter lo usa solo para atribuir el consumo en su panel.
+            headers["X-Title"] = "NutricionAgent"
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         elif self._settings.requiere_api_key:
@@ -174,23 +181,133 @@ class OpenAICompatibleClient:
         if format_json:
             body["response_format"] = {"type": "json_object"}
 
-        resp = self._request(
-            "POST", "/chat/completions", json_body=body, timeout=timeout
-        )
         try:
-            data = resp.json()
-        except json.JSONDecodeError as exc:
-            raise ProveedorRespuestaError("La respuesta no es JSON.") from exc
+            resp = self._request(
+                "POST", "/chat/completions", json_body=body, timeout=timeout
+            )
+        except ProveedorHTTPError as exc:
+            # Algunos servidores compatibles no admiten response_format.
+            no_soporta_json = (
+                format_json
+                and exc.status_code in (400, 422)
+                and "response_format" in exc.body.lower()
+            )
+            if not no_soporta_json:
+                raise
+            body.pop("response_format", None)
+            resp = self._request(
+                "POST", "/chat/completions", json_body=body, timeout=timeout
+            )
+
+        data = self._cuerpo_json(resp)
         choices = data.get("choices") if isinstance(data, dict) else None
         if not isinstance(choices, list) or not choices:
+            detalle = data.get("error") if isinstance(data, dict) else None
+            if isinstance(detalle, dict):
+                detalle = detalle.get("message") or detalle
+            if detalle:
+                raise ProveedorRespuestaError(
+                    f"El proveedor devolvió un error: {detalle}"
+                )
             raise ProveedorRespuestaError("La respuesta no contiene 'choices'.")
         message = choices[0].get("message") if isinstance(choices[0], dict) else None
-        content = message.get("content") if isinstance(message, dict) else None
-        if not isinstance(content, str):
+        if not isinstance(message, dict):
             raise ProveedorRespuestaError(
-                "La respuesta no contiene 'choices[0].message.content'."
+                "La respuesta no contiene 'choices[0].message'."
             )
-        return content
+        texto = self._texto_de_mensaje(message)
+        if not texto.strip():
+            raise ProveedorRespuestaError(
+                "El proveedor devolvió una respuesta vacía. Si usas un modelo "
+                "de razonamiento, sube el límite de tokens o elige otro modelo."
+            )
+        return texto
+
+    # --- lectura de respuestas ---
+    @staticmethod
+    def _texto_de_mensaje(message: dict[str, Any]) -> str:
+        """Extrae el texto aunque el proveedor use formatos alternativos."""
+        contenido = message.get("content")
+        if isinstance(contenido, str) and contenido.strip():
+            return contenido
+        if isinstance(contenido, list):
+            trozos: list[str] = []
+            for parte in contenido:
+                if isinstance(parte, dict):
+                    texto = parte.get("text")
+                    if isinstance(texto, str):
+                        trozos.append(texto)
+                elif isinstance(parte, str):
+                    trozos.append(parte)
+            unido = "".join(trozos)
+            if unido.strip():
+                return unido
+        # Modelos de razonamiento: algunos exponen la respuesta en 'reasoning'.
+        for clave in ("reasoning", "reasoning_content"):
+            razonamiento = message.get(clave)
+            if isinstance(razonamiento, str) and razonamiento.strip():
+                return razonamiento
+        return contenido if isinstance(contenido, str) else ""
+
+    @classmethod
+    def _cuerpo_json(cls, resp: requests.Response) -> dict[str, Any]:
+        """Convierte la respuesta a JSON, tolerando servidores con SSE."""
+        try:
+            data = resp.json()
+        except (json.JSONDecodeError, ValueError):
+            data = None
+        if isinstance(data, dict):
+            return data
+
+        texto = (resp.text or "").strip()
+        desde_sse = cls._desde_sse(texto)
+        if desde_sse is not None:
+            return desde_sse
+
+        headers = getattr(resp, "headers", None)
+        tipo = headers.get("Content-Type", "") if hasattr(headers, "get") else ""
+        if not isinstance(tipo, str):
+            tipo = ""
+        status = getattr(resp, "status_code", "?")
+        raise ProveedorRespuestaError(
+            "El proveedor devolvió una respuesta que no es JSON "
+            f"(HTTP {status}, tipo {tipo or 'desconocido'}). "
+            f"Inicio de la respuesta: {texto[:180]!r}"
+        )
+
+    @staticmethod
+    def _desde_sse(texto: str) -> dict[str, Any] | None:
+        """Reconstruye una respuesta enviada como text/event-stream."""
+        if "data:" not in texto:
+            return None
+        partes: list[str] = []
+        ultimo: dict[str, Any] | None = None
+        for linea in texto.splitlines():
+            if not linea.startswith("data:"):
+                continue
+            dato = linea[len("data:") :].strip()
+            if not dato or dato == "[DONE]":
+                continue
+            try:
+                evento = json.loads(dato)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(evento, dict):
+                continue
+            ultimo = evento
+            choices = evento.get("choices")
+            if not isinstance(choices, list) or not choices:
+                continue
+            delta = choices[0].get("delta") if isinstance(choices[0], dict) else None
+            if not isinstance(delta, dict):
+                continue
+            trozo = delta.get("content")
+            if isinstance(trozo, str):
+                partes.append(trozo)
+        if partes:
+            return {"choices": [{"message": {"content": "".join(partes)}}]}
+        return ultimo
+
 
     def check_model(self, name: str, *, timeout_s: float = 60.0) -> None:
         text = self.generate(

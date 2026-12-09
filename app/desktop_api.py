@@ -37,6 +37,7 @@ from app.models.domain import (
     Unidad,
 )
 from app.providers.base import ProveedorError, nombre_de_modelo
+from app.providers.catalog import detectar_proveedor
 from app.providers.factory import crear_proveedor
 from app.security.credentials import (
     api_key_configurada,
@@ -50,7 +51,7 @@ from app.settings_store import AjustesApp, COLUMNAS_ALIMENTOS
 
 PROVEEDORES = {
     "ollama": "Ollama (local)",
-    "openai_compatible": "Compatible con OpenAI",
+    "openai_compatible": "API remota compatible",
     "ninguno": "Solo memoria (sin IA)",
 }
 
@@ -451,17 +452,20 @@ class DesktopApi:
             error: str | None = None
             try:
                 disponible = bool(proveedor.ping())
-                if disponible:
-                    if (
-                        ajustes.proveedor == "ollama"
-                        and hasattr(proveedor, "has_model")
-                        and not proveedor.has_model(modelo or "")
-                    ):
+                if disponible and hasattr(proveedor, "has_model"):
+                    if not proveedor.has_model(modelo or ""):
                         disponible = False
-                        error = (
-                            f"El modelo '{modelo}' no está instalado en Ollama."
-                        )
-                else:
+                        if ajustes.proveedor == "ollama":
+                            error = (
+                                f"El modelo '{modelo}' no está instalado en "
+                                "Ollama."
+                            )
+                        else:
+                            error = (
+                                f"El modelo '{modelo}' no está disponible en "
+                                "el proveedor. Pulsa Conectar para detectarlo."
+                            )
+                if not disponible and error is None:
                     error = "El proveedor no responde."
             except ProveedorError as exc:
                 error = str(exc)
@@ -492,6 +496,29 @@ class DesktopApi:
                 ]
             finally:
                 proveedor.close()
+
+        return self._safe(accion)
+
+    def detectar_conexion(
+        self, api_key: str = "", overrides: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Identifica proveedor y modelos usando solo la API Key.
+
+        Si ``api_key`` viene vacía se usa la guardada en el llavero. No
+        persiste nada: la UI decide si guarda la clave y los ajustes.
+        """
+
+        def accion():
+            clave = (api_key or "").strip() or (
+                leer_api_key("openai_compatible") or ""
+            )
+            ajustes = self._ajustes_de_prueba(overrides)
+            return detectar_proveedor(
+                clave,
+                base_url_actual=ajustes.openai.base_url,
+                modelo_actual=ajustes.openai.model,
+                timeout_s=min(float(ajustes.openai.timeout_s), 20.0),
+            )
 
         return self._safe(accion)
 
