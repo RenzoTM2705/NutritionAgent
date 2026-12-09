@@ -1,7 +1,7 @@
 """Intérprete de lenguaje natural → operación validada.
 
-Habla con Ollama vía OllamaClient. No ejecuta operaciones.
-Devuelve una Operacion validada; el bucle la ejecuta.
+Habla con cualquier ProveedorIA (Ollama o API compatible con OpenAI).
+No ejecuta operaciones: devuelve una Operacion validada y el bucle la ejecuta.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from app.models.domain import (
     Receta,
     RegistroDiario,
 )
-from app.ollama_client import OllamaClient
+from app.providers.base import ProveedorIA
 from app.storage.vault import Vault
 
 
@@ -188,7 +188,7 @@ def interpretar(
     mensaje: str,
     *,
     vault: Vault,
-    client: OllamaClient,
+    client: ProveedorIA,
     registro: Optional[RegistroDiario] = None,
     hoy: Optional[date] = None,
     max_reintentos: int = 1,

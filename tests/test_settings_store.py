@@ -41,12 +41,14 @@ def test_guardar_y_cargar(tmp_path: Path):
     ajustes = cargar_ajustes(s)
     ajustes.proveedor = "openai_compatible"
     ajustes.openai.model = "gpt-4o-mini"
+    ajustes.openai.requiere_api_key = False
     ajustes.columnas_alimentos = ["nombre", "kcal_por_100"]
     path = guardar_ajustes(s, ajustes)
     assert path == ruta_ajustes(s)
     again = cargar_ajustes(s)
     assert again.proveedor == "openai_compatible"
     assert again.openai.model == "gpt-4o-mini"
+    assert again.openai.requiere_api_key is False
     assert again.columnas_alimentos == ["nombre", "kcal_por_100"]
 
 
@@ -74,6 +76,17 @@ def test_carpeta_datos_relativa_y_absoluta(tmp_path: Path):
 def test_ajustes_no_contienen_api_key(tmp_path: Path):
     s = _settings(tmp_path)
     ajustes = cargar_ajustes(s)
-    raw = json.dumps(ajustes.model_dump(mode="json"))
-    assert "api_key" not in raw.lower()
+    datos = ajustes.model_dump(mode="json")
+    raw = json.dumps(datos)
+
+    def _claves(obj):
+        if isinstance(obj, dict):
+            for clave, valor in obj.items():
+                yield clave
+                yield from _claves(valor)
+        elif isinstance(obj, list):
+            for valor in obj:
+                yield from _claves(valor)
+
+    assert "api_key" not in set(_claves(datos))
     assert "sk-" not in raw

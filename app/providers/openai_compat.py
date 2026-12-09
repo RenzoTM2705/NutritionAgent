@@ -50,7 +50,7 @@ class OpenAICompatibleClient:
 
     @property
     def api_key_configurada(self) -> bool:
-        return bool(self._api_key)
+        return bool(self._api_key) or not self._settings.requiere_api_key
 
     def with_model(self, nuevo_modelo: str) -> "OpenAICompatibleClient":
         return OpenAICompatibleClient(
@@ -63,14 +63,14 @@ class OpenAICompatibleClient:
         return f"{self._base}{path}"
 
     def _headers(self) -> dict[str, str]:
-        if not self._api_key:
+        headers = {"Content-Type": "application/json"}
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        elif self._settings.requiere_api_key:
             raise ProveedorConfigError(
                 "Falta la API Key del proveedor remoto. Configúrala en Ajustes."
             )
-        return {
-            "Authorization": f"Bearer {self._api_key}",
-            "Content-Type": "application/json",
-        }
+        return headers
 
     def _request(
         self,

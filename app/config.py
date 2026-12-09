@@ -105,6 +105,8 @@ class OpenAICompatSettings(BaseModel):
     temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     max_tokens: int = Field(default=512, ge=1, le=32768)
     timeout_s: float = Field(default=120.0, gt=0.0)
+    # Los servidores locales (LM Studio, vLLM, Ollama /v1) suelen no pedir clave.
+    requiere_api_key: bool = True
 
     @field_validator("base_url")
     @classmethod

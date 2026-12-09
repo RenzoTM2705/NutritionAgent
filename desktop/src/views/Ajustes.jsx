@@ -323,10 +323,30 @@ export default function Ajustes({
     }
   };
 
+  const overridesPrueba = () => {
+    const base = {
+      proveedor: cfg.proveedor,
+      ollama: {
+        ...cfg.ollama,
+        temperature: Number(cfg.ollama.temperature) || 0,
+        num_ctx: intOrNull(cfg.ollama.num_ctx) || 4096,
+        timeout_s: Number(cfg.ollama.timeout_s) || 120,
+      },
+      openai: {
+        ...cfg.openai,
+        temperature: Number(cfg.openai.temperature) || 0,
+        max_tokens: intOrNull(cfg.openai.max_tokens) || 512,
+        timeout_s: Number(cfg.openai.timeout_s) || 120,
+      },
+    };
+    if (apiKey.trim()) base.api_key = apiKey.trim();
+    return base;
+  };
+
   const probar = async () => {
     setProbando(true);
     try {
-      const estado = await call("probar_proveedor");
+      const estado = await call("probar_proveedor", overridesPrueba());
       setEstadoIA(estado);
       if (estado.disponible) {
         notify(`Proveedor disponible (${estado.modelo})`);
@@ -342,7 +362,7 @@ export default function Ajustes({
 
   const cargarModelos = async () => {
     try {
-      const lista = await call("listar_modelos");
+      const lista = await call("listar_modelos", overridesPrueba());
       setModelos(lista || []);
       if (!lista?.length) notify("No se encontraron modelos.", "info");
     } catch (e) {
@@ -350,15 +370,10 @@ export default function Ajustes({
     }
   };
 
-  const elegirModelo = async (modelo) => {
-    try {
-      await call("cambiar_modelo", modelo);
-      notify(`Modelo activo: ${modelo}`);
-      await cargar();
-      await onSettingsSaved?.();
-    } catch (e) {
-      notify(e.message, "error");
-    }
+  const elegirModelo = (modelo) => {
+    const grupo = cfg.proveedor === "ollama" ? "ollama" : "openai";
+    setCampo(grupo, "model", modelo);
+    notify(`Modelo seleccionado: ${modelo}. Guarda los ajustes.`, "info");
   };
 
   if (cargando || !cfg) {
@@ -426,7 +441,7 @@ export default function Ajustes({
                     {clave === "ollama"
                       ? "Modelos locales en tu PC"
                       : clave === "openai_compatible"
-                        ? "API remota compatible"
+                        ? "API remota o local compatible"
                         : "Sin asistente; solo registros"}
                   </p>
                 </button>
@@ -527,7 +542,7 @@ export default function Ajustes({
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field
                   label="URL base"
-                  hint="Ej.: https://api.openai.com/v1"
+                  hint="OpenAI: https://api.openai.com/v1 · Ollama local: http://localhost:11434/v1"
                   className="sm:col-span-2"
                 >
                   <input
@@ -569,6 +584,26 @@ export default function Ajustes({
                 </Field>
               </div>
 
+              <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-brand-600"
+                  checked={cfg.openai.requiere_api_key !== false}
+                  onChange={(e) =>
+                    setCampo(
+                      "openai",
+                      "requiere_api_key",
+                      e.target.checked,
+                    )
+                  }
+                />
+                Este servidor requiere API Key
+              </label>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Desmárcalo para servidores locales o privados sin clave
+                (LM Studio, vLLM, Ollama en <code>/v1</code>).
+              </p>
+
               <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
                 <p className="font-semibold">Aviso de privacidad</p>
                 <p className="mt-1">
@@ -593,37 +628,46 @@ export default function Ajustes({
                 <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                   API Key
                 </p>
-                {cfg.api_key_configurada ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="flex items-center gap-1.5 text-sm font-semibold text-brand-600 dark:text-brand-300">
-                      <Icon name="check" size={16} /> Guardada en el sistema
-                    </span>
-                    <button className="btn-ghost" onClick={borrarClave}>
-                      <Icon name="trash" size={15} /> Borrar
-                    </button>
-                  </div>
+                {cfg.openai.requiere_api_key ? (
+                  <>
+                    {cfg.api_key_configurada ? (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="flex items-center gap-1.5 text-sm font-semibold text-brand-600 dark:text-brand-300">
+                          <Icon name="check" size={16} /> Guardada en el
+                          sistema
+                        </span>
+                        <button className="btn-ghost" onClick={borrarClave}>
+                          <Icon name="trash" size={15} /> Borrar
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap gap-2">
+                        <input
+                          type="password"
+                          className="input min-w-0 flex-1"
+                          value={apiKey}
+                          onChange={(e) => setApiKey(e.target.value)}
+                          placeholder="sk-…"
+                          autoComplete="off"
+                        />
+                        <button className="btn-primary" onClick={guardarClave}>
+                          <Icon name="key" size={16} /> Guardar
+                        </button>
+                      </div>
+                    )}
+                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                      La clave se guarda en el Administrador de credenciales de
+                      Windows, nunca en un archivo de texto.
+                      {!cfg.keyring_disponible
+                        ? " El llavero no está disponible en este equipo."
+                        : ""}
+                    </p>
+                  </>
                 ) : (
-                  <div className="flex flex-wrap gap-2">
-                    <input
-                      type="password"
-                      className="input min-w-0 flex-1"
-                      value={apiKey}
-                      onChange={(e) => setApiKey(e.target.value)}
-                      placeholder="sk-…"
-                      autoComplete="off"
-                    />
-                    <button className="btn-primary" onClick={guardarClave}>
-                      <Icon name="key" size={16} /> Guardar
-                    </button>
-                  </div>
+                  <p className="text-sm font-semibold text-brand-600 dark:text-brand-300">
+                    Este servidor no requiere API Key.
+                  </p>
                 )}
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  La clave se guarda en el Administrador de credenciales de
-                  Windows, nunca en un archivo de texto.
-                  {!cfg.keyring_disponible
-                    ? " El llavero no está disponible en este equipo."
-                    : ""}
-                </p>
               </div>
             </div>
           ) : null}

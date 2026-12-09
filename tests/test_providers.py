@@ -79,6 +79,24 @@ def test_openai_sin_api_key_falla_antes_de_la_red(monkeypatch):
     session.request.assert_not_called()
 
 
+def test_openai_sin_clave_si_el_servidor_no_la_requiere(monkeypatch):
+    settings = OpenAICompatSettings(
+        model="local", requiere_api_key=False
+    )
+    session = MagicMock()
+    session.request.return_value = _resp(
+        200, {"choices": [{"message": {"content": "ok"}}]}
+    )
+    monkeypatch.setattr(requests.Session, "request", session.request)
+    client = OpenAICompatibleClient(settings, api_key="")
+
+    assert client.generate("hola") == "ok"
+    _, kwargs = session.request.call_args
+    assert "Authorization" not in kwargs["headers"]
+    assert kwargs["headers"]["Content-Type"] == "application/json"
+    assert client.api_key_configurada is True
+
+
 def test_openai_http_error(monkeypatch):
     client, _ = _client(monkeypatch, _resp(401, text="invalid key"))
     with pytest.raises(Exception) as exc:

@@ -164,6 +164,54 @@ def test_guardar_ajustes_persiste_columnas(api: DesktopApi):
     assert recargados["aviso_privacidad_aceptado"] is True
 
 
+def test_ajustes_expone_si_la_clave_es_requerida(api: DesktopApi):
+    data = _ok(api.ajustes())
+    assert data["api_key_requerida"] is True
+
+
+def test_probar_proveedor_usa_overrides_sin_guardar(api: DesktopApi):
+    data = _ok(
+        api.probar_proveedor(
+            {
+                "proveedor": "openai_compatible",
+                "openai": {
+                    "base_url": "http://127.0.0.1:9/v1",
+                    "model": "local",
+                    "requiere_api_key": True,
+                    "timeout_s": 2,
+                },
+                "api_key": "",
+            }
+        )
+    )
+    assert data["disponible"] is False
+    assert "API Key" in (data["error"] or "")
+    # La prueba no debe persistir el proveedor elegido.
+    assert _ok(api.ajustes())["proveedor"] == "ninguno"
+
+
+def test_probar_proveedor_local_sin_clave_no_la_exige(api: DesktopApi):
+    data = _ok(
+        api.probar_proveedor(
+            {
+                "proveedor": "openai_compatible",
+                "openai": {
+                    "base_url": "http://127.0.0.1:9/v1",
+                    "model": "local",
+                    "requiere_api_key": False,
+                    "timeout_s": 2,
+                },
+            }
+        )
+    )
+    assert data["disponible"] is False
+    assert "API Key" not in (data["error"] or "")
+
+
+def test_listar_modelos_sin_proveedor(api: DesktopApi):
+    assert _ok(api.listar_modelos()) == []
+
+
 def test_reporte_diario_escribe_archivo(api: DesktopApi):
     resultado = _ok(api.reporte_diario("2026-12-06"))
     assert Path(resultado["archivo"]).exists()
