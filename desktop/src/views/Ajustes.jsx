@@ -95,6 +95,8 @@ export default function Ajustes({
   const [apiKey, setApiKey] = useState("");
   const [modelos, setModelos] = useState([]);
   const [probando, setProbando] = useState(false);
+  const [detectando, setDetectando] = useState(false);
+  const [deteccion, setDeteccion] = useState(null);
   const [estadoIA, setEstadoIA] = useState(null);
 
   const cargar = useCallback(async () => {
@@ -169,38 +171,43 @@ export default function Ajustes({
     setters[grupo]?.();
   };
 
-  const guardarIA = async () => {
+  const payloadIA = (config) => ({
+    proveedor: config.proveedor,
+    ollama: {
+      ...config.ollama,
+      temperature: Number(config.ollama.temperature) || 0,
+      num_ctx: intOrNull(config.ollama.num_ctx) || 4096,
+      timeout_s: Number(config.ollama.timeout_s) || 120,
+    },
+    openai: {
+      ...config.openai,
+      temperature: Number(config.openai.temperature) || 0,
+      max_tokens: Math.max(intOrNull(config.openai.max_tokens) ?? 2048, 2048),
+      timeout_s: Number(config.openai.timeout_s) || 120,
+    },
+    tema: config.tema || "sistema",
+    columnas_alimentos: config.columnas_alimentos || [],
+    carpeta_datos: config.carpeta_datos || null,
+    aviso_privacidad_aceptado: Boolean(config.aviso_privacidad_aceptado),
+  });
+
+  const guardarConfigIA = async (config, { silencioso = false } = {}) => {
     setGuardando(true);
     try {
-      const payload = {
-        proveedor: cfg.proveedor,
-        ollama: {
-          ...cfg.ollama,
-          temperature: Number(cfg.ollama.temperature) || 0,
-          num_ctx: intOrNull(cfg.ollama.num_ctx) || 4096,
-          timeout_s: Number(cfg.ollama.timeout_s) || 120,
-        },
-        openai: {
-          ...cfg.openai,
-          temperature: Number(cfg.openai.temperature) || 0,
-          max_tokens: intOrNull(cfg.openai.max_tokens) || 512,
-          timeout_s: Number(cfg.openai.timeout_s) || 120,
-        },
-        tema: cfg.tema || "sistema",
-        columnas_alimentos: cfg.columnas_alimentos || [],
-        carpeta_datos: cfg.carpeta_datos || null,
-        aviso_privacidad_aceptado: Boolean(cfg.aviso_privacidad_aceptado),
-      };
-      await call("guardar_ajustes", payload);
-      notify("Ajustes de IA guardados");
+      await call("guardar_ajustes", payloadIA(config));
+      if (!silencioso) notify("Ajustes de IA guardados");
       await onSettingsSaved?.();
       await cargar();
+      return true;
     } catch (e) {
       notify(e.message, "error");
+      return false;
     } finally {
       setGuardando(false);
     }
   };
+
+  const guardarIA = () => guardarConfigIA(cfg);
 
   const guardarPerfil = async (e) => {
     e?.preventDefault?.();
@@ -295,22 +302,6 @@ export default function Ajustes({
     }
   };
 
-  const guardarClave = async () => {
-    if (!apiKey.trim()) {
-      notify("Escribe la API Key.", "error");
-      return;
-    }
-    try {
-      await call("guardar_api_key", apiKey.trim());
-      setApiKey("");
-      setCfg((c) => ({ ...c, api_key_configurada: true }));
-      notify("API Key guardada en el llavero del sistema");
-      await cargar();
-    } catch (e) {
-      notify(e.message, "error");
-    }
-  };
-
   const borrarClave = async () => {
     if (!window.confirm("¿Borrar la API Key guardada?")) return;
     try {
@@ -323,10 +314,30 @@ export default function Ajustes({
     }
   };
 
+  const overridesPrueba = () => {
+    const base = {
+      proveedor: cfg.proveedor,
+      ollama: {
+        ...cfg.ollama,
+        temperature: Number(cfg.ollama.temperature) || 0,
+        num_ctx: intOrNull(cfg.ollama.num_ctx) || 4096,
+        timeout_s: Number(cfg.ollama.timeout_s) || 120,
+      },
+      openai: {
+        ...cfg.openai,
+        temperature: Number(cfg.openai.temperature) || 0,
+        max_tokens: Math.max(intOrNull(cfg.openai.max_tokens) ?? 2048, 2048),
+        timeout_s: Number(cfg.openai.timeout_s) || 120,
+      },
+    };
+    if (apiKey.trim()) base.api_key = apiKey.trim();
+    return base;
+  };
+
   const probar = async () => {
     setProbando(true);
     try {
-      const estado = await call("probar_proveedor");
+      const estado = await call("probar_proveedor", overridesPrueba());
       setEstadoIA(estado);
       if (estado.disponible) {
         notify(`Proveedor disponible (${estado.modelo})`);
@@ -342,7 +353,7 @@ export default function Ajustes({
 
   const cargarModelos = async () => {
     try {
-      const lista = await call("listar_modelos");
+      const lista = await call("listar_modelos", overridesPrueba());
       setModelos(lista || []);
       if (!lista?.length) notify("No se encontraron modelos.", "info");
     } catch (e) {
@@ -350,14 +361,67 @@ export default function Ajustes({
     }
   };
 
-  const elegirModelo = async (modelo) => {
+  const elegirModelo = (modelo) => {
+    const grupo = cfg.proveedor === "ollama" ? "ollama" : "openai";
+    setCampo(grupo, "model", modelo);
+    notify(`Modelo seleccionado: ${modelo}. Guarda los ajustes.`, "info");
+  };
+
+  const conectar = async () => {
+    const clave = apiKey.trim();
+    if (!clave && !cfg.api_key_configurada) {
+      notify("Pega tu API Key para conectar.", "error");
+      return;
+    }
+    setDetectando(true);
     try {
-      await call("cambiar_modelo", modelo);
-      notify(`Modelo activo: ${modelo}`);
-      await cargar();
-      await onSettingsSaved?.();
+      const data = await call("detectar_conexion", clave, {
+        proveedor: "openai_compatible",
+        openai: { ...cfg.openai },
+      });
+      const nueva = {
+        ...cfg,
+        proveedor: "openai_compatible",
+        openai: {
+          ...cfg.openai,
+          base_url: data.base_url,
+          model: data.modelo || cfg.openai.model,
+          requiere_api_key: true,
+        },
+      };
+      setCfg(nueva);
+      setModelos(data.modelos || []);
+      setDeteccion(data);
+      setEstadoIA({
+        proveedor: "openai_compatible",
+        modelo: nueva.openai.model,
+        disponible: true,
+        error: null,
+      });
+
+      if (clave) {
+        await call("guardar_api_key", clave);
+        setApiKey("");
+        setCfg((c) => ({ ...c, api_key_configurada: true }));
+      }
+
+      const resumen = data.modelos?.length
+        ? `${data.nombre} · ${data.modelos.length} modelos`
+        : data.nombre;
+      if (data.aviso) notify(data.aviso, "info");
+      if (!nueva.aviso_privacidad_aceptado) {
+        notify(
+          `Conectado con ${resumen}. Acepta el aviso de privacidad y guarda.`,
+          "info",
+        );
+        return;
+      }
+      const guardado = await guardarConfigIA(nueva, { silencioso: true });
+      if (guardado) notify(`Conectado y guardado: ${resumen}`);
     } catch (e) {
       notify(e.message, "error");
+    } finally {
+      setDetectando(false);
     }
   };
 
@@ -370,6 +434,8 @@ export default function Ajustes({
   }
 
   const esRemoto = cfg.proveedor === "openai_compatible";
+  const modeloActual =
+    cfg.proveedor === "ollama" ? cfg.ollama.model : cfg.openai.model;
 
   return (
     <div className="space-y-4">
@@ -426,7 +492,7 @@ export default function Ajustes({
                     {clave === "ollama"
                       ? "Modelos locales en tu PC"
                       : clave === "openai_compatible"
-                        ? "API remota compatible"
+                        ? "OpenAI, OpenRouter, NVIDIA, Groq…"
                         : "Sin asistente; solo registros"}
                   </p>
                 </button>
@@ -520,61 +586,195 @@ export default function Ajustes({
           ) : null}
 
           {esRemoto ? (
-            <div className="card p-4">
-              <p className="mb-3 text-sm font-bold text-slate-800 dark:text-white">
-                API compatible con OpenAI
-              </p>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <Field
-                  label="URL base"
-                  hint="Ej.: https://api.openai.com/v1"
-                  className="sm:col-span-2"
-                >
-                  <input
-                    className="input"
-                    value={cfg.openai.base_url}
-                    onChange={(e) =>
-                      setCampo("openai", "base_url", e.target.value)
-                    }
-                  />
-                </Field>
-                <Field label="Modelo">
-                  <div className="flex gap-2">
-                    <input
-                      className="input"
-                      value={cfg.openai.model}
-                      onChange={(e) =>
-                        setCampo("openai", "model", e.target.value)
-                      }
-                    />
-                    <button
-                      className="btn-ghost shrink-0"
-                      onClick={cargarModelos}
-                      title="Listar modelos"
-                    >
-                      <Icon name="refresh" size={16} />
-                    </button>
-                  </div>
-                </Field>
-                <Field label="Máx. tokens">
-                  <input
-                    type="number"
-                    min="1"
-                    className="input"
-                    value={cfg.openai.max_tokens}
-                    onChange={(e) =>
-                      setCampo("openai", "max_tokens", e.target.value)
-                    }
-                  />
-                </Field>
+            <div className="card space-y-4 p-4">
+              <div>
+                <p className="text-sm font-bold text-slate-800 dark:text-white">
+                  Conéctalo con tu API Key
+                </p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Pega la clave y pulsa Conectar. Detectamos el proveedor
+                  (OpenAI, OpenRouter, NVIDIA, Groq…) y un modelo disponible.
+                  También puedes escribir el modelo a mano.
+                </p>
               </div>
 
-              <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
+              <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                  API Key
+                </p>
+                {cfg.openai.requiere_api_key ? (
+                  <>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="password"
+                        className="input min-w-0 flex-1"
+                        value={apiKey}
+                        onChange={(e) => setApiKey(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") {
+                            e.preventDefault();
+                            conectar();
+                          }
+                        }}
+                        placeholder={
+                          cfg.api_key_configurada
+                            ? "Clave guardada · pega otra para reemplazarla"
+                            : "sk-… / sk-or-… / nvapi-… / gsk_…"
+                        }
+                        autoComplete="off"
+                      />
+                      <button
+                        className="btn-primary"
+                        onClick={conectar}
+                        disabled={detectando}
+                      >
+                        {detectando ? <Spinner /> : <Icon name="key" size={16} />}
+                        {detectando ? "Conectando…" : "Conectar"}
+                      </button>
+                    </div>
+
+                    <div className="mt-2 flex flex-wrap items-center gap-2">
+                      {cfg.api_key_configurada ? (
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-brand-600 dark:text-brand-300">
+                          <Icon name="check" size={14} /> Guardada en el
+                          sistema
+                        </span>
+                      ) : null}
+                      {deteccion ? (
+                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          {deteccion.nombre}
+                          {deteccion.modelos?.length
+                            ? ` · ${deteccion.modelos.length} modelos`
+                            : ""}
+                        </span>
+                      ) : null}
+                      {cfg.api_key_configurada ? (
+                        <button className="btn-ghost" onClick={borrarClave}>
+                          <Icon name="trash" size={14} /> Borrar
+                        </button>
+                      ) : null}
+                    </div>
+
+                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                      La clave se guarda en el Administrador de credenciales de
+                      Windows, nunca en un archivo de texto.
+                      {!cfg.keyring_disponible
+                        ? " El llavero no está disponible en este equipo."
+                        : ""}
+                    </p>
+                    {deteccion?.aviso ? (
+                      <p className="mt-1 text-xs font-semibold text-amber-600 dark:text-amber-300">
+                        {deteccion.aviso}
+                      </p>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="text-sm font-semibold text-brand-600 dark:text-brand-300">
+                    Este servidor no requiere API Key.
+                  </p>
+                )}
+              </div>
+
+              <Field
+                label="Modelo"
+                hint="Se rellena al conectar; puedes cambiarlo o escribirlo."
+              >
+                <div className="flex gap-2">
+                  <input
+                    className="input"
+                    list="modelos-ia"
+                    value={cfg.openai.model}
+                    onChange={(e) =>
+                      setCampo("openai", "model", e.target.value)
+                    }
+                    placeholder="Se detecta automáticamente"
+                  />
+                  <datalist id="modelos-ia">
+                    {modelos.map((m) => (
+                      <option key={m} value={m} />
+                    ))}
+                  </datalist>
+                  <button
+                    className="btn-ghost shrink-0"
+                    onClick={cargarModelos}
+                    title="Actualizar lista de modelos"
+                  >
+                    <Icon name="refresh" size={16} />
+                  </button>
+                </div>
+              </Field>
+
+              <details className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                <summary className="cursor-pointer select-none text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  Configuración avanzada
+                </summary>
+                <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                  <Field
+                    label="URL base"
+                    hint="OpenAI, OpenRouter, NVIDIA, Groq o un servidor local"
+                    className="sm:col-span-2"
+                  >
+                    <input
+                      className="input"
+                      value={cfg.openai.base_url}
+                      onChange={(e) =>
+                        setCampo("openai", "base_url", e.target.value)
+                      }
+                    />
+                  </Field>
+                  <Field label="Temperatura">
+                    <input
+                      type="number"
+                      min="0"
+                      max="2"
+                      step="0.1"
+                      className="input"
+                      value={cfg.openai.temperature}
+                      onChange={(e) =>
+                        setCampo("openai", "temperature", e.target.value)
+                      }
+                    />
+                  </Field>
+                  <Field label="Timeout (s)">
+                    <input
+                      type="number"
+                      min="1"
+                      className="input"
+                      value={cfg.openai.timeout_s}
+                      onChange={(e) =>
+                        setCampo("openai", "timeout_s", e.target.value)
+                      }
+                    />
+                  </Field>
+                </div>
+                <label className="mt-3 flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700 dark:text-slate-200">
+                  <input
+                    type="checkbox"
+                    className="h-4 w-4 accent-brand-600"
+                    checked={cfg.openai.requiere_api_key !== false}
+                    onChange={(e) =>
+                      setCampo(
+                        "openai",
+                        "requiere_api_key",
+                        e.target.checked,
+                      )
+                    }
+                  />
+                  Este servidor requiere API Key
+                </label>
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Desmárcalo para servidores locales sin clave (LM Studio,
+                  vLLM, Ollama en <code>/v1</code>).
+                </p>
+              </details>
+
+              <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
                 <p className="font-semibold">Aviso de privacidad</p>
                 <p className="mt-1">
                   Con un proveedor remoto, tu perfil, alimentos y registros se
-                  envían fuera de este equipo para que el modelo los interprete.
-                  No se envían archivos, solo el texto necesario para responder.
+                  envían fuera de este equipo para que el modelo los
+                  interprete. No se envían archivos, solo el texto necesario
+                  para responder.
                 </p>
                 <label className="mt-2 flex cursor-pointer items-center gap-2 font-semibold">
                   <input
@@ -588,59 +788,27 @@ export default function Ajustes({
                   Entiendo y acepto
                 </label>
               </div>
-
-              <div className="mt-4 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  API Key
-                </p>
-                {cfg.api_key_configurada ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="flex items-center gap-1.5 text-sm font-semibold text-brand-600 dark:text-brand-300">
-                      <Icon name="check" size={16} /> Guardada en el sistema
-                    </span>
-                    <button className="btn-ghost" onClick={borrarClave}>
-                      <Icon name="trash" size={15} /> Borrar
-                    </button>
-                  </div>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    <input
-                      type="password"
-                      className="input min-w-0 flex-1"
-                      value={apiKey}
-                      onChange={(e) => setApiKey(e.target.value)}
-                      placeholder="sk-…"
-                      autoComplete="off"
-                    />
-                    <button className="btn-primary" onClick={guardarClave}>
-                      <Icon name="key" size={16} /> Guardar
-                    </button>
-                  </div>
-                )}
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  La clave se guarda en el Administrador de credenciales de
-                  Windows, nunca en un archivo de texto.
-                  {!cfg.keyring_disponible
-                    ? " El llavero no está disponible en este equipo."
-                    : ""}
-                </p>
-              </div>
             </div>
           ) : null}
 
           {modelos.length > 0 ? (
             <div className="card p-4">
-              <p className="mb-2 text-sm font-bold text-slate-800 dark:text-white">
-                Modelos detectados
-              </p>
-              <div className="flex flex-wrap gap-1.5">
-                {modelos.map((m) => (
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <p className="text-sm font-bold text-slate-800 dark:text-white">
+                  Modelos detectados
+                </p>
+                <span className="text-xs text-slate-500 dark:text-slate-400">
+                  {modelos.length}
+                </span>
+              </div>
+              <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
+                {modelos.slice(0, 60).map((m) => (
                   <button
                     key={m}
                     onClick={() => elegirModelo(m)}
                     className={cx(
                       "rounded-full border px-2.5 py-1 text-xs font-semibold transition",
-                      m === estadoIA?.modelo
+                      m === modeloActual
                         ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
                         : "border-slate-200 text-slate-600 hover:border-brand-300 dark:border-slate-700 dark:text-slate-300",
                     )}
@@ -649,6 +817,12 @@ export default function Ajustes({
                   </button>
                 ))}
               </div>
+              {modelos.length > 60 ? (
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  Mostrando 60 de {modelos.length}. Escribe en el campo Modelo
+                  para filtrar.
+                </p>
+              ) : null}
             </div>
           ) : null}
 

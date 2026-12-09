@@ -196,7 +196,7 @@ class AgentService:
         return interpretar(
             mensaje,
             vault=self.vault,
-            client=self.proveedor,  # type: ignore[arg-type]
+            client=self.proveedor,
             registro=registro,
             hoy=self.fecha_hoy(),
         )

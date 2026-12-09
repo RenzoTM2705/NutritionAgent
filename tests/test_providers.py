@@ -47,6 +47,22 @@ def test_base_url_con_ruta_se_respeta():
     assert s.base_url == "https://openrouter.ai/api/v1"
 
 
+def test_base_url_de_panel_de_openrouter_se_corrige():
+    s = OpenAICompatSettings(
+        base_url="https://openrouter.ai/es/workspaces/default/keys/abc"
+    )
+    assert s.base_url == "https://openrouter.ai/api/v1"
+
+
+def test_base_url_gemini_sin_ruta_openai_se_corrige():
+    s = OpenAICompatSettings(
+        base_url="https://generativelanguage.googleapis.com"
+    )
+    assert s.base_url == (
+        "https://generativelanguage.googleapis.com/v1beta/openai"
+    )
+
+
 def test_openai_generate_construye_peticion(monkeypatch):
     client, session = _client(
         monkeypatch,
@@ -77,6 +93,24 @@ def test_openai_sin_api_key_falla_antes_de_la_red(monkeypatch):
         client.generate("hola")
     assert "API Key" in str(exc.value)
     session.request.assert_not_called()
+
+
+def test_openai_sin_clave_si_el_servidor_no_la_requiere(monkeypatch):
+    settings = OpenAICompatSettings(
+        model="local", requiere_api_key=False
+    )
+    session = MagicMock()
+    session.request.return_value = _resp(
+        200, {"choices": [{"message": {"content": "ok"}}]}
+    )
+    monkeypatch.setattr(requests.Session, "request", session.request)
+    client = OpenAICompatibleClient(settings, api_key="")
+
+    assert client.generate("hola") == "ok"
+    _, kwargs = session.request.call_args
+    assert "Authorization" not in kwargs["headers"]
+    assert kwargs["headers"]["Content-Type"] == "application/json"
+    assert client.api_key_configurada is True
 
 
 def test_openai_http_error(monkeypatch):
@@ -125,6 +159,90 @@ def test_openai_error_sin_choices(monkeypatch):
     with pytest.raises(Exception) as exc:
         client.generate("hola")
     assert "choices" in str(exc.value)
+
+
+def test_openai_acepta_contenido_en_partes(monkeypatch):
+    client, _ = _client(
+        monkeypatch,
+        _resp(
+            200,
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": [
+                                {"type": "text", "text": "ok"},
+                                {"type": "text", "text": "!"},
+                            ]
+                        }
+                    }
+                ]
+            },
+        ),
+    )
+    assert client.generate("hola") == "ok!"
+
+
+def test_openai_usa_reasoning_si_content_esta_vacio(monkeypatch):
+    client, _ = _client(
+        monkeypatch,
+        _resp(
+            200,
+            {
+                "choices": [
+                    {
+                        "message": {
+                            "content": "",
+                            "reasoning": '{"tipo":"responder","mensaje":"hola"}',
+                        }
+                    }
+                ]
+            },
+        ),
+    )
+    assert "responder" in client.generate("hola", format_json=True)
+
+
+def test_openai_respuesta_vacia_explica_el_motivo(monkeypatch):
+    client, _ = _client(
+        monkeypatch, _resp(200, {"choices": [{"message": {"content": ""}}]})
+    )
+    with pytest.raises(Exception) as exc:
+        client.generate("hola")
+    assert "vacía" in str(exc.value)
+    assert "razonamiento" in str(exc.value)
+
+
+def test_openai_reconstruye_respuesta_sse(monkeypatch):
+    texto = (
+        'data: {"choices":[{"delta":{"content":"{\\"a\\":"}}]}\n\n'
+        'data: {"choices":[{"delta":{"content":"1}"}}]}\n\n'
+        "data: [DONE]\n\n"
+    )
+    client, _ = _client(monkeypatch, _resp(200, text=texto))
+    assert client.generate("hola") == '{"a":1}'
+
+
+def test_openai_respuesta_no_json_indica_el_tipo(monkeypatch):
+    client, _ = _client(monkeypatch, _resp(200, text="<html>bloqueado</html>"))
+    with pytest.raises(Exception) as exc:
+        client.generate("hola")
+    assert "no es JSON" in str(exc.value)
+    assert "<html>" in str(exc.value)
+
+
+def test_openai_reintenta_sin_response_format(monkeypatch):
+    rechazo = _resp(400, text='{"error":"response_format no soportado"}')
+    correcta = _resp(200, {"choices": [{"message": {"content": "ok"}}]})
+    session = MagicMock()
+    session.request.side_effect = [rechazo, correcta]
+    monkeypatch.setattr(requests.Session, "request", session.request)
+    client = OpenAICompatibleClient(
+        OpenAICompatSettings(model="m"), api_key="sk-test"
+    )
+
+    assert client.generate("hola", format_json=True) == "ok"
+    assert "response_format" not in session.request.call_args.kwargs["json"]
 
 
 def test_factory_ollama():

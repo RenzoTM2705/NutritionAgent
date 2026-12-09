@@ -36,19 +36,22 @@ from app.models.domain import (
     Receta,
     Unidad,
 )
+from app.providers.base import ProveedorError, nombre_de_modelo
+from app.providers.catalog import detectar_proveedor
+from app.providers.factory import crear_proveedor
 from app.security.credentials import (
-    CredentialError,
     api_key_configurada,
     borrar_api_key,
     guardar_api_key,
     keyring_disponible,
+    leer_api_key,
 )
 from app.services.agent_service import Resultado
 from app.settings_store import AjustesApp, COLUMNAS_ALIMENTOS
 
 PROVEEDORES = {
     "ollama": "Ollama (local)",
-    "openai_compatible": "Compatible con OpenAI",
+    "openai_compatible": "API remota compatible",
     "ninguno": "Solo memoria (sin IA)",
 }
 
@@ -385,6 +388,7 @@ class DesktopApi:
                 "carpeta_datos": str(self.ctx.data_dir),
                 "aviso_privacidad_aceptado": ajustes.aviso_privacidad_aceptado,
                 "keyring_disponible": keyring_disponible(),
+                "api_key_requerida": ajustes.openai.requiere_api_key,
                 "api_key_configurada": api_key_configurada(
                     "openai_compatible"
                 ),
@@ -419,11 +423,135 @@ class DesktopApi:
 
         return self._safe(accion)
 
-    def probar_proveedor(self) -> dict[str, Any]:
-        return self._safe(lambda: self.ctx.servicio.estado_proveedor())
+    def probar_proveedor(
+        self, overrides: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Prueba la conexión con los valores del formulario, sin guardarlos.
 
-    def listar_modelos(self) -> dict[str, Any]:
-        return self._safe(lambda: self.ctx.servicio.listar_modelos())
+        ``overrides`` puede incluir ``proveedor``, ``ollama``, ``openai`` y
+        ``api_key``. Si no se envía ``api_key`` se usa la del llavero.
+        """
+
+        def accion():
+            ajustes = self._ajustes_de_prueba(overrides)
+            proveedor = crear_proveedor(
+                ajustes, api_key=self._clave_de_prueba(overrides, ajustes)
+            )
+            if proveedor is None:
+                return {
+                    "proveedor": "ninguno",
+                    "modelo": None,
+                    "disponible": False,
+                    "error": (
+                        "Sin proveedor de IA configurado "
+                        "(modo solo memoria)."
+                    ),
+                }
+            modelo = getattr(proveedor, "model", None)
+            disponible = False
+            error: str | None = None
+            try:
+                disponible = bool(proveedor.ping())
+                if disponible and hasattr(proveedor, "has_model"):
+                    if not proveedor.has_model(modelo or ""):
+                        disponible = False
+                        if ajustes.proveedor == "ollama":
+                            error = (
+                                f"El modelo '{modelo}' no está instalado en "
+                                "Ollama."
+                            )
+                        else:
+                            error = (
+                                f"El modelo '{modelo}' no está disponible en "
+                                "el proveedor. Pulsa Conectar para detectarlo."
+                            )
+                if not disponible and error is None:
+                    error = "El proveedor no responde."
+            except ProveedorError as exc:
+                error = str(exc)
+            finally:
+                proveedor.close()
+            return {
+                "proveedor": ajustes.proveedor,
+                "modelo": modelo,
+                "disponible": disponible,
+                "error": error,
+            }
+
+        return self._safe(accion)
+
+    def listar_modelos(
+        self, overrides: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        def accion():
+            ajustes = self._ajustes_de_prueba(overrides)
+            proveedor = crear_proveedor(
+                ajustes, api_key=self._clave_de_prueba(overrides, ajustes)
+            )
+            if proveedor is None:
+                return []
+            try:
+                return [
+                    nombre_de_modelo(m) for m in proveedor.list_models()
+                ]
+            finally:
+                proveedor.close()
+
+        return self._safe(accion)
+
+    def detectar_conexion(
+        self, api_key: str = "", overrides: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Identifica proveedor y modelos usando solo la API Key.
+
+        Si ``api_key`` viene vacía se usa la guardada en el llavero. No
+        persiste nada: la UI decide si guarda la clave y los ajustes.
+        """
+
+        def accion():
+            clave = (api_key or "").strip() or (
+                leer_api_key("openai_compatible") or ""
+            )
+            ajustes = self._ajustes_de_prueba(overrides)
+            return detectar_proveedor(
+                clave,
+                base_url_actual=ajustes.openai.base_url,
+                modelo_actual=ajustes.openai.model,
+                timeout_s=min(float(ajustes.openai.timeout_s), 20.0),
+            )
+
+        return self._safe(accion)
+
+    def _ajustes_de_prueba(
+        self, overrides: dict[str, Any] | None
+    ) -> AjustesApp:
+        """Copia los ajustes actuales aplicando los cambios del formulario."""
+        data = self.ctx.ajustes.model_dump(mode="json")
+        if not overrides:
+            return AjustesApp.model_validate(data)
+        for clave in (
+            "proveedor",
+            "tema",
+            "columnas_alimentos",
+            "carpeta_datos",
+            "aviso_privacidad_aceptado",
+        ):
+            if clave in overrides:
+                data[clave] = overrides[clave]
+        for grupo in ("ollama", "openai"):
+            if isinstance(overrides.get(grupo), dict):
+                data[grupo] = {**data[grupo], **overrides[grupo]}
+        return AjustesApp.model_validate(data)
+
+    @staticmethod
+    def _clave_de_prueba(
+        overrides: dict[str, Any] | None, ajustes: AjustesApp
+    ) -> str | None:
+        if ajustes.proveedor != "openai_compatible":
+            return None
+        if overrides and "api_key" in overrides:
+            return str(overrides.get("api_key") or "").strip()
+        return leer_api_key("openai_compatible")
 
     def cambiar_modelo(self, modelo: str) -> dict[str, Any]:
         def accion():

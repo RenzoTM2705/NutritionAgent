@@ -9,6 +9,7 @@ import pytest
 from app.bootstrap import construir_contexto
 from app.config import AISettings, OllamaSettings, OpenAICompatSettings, Settings
 from app.desktop_api import DesktopApi
+from app.providers.openai_compat import OpenAICompatibleClient
 
 
 def _contexto(tmp_path: Path):
@@ -162,6 +163,109 @@ def test_guardar_ajustes_persiste_columnas(api: DesktopApi):
     assert recargados["columnas_alimentos"] == ["nombre", "kcal_por_100"]
     assert recargados["tema"] == "oscuro"
     assert recargados["aviso_privacidad_aceptado"] is True
+
+
+def test_ajustes_expone_si_la_clave_es_requerida(api: DesktopApi):
+    data = _ok(api.ajustes())
+    assert data["api_key_requerida"] is True
+
+
+def test_probar_proveedor_usa_overrides_sin_guardar(api: DesktopApi):
+    data = _ok(
+        api.probar_proveedor(
+            {
+                "proveedor": "openai_compatible",
+                "openai": {
+                    "base_url": "http://127.0.0.1:9/v1",
+                    "model": "local",
+                    "requiere_api_key": True,
+                    "timeout_s": 2,
+                },
+                "api_key": "",
+            }
+        )
+    )
+    assert data["disponible"] is False
+    assert "API Key" in (data["error"] or "")
+    # La prueba no debe persistir el proveedor elegido.
+    assert _ok(api.ajustes())["proveedor"] == "ninguno"
+
+
+def test_probar_proveedor_local_sin_clave_no_la_exige(api: DesktopApi):
+    data = _ok(
+        api.probar_proveedor(
+            {
+                "proveedor": "openai_compatible",
+                "openai": {
+                    "base_url": "http://127.0.0.1:9/v1",
+                    "model": "local",
+                    "requiere_api_key": False,
+                    "timeout_s": 2,
+                },
+            }
+        )
+    )
+    assert data["disponible"] is False
+    assert "API Key" not in (data["error"] or "")
+
+
+def test_listar_modelos_sin_proveedor(api: DesktopApi):
+    assert _ok(api.listar_modelos()) == []
+
+
+def test_probar_proveedor_avisa_modelo_inexistente(api: DesktopApi, monkeypatch):
+    monkeypatch.setattr(OpenAICompatibleClient, "ping", lambda self: True)
+    monkeypatch.setattr(
+        OpenAICompatibleClient, "has_model", lambda self, nombre: False
+    )
+    data = _ok(
+        api.probar_proveedor(
+            {
+                "proveedor": "openai_compatible",
+                "openai": {
+                    "base_url": "http://127.0.0.1:9/v1",
+                    "model": "Nemotron 3 Ultra",
+                    "requiere_api_key": True,
+                    "timeout_s": 2,
+                },
+                "api_key": "sk-test",
+            }
+        )
+    )
+    assert data["disponible"] is False
+    assert "Conectar" in (data["error"] or "")
+
+
+def test_detectar_conexion_usa_la_clave_escrita(api: DesktopApi, monkeypatch):
+    import app.desktop_api as modulo
+
+    visto: dict[str, str] = {}
+
+    def falso(clave: str, **kwargs):
+        visto["clave"] = clave
+        visto["base"] = kwargs.get("base_url_actual", "")
+        return {
+            "proveedor": "openrouter",
+            "nombre": "OpenRouter",
+            "base_url": "https://openrouter.ai/api/v1",
+            "modelos": ["nvidia/nemotron"],
+            "modelo": "nvidia/nemotron",
+            "aviso": None,
+        }
+
+    monkeypatch.setattr(modulo, "detectar_proveedor", falso)
+
+    data = _ok(api.detectar_conexion("sk-or-v1-abc"))
+    assert data["proveedor"] == "openrouter"
+    assert visto["clave"] == "sk-or-v1-abc"
+    assert visto["base"] == "https://api.openai.com/v1"
+
+
+def test_detectar_conexion_sin_clave_ni_llavero(api: DesktopApi, monkeypatch):
+    monkeypatch.setattr("app.desktop_api.leer_api_key", lambda proveedor: None)
+    respuesta = api.detectar_conexion("")
+    assert respuesta["ok"] is False
+    assert "API Key" in respuesta["error"]
 
 
 def test_reporte_diario_escribe_archivo(api: DesktopApi):

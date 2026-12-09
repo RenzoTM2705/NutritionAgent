@@ -1,7 +1,7 @@
 """Intérprete de lenguaje natural → operación validada.
 
-Habla con Ollama vía OllamaClient. No ejecuta operaciones.
-Devuelve una Operacion validada; el bucle la ejecuta.
+Habla con cualquier ProveedorIA (Ollama o API compatible con OpenAI).
+No ejecuta operaciones: devuelve una Operacion validada y el bucle la ejecuta.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from app.models.domain import (
     Receta,
     RegistroDiario,
 )
-from app.ollama_client import OllamaClient
+from app.providers.base import ProveedorIA
 from app.storage.vault import Vault
 
 
@@ -184,11 +184,32 @@ def construir_contexto(
     return "\n".join(lineas)
 
 
+def _extraer_json(raw: str) -> str:
+    """Quita bloques de código y texto alrededor del objeto JSON.
+
+    Los modelos remotos suelen envolver la respuesta en ```json … ``` o
+    añadir una frase antes/después aunque se les pida solo el JSON.
+    """
+    texto = (raw or "").strip()
+    if texto.startswith("```"):
+        lineas = texto.splitlines()[1:]
+        while lineas and not lineas[-1].strip():
+            lineas.pop()
+        if lineas and lineas[-1].strip().startswith("```"):
+            lineas.pop()
+        texto = "\n".join(lineas).strip()
+    inicio = texto.find("{")
+    fin = texto.rfind("}")
+    if inicio != -1 and fin > inicio:
+        texto = texto[inicio : fin + 1]
+    return texto
+
+
 def interpretar(
     mensaje: str,
     *,
     vault: Vault,
-    client: OllamaClient,
+    client: ProveedorIA,
     registro: Optional[RegistroDiario] = None,
     hoy: Optional[date] = None,
     max_reintentos: int = 1,
@@ -196,9 +217,10 @@ def interpretar(
     """Convierte `mensaje` en una Operacion validada.
 
     - Envía el mensaje + contexto al modelo con format=json.
+    - Limpia cercas de código y texto extra antes de parsear.
     - Valida contra el esquema. Reintenta una vez si falla.
     - Si tras los reintentos sigue fallando, devuelve ResponderOp con error.
-    - Lanza OllamaNotRunning si el servicio no responde.
+    - Propaga los errores del proveedor si el servicio no responde.
     """
     contexto = construir_contexto(vault, registro=registro, hoy=hoy)
     prompt_base = (
@@ -206,9 +228,7 @@ def interpretar(
         f"--- CONTEXTO ---\n{contexto}\n--- FIN CONTEXTO ---\n\n"
         f"Mensaje del usuario: {mensaje}"
     )
-    # temperature y num_ctx salen de la configuración del cliente.
-    opciones = {"num_predict": 256}
-
+    # temperature, num_ctx y max_tokens los decide cada proveedor.
     ultimo_error: Optional[str] = None
     for intento in range(max_reintentos + 1):
         if intento == 0:
@@ -226,11 +246,10 @@ def interpretar(
         raw = client.generate(
             prompt,
             format_json=True,
-            options=opciones,
         )
 
         try:
-            data = json.loads(raw)
+            data = json.loads(_extraer_json(raw))
         except json.JSONDecodeError as exc:
             ultimo_error = f"JSON no parseable: {exc}"
             continue

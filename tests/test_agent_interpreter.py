@@ -71,11 +71,24 @@ def test_interpretar_agregar_item(vault: Vault):
     assert op.alimento_id == "arroz"
     assert op.cantidad == 150
     client.generate.assert_called_once()
-    opciones = client.generate.call_args.kwargs["options"]
-    # temperature y num_ctx deben venir de la configuración del cliente.
-    assert "temperature" not in opciones
-    assert "num_ctx" not in opciones
-    assert opciones["num_predict"] == 256
+    # El intérprete no impone un límite de tokens: lo decide cada proveedor.
+    assert "options" not in client.generate.call_args.kwargs
+
+
+def test_interpretar_acepta_json_entre_cercas(vault: Vault):
+    client = _client_respuesta(
+        '```json\n{"tipo":"consultar_totales"}\n```'
+    )
+    op = interpretar("¿cuántas kcal llevo hoy?", vault=vault, client=client)
+    assert isinstance(op, ConsultarTotalesOp)
+
+
+def test_interpretar_acepta_texto_alrededor_del_json(vault: Vault):
+    client = _client_respuesta(
+        'Aquí está la operación:\n{"tipo":"listar_items"}\nEspero que sirva.'
+    )
+    op = interpretar("muéstrame el registro", vault=vault, client=client)
+    assert op.tipo == "listar_items"
 
 
 def test_interpretar_consultar_totales(vault: Vault):
