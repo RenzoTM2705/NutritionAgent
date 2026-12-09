@@ -11,7 +11,7 @@ from typing import Annotated, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
-from app.models.domain import Unidad
+from app.models.domain import Unidad, ValorExtra
 
 
 class _BaseOp(BaseModel):
@@ -84,6 +84,7 @@ class AltaAlimentoOp(_BaseOp):
     carbo_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
     fuente: Optional[str] = Field(default=None, max_length=200)
     notas: Optional[str] = Field(default=None, max_length=1000)
+    extras: dict[str, ValorExtra] = Field(default_factory=dict)
 
 class RegistrarActividadOp(_BaseOp):
     tipo: Literal["registrar_actividad"]

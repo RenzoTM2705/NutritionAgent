@@ -14,17 +14,22 @@ from typing import Any, Iterable
 import requests
 
 from app.config import OllamaSettings
+from app.providers.base import ProveedorError
 
 logger = logging.getLogger(__name__)
 
 
 # --- Excepciones específicas ---
-class OllamaError(Exception):
+class OllamaError(ProveedorError):
     """Base para errores del cliente Ollama."""
 
 
 class OllamaNotRunning(OllamaError):
     """El servicio de Ollama no responde en el host configurado."""
+
+
+class OllamaTimeout(OllamaNotRunning):
+    """Ollama respondió demasiado tarde."""
 
 
 class OllamaHTTPError(OllamaError):
@@ -98,7 +103,7 @@ class OllamaClient:
                 "¿Está el servicio en ejecución?"
             ) from exc
         except requests.exceptions.Timeout as exc:
-            raise OllamaNotRunning(
+            raise OllamaTimeout(
                 f"Timeout ({t}s) contactando Ollama en {url}."
             ) from exc
         if not resp.ok:
@@ -159,6 +164,7 @@ class OllamaClient:
         format_json: bool = False,
         options: dict[str, Any] | None = None,
         keep_alive: str | None = None,
+        timeout: float | None = None,
     ) -> str:
         """Generación simple. Devuelve el texto de `response`."""
         body: dict[str, Any] = {
@@ -177,7 +183,7 @@ class OllamaClient:
         if ka:
             body["keep_alive"] = ka
 
-        resp = self._request("POST", "/api/generate", json_body=body)
+        resp = self._request("POST", "/api/generate", json_body=body, timeout=timeout)
         try:
             data = resp.json()
         except json.JSONDecodeError as exc:
@@ -195,6 +201,7 @@ class OllamaClient:
         format_json: bool = False,
         options: dict[str, Any] | None = None,
         keep_alive: str | None = None,
+        timeout: float | None = None,
     ) -> str:
         """Chat. Devuelve el contenido del último mensaje del asistente."""
         body: dict[str, Any] = {
@@ -213,7 +220,7 @@ class OllamaClient:
         if ka:
             body["keep_alive"] = ka
 
-        resp = self._request("POST", "/api/chat", json_body=body)
+        resp = self._request("POST", "/api/chat", json_body=body, timeout=timeout)
         try:
             data = resp.json()
         except json.JSONDecodeError as exc:
@@ -226,14 +233,18 @@ class OllamaClient:
 
     # --- Selección y validación de modelo ---
     def has_model(self, name: str) -> bool:
-        """True si el modelo está instalado (coincidencia exacta o por prefijo)."""
+        """True si el modelo está instalado (coincidencia exacta o de familia)."""
         try:
             models = self.list_models()
         except OllamaError:
             return False
         target = name.strip()
         for m in models:
-            if m.name == target or m.name.startswith(target + ":") or m.name == target.split(":")[0]:
+            if m.name == target:
+                return True
+            if ":" not in target and m.name.split(":", 1)[0] == target:
+                return True
+            if m.name.startswith(target + ":"):
                 return True
         return False
 
@@ -249,6 +260,7 @@ class OllamaClient:
             model=name,
             options={"temperature": 0.0, "num_predict": 8},
             keep_alive=self._settings.keep_alive,
+            timeout=timeout_s,
         )
         if not text.strip():
             raise OllamaResponseError(
@@ -278,6 +290,7 @@ class OllamaClient:
             format_json=True,
             options={"temperature": 0.0, "num_predict": 128},
             keep_alive=self._settings.keep_alive,
+            timeout=timeout_s,
         )
         try:
             parsed = json.loads(raw)

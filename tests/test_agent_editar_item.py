@@ -82,6 +82,25 @@ def test_editar_cancelada_no_cambia(vault: Vault):
     assert reg.items[0].cantidad == 100  # no cambió
 
 
+def test_editar_a_unidad_incompatible_no_persiste(vault: Vault):
+    console = _console_silenciosa()
+    client = MagicMock()
+    client.generate.side_effect = [
+        '{"tipo":"agregar_item","alimento_id":"arroz","cantidad":100,"unidad":"g"}',
+        '{"tipo":"editar_item","indice":1,"unidad":"ml"}',
+    ]
+    with patch(
+        "app.agent.loop.Prompt.ask",
+        side_effect=_lines("agrega 100 g", "cambia el 1 a 100 ml", "/salir"),
+    ), patch("app.agent.loop.Confirm.ask", return_value=True):
+        rc = run_loop(vault, client, console)
+    assert rc == 0
+    reg = vault.read_registro(date.today())
+    assert reg is not None
+    assert len(reg.items) == 1
+    assert reg.items[0].unidad == Unidad.G  # la edición no se guardó
+
+
 def test_editar_indice_fuera_de_rango(vault: Vault):
     console = _console_silenciosa()
     client = MagicMock()

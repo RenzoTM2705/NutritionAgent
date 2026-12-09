@@ -1,0 +1,536 @@
+"""Servicio de agente sin interfaz.
+
+Es la API que consumen tanto la CLI como la futura app de escritorio.
+No imprime nada: devuelve datos y deja que la UI decida cómo mostrarlos.
+
+Flujo:
+    mensaje -> interpretar -> Operacion validada -> ejecutar -> Resultado
+
+Las operaciones destructivas o que crean datos (alta de alimento, edición,
+borrado y sobrescritura de actividad) devuelven ``requiere_confirmacion``
+para que la UI muestre un diálogo antes de persistir.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import Any, Callable, Optional
+
+from app.agent.interpreter import interpretar
+from app.agent.operations import (
+    AgregarItemOp,
+    AgregarRecetaOp,
+    AltaAlimentoOp,
+    ConsultarAlimentosOp,
+    ConsultarTotalesOp,
+    EditarItemOp,
+    EliminarItemOp,
+    ListarItemsOp,
+    Operacion,
+    RegistrarActividadOp,
+    ResponderOp,
+    parsear_fecha,
+)
+from app.agent.tools import (
+    agregar_item,
+    agregar_item_receta,
+    buscar_alimentos,
+    eliminar_item_por_indice,
+    listar_items,
+    totales,
+)
+from app.core.errors import NutritionError
+from app.core.nutrition import calcular_balance, calcular_item
+from app.models.domain import (
+    ActividadDia,
+    ActividadHabitual,
+    Alimento,
+    ItemComida,
+    Objetivos,
+    Perfil,
+    Receta,
+    RegistroDiario,
+)
+from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
+from app.storage.vault import Vault
+
+
+@dataclass
+class Resultado:
+    """Resultado de una operación, listo para pintar en la interfaz."""
+
+    mensaje: str = ""
+    cambio: bool = False
+    requiere_confirmacion: bool = False
+    confirmacion: str | None = None
+    datos: dict[str, Any] = field(default_factory=dict)
+    operacion: Operacion | None = None
+    registro: RegistroDiario | None = None
+    error: str | None = None
+
+
+class AgentService:
+    """Capa de servicios para la UI y la CLI."""
+
+    def __init__(
+        self,
+        vault: Vault,
+        proveedor: ProveedorIA | None = None,
+        *,
+        hoy: Callable[[], date] = date.today,
+    ) -> None:
+        self.vault = vault
+        self.proveedor = proveedor
+        self._hoy = hoy
+
+    # --- consultas ---
+    def fecha_hoy(self) -> date:
+        return self._hoy()
+
+    def registro(self, fecha: date | None = None) -> RegistroDiario:
+        fecha = fecha or self.fecha_hoy()
+        return self.vault.read_registro(fecha) or RegistroDiario(fecha=fecha)
+
+    def items(self, fecha: date | None = None) -> list[dict[str, Any]]:
+        return listar_items(self.registro(fecha), self.vault)
+
+    def totales(self, fecha: date | None = None) -> Any:
+        return totales(self.registro(fecha), self.vault)
+
+    def resumen_dia(self, fecha: date | None = None) -> dict[str, Any]:
+        """Datos listos para la tarjeta de 'Hoy' de la UI."""
+        fecha = fecha or self.fecha_hoy()
+        reg = self.vault.read_registro(fecha) or RegistroDiario(fecha=fecha)
+        salida: dict[str, Any] = {
+            "fecha": fecha.isoformat(),
+            "items": [],
+            "total": None,
+            "fuente": "desconocido",
+            "balance": None,
+            "error": None,
+        }
+        try:
+            t = totales(reg, self.vault)
+            salida["items"] = [it.model_dump(mode="json") for it in t.items]
+            salida["total"] = t.total.model_dump(mode="json")
+            salida["fuente"] = t.fuente.value
+        except NutritionError as exc:
+            salida["error"] = str(exc)
+        salida["balance"] = self._balance(reg)
+        return salida
+
+    def historial(
+        self, desde: date, hasta: date, *, max_dias: int = 366
+    ) -> list[dict[str, Any]]:
+        """Resumen por día en un rango, para tablas y gráficos."""
+        if desde > hasta:
+            desde, hasta = hasta, desde
+        if (hasta - desde).days > max_dias:
+            desde = hasta - timedelta(days=max_dias)
+        out: list[dict[str, Any]] = []
+        d = desde
+        while d <= hasta:
+            out.append(self.resumen_dia(d))
+            d += timedelta(days=1)
+        return out
+
+    def perfil(self) -> Perfil | None:
+        return self.vault.read_perfil()
+
+    def objetivos(self) -> Objetivos | None:
+        return self.vault.read_objetivos()
+
+    def actividad(self) -> ActividadHabitual | None:
+        return self.vault.read_actividad()
+
+    def alimentos(self) -> list[Alimento]:
+        return self.vault.read_alimentos()
+
+    def recetas(self) -> list[Receta]:
+        return self.vault.read_recetas()
+
+    # --- proveedor de IA ---
+    def estado_proveedor(self) -> dict[str, Any]:
+        if self.proveedor is None:
+            return {
+                "proveedor": "ninguno",
+                "modelo": None,
+                "disponible": False,
+                "error": "Sin proveedor de IA configurado (modo solo memoria).",
+            }
+        modelo = self.proveedor.model
+        try:
+            disponible = bool(self.proveedor.ping())
+            error = None if disponible else "El proveedor no responde."
+        except ProveedorError as exc:
+            disponible = False
+            error = str(exc)
+        return {
+            "proveedor": type(self.proveedor).__name__,
+            "modelo": modelo,
+            "disponible": disponible,
+            "error": error,
+        }
+
+    def listar_modelos(self) -> list[str]:
+        if self.proveedor is None:
+            return []
+        return [nombre_de_modelo(m) for m in self.proveedor.list_models()]
+
+    def cambiar_modelo(self, modelo: str) -> str:
+        if self.proveedor is None:
+            raise ProveedorError("No hay proveedor de IA configurado.")
+        self.proveedor = self.proveedor.with_model(modelo)
+        return self.proveedor.model
+
+    # --- agente ---
+    def interpretar(
+        self, mensaje: str, *, registro: RegistroDiario | None = None
+    ) -> Operacion:
+        if self.proveedor is None:
+            raise ProveedorError(
+                "No hay proveedor de IA configurado. Usa los comandos locales "
+                "o configura un modelo en Ajustes."
+            )
+        return interpretar(
+            mensaje,
+            vault=self.vault,
+            client=self.proveedor,  # type: ignore[arg-type]
+            registro=registro,
+            hoy=self.fecha_hoy(),
+        )
+
+    def responder(
+        self,
+        mensaje: str,
+        *,
+        fecha: date | None = None,
+        confirmado: bool = False,
+    ) -> Resultado:
+        """Interpreta y ejecuta un mensaje de lenguaje natural."""
+        reg = self.registro(fecha)
+        op = self.interpretar(mensaje, registro=reg)
+        return self.ejecutar(op, reg, confirmado=confirmado)
+
+    def ejecutar(
+        self,
+        op: Operacion,
+        registro: RegistroDiario | None = None,
+        *,
+        confirmado: bool = False,
+    ) -> Resultado:
+        """Ejecuta una operación validada.
+
+        Si la operación requiere confirmación y ``confirmado`` es False,
+        devuelve el resultado pendiente sin tocar la bóveda.
+        """
+        actual = registro or self.registro()
+        hoy = self.fecha_hoy()
+
+        if isinstance(op, AgregarItemOp):
+            fecha = parsear_fecha(op.fecha, hoy=hoy)
+            reg = self._registro_en(fecha, actual)
+            reg = agregar_item(
+                reg,
+                op.alimento_id,
+                op.cantidad,
+                op.unidad,
+                etiqueta=op.etiqueta,
+                vault=self.vault,
+            )
+            calc = listar_items(reg, self.vault)[-1]
+            return self._guardar(
+                reg,
+                mensaje=(
+                    f"Agregado: {op.cantidad:g} {op.unidad.value} de "
+                    f"{op.alimento_id} ({self._fmt(calc['kcal'])} kcal)."
+                ),
+                datos={"item": calc},
+            )
+
+        if isinstance(op, AgregarRecetaOp):
+            fecha = parsear_fecha(op.fecha, hoy=hoy)
+            reg = self._registro_en(fecha, actual)
+            reg = agregar_item_receta(
+                reg,
+                op.receta_id,
+                op.cantidad,
+                unidad=op.unidad,
+                etiqueta=op.etiqueta,
+                vault=self.vault,
+            )
+            calc = listar_items(reg, self.vault)[-1]
+            return self._guardar(
+                reg,
+                mensaje=(
+                    f"Agregado: {op.cantidad:g} {op.unidad.value} de la receta "
+                    f"{op.receta_id} ({self._fmt(calc['kcal'])} kcal)."
+                ),
+                datos={"item": calc},
+            )
+
+        if isinstance(op, EliminarItemOp):
+            return self._confirmar(
+                op,
+                f"¿Eliminar el item {op.indice} del registro?",
+                datos={"indice": op.indice},
+                confirmado=confirmado,
+                accion=lambda: self._eliminar(op, actual, hoy),
+            )
+
+        if isinstance(op, ConsultarTotalesOp):
+            fecha = parsear_fecha(op.fecha, hoy=hoy)
+            reg = self._registro_en(fecha, actual)
+            t = totales(reg, self.vault)
+            return Resultado(
+                mensaje=(
+                    f"Totales de {fecha.isoformat()}: "
+                    f"{self._fmt(t.total.kcal)} kcal, "
+                    f"{self._fmt(t.total.proteina_g)} g proteína, "
+                    f"{self._fmt(t.total.grasa_g)} g grasa, "
+                    f"{self._fmt(t.total.carbo_g)} g carbohidratos."
+                ),
+                datos={
+                    "fecha": fecha.isoformat(),
+                    "totales": t.model_dump(mode="json"),
+                },
+                operacion=op,
+            )
+
+        if isinstance(op, ListarItemsOp):
+            fecha = parsear_fecha(op.fecha, hoy=hoy)
+            reg = self._registro_en(fecha, actual)
+            items_calc = listar_items(reg, self.vault)
+            return Resultado(
+                mensaje=f"{len(items_calc)} item(s) el {fecha.isoformat()}.",
+                datos={"fecha": fecha.isoformat(), "items": items_calc},
+                operacion=op,
+            )
+
+        if isinstance(op, ConsultarAlimentosOp):
+            encontrados = buscar_alimentos(self.vault, op.texto)
+            return Resultado(
+                mensaje=(
+                    f"{len(encontrados)} alimento(s) coinciden con "
+                    f"{op.texto!r}."
+                ),
+                datos={
+                    "alimentos": [a.model_dump(mode="json") for a in encontrados]
+                },
+                operacion=op,
+            )
+
+        if isinstance(op, EditarItemOp):
+            return self._confirmar(
+                op,
+                f"¿Confirmas la edición del item {op.indice}?",
+                datos=self._detalle_edicion(op, actual, hoy),
+                confirmado=confirmado,
+                accion=lambda: self._editar(op, actual, hoy),
+            )
+
+        if isinstance(op, AltaAlimentoOp):
+            alimento = self._alimento_desde_op(op)
+            return self._confirmar(
+                op,
+                f"¿Confirmas el alta del alimento {op.id!r}?",
+                datos={"alimento": alimento.model_dump(mode="json")},
+                confirmado=confirmado,
+                accion=lambda: self._alta(alimento),
+            )
+
+        if isinstance(op, RegistrarActividadOp):
+            fecha = parsear_fecha(op.fecha, hoy=hoy)
+            reg = self._registro_en(fecha, actual)
+            if reg.actividad_dia is not None:
+                return self._confirmar(
+                    op,
+                    "Ya hay actividad registrada para ese día. ¿Sobrescribir?",
+                    datos={
+                        "actividad_actual": reg.actividad_dia.model_dump(
+                            mode="json"
+                        ),
+                        "actividad_nueva": op.model_dump(
+                            mode="json", exclude={"tipo", "fecha"}
+                        ),
+                    },
+                    confirmado=confirmado,
+                    accion=lambda: self._registrar_actividad(op, reg),
+                )
+            return self._registrar_actividad(op, reg)
+
+        if isinstance(op, ResponderOp):
+            return Resultado(mensaje=op.mensaje, operacion=op)
+
+        return Resultado(
+            mensaje=f"Operación no soportada: {type(op).__name__}.",
+            operacion=op,
+            error="operacion_no_soportada",
+        )
+
+    # --- acciones internas ---
+    def _registro_en(self, fecha: date, actual: RegistroDiario) -> RegistroDiario:
+        if fecha == actual.fecha:
+            return actual
+        return self.registro(fecha)
+
+    def _guardar(
+        self, reg: RegistroDiario, *, mensaje: str, datos: dict[str, Any]
+    ) -> Resultado:
+        self.vault.write_registro(reg)
+        return Resultado(
+            mensaje=mensaje,
+            cambio=True,
+            datos=datos,
+            registro=reg,
+        )
+
+    def _confirmar(
+        self,
+        op: Operacion,
+        texto: str,
+        *,
+        datos: dict[str, Any],
+        confirmado: bool,
+        accion: Callable[[], Resultado],
+    ) -> Resultado:
+        if not confirmado:
+            return Resultado(
+                mensaje=texto,
+                requiere_confirmacion=True,
+                confirmacion=texto,
+                datos=datos,
+                operacion=op,
+            )
+        resultado = accion()
+        resultado.operacion = op
+        return resultado
+
+    def _eliminar(
+        self, op: EliminarItemOp, actual: RegistroDiario, hoy: date
+    ) -> Resultado:
+        fecha = parsear_fecha(op.fecha, hoy=hoy)
+        reg = eliminar_item_por_indice(
+            self._registro_en(fecha, actual), op.indice
+        )
+        return self._guardar(
+            reg,
+            mensaje=f"Eliminado el item {op.indice}.",
+            datos={"indice": op.indice},
+        )
+
+    def _detalle_edicion(
+        self, op: EditarItemOp, actual: RegistroDiario, hoy: date
+    ) -> dict[str, Any]:
+        fecha = parsear_fecha(op.fecha, hoy=hoy)
+        reg = self._registro_en(fecha, actual)
+        if op.indice < 1 or op.indice > len(reg.items):
+            raise IndexError(
+                f"Índice fuera de rango: {op.indice}. "
+                f"Hay {len(reg.items)} item(s)."
+            )
+        item_actual = reg.items[op.indice - 1]
+        item_nuevo = self._item_editado(item_actual, op)
+        # Valida la conversión antes de confirmar.
+        calcular_item(item_nuevo, self.vault)
+        return {
+            "indice": op.indice,
+            "actual": item_actual.model_dump(mode="json"),
+            "nuevo": item_nuevo.model_dump(mode="json"),
+        }
+
+    def _item_editado(self, item: ItemComida, op: EditarItemOp) -> ItemComida:
+        update: dict[str, Any] = {}
+        if op.cantidad is not None:
+            update["cantidad"] = op.cantidad
+        if op.unidad is not None:
+            update["unidad"] = op.unidad
+        if op.etiqueta is not None:
+            update["etiqueta"] = op.etiqueta or None
+        return item.model_copy(update=update)
+
+    def _editar(
+        self, op: EditarItemOp, actual: RegistroDiario, hoy: date
+    ) -> Resultado:
+        fecha = parsear_fecha(op.fecha, hoy=hoy)
+        reg = self._registro_en(fecha, actual)
+        if op.indice < 1 or op.indice > len(reg.items):
+            raise IndexError(
+                f"Índice fuera de rango: {op.indice}. "
+                f"Hay {len(reg.items)} item(s)."
+            )
+        nuevos = list(reg.items)
+        nuevos[op.indice - 1] = self._item_editado(nuevos[op.indice - 1], op)
+        reg_nuevo = reg.model_copy(update={"items": nuevos})
+        return self._guardar(
+            reg_nuevo,
+            mensaje=f"Item {op.indice} actualizado.",
+            datos={
+                "indice": op.indice,
+                "item": reg_nuevo.items[op.indice - 1].model_dump(mode="json"),
+            },
+        )
+
+    def _alimento_desde_op(self, op: AltaAlimentoOp) -> Alimento:
+        return Alimento(
+            id=op.id,
+            nombre=op.nombre,
+            marca=op.marca,
+            unidad_base=op.unidad_base,
+            peso_referencia_g=op.peso_referencia_g,
+            kcal_por_100=op.kcal_por_100,
+            proteina_g_por_100=op.proteina_g_por_100,
+            grasa_g_por_100=op.grasa_g_por_100,
+            carbo_g_por_100=op.carbo_g_por_100,
+            fuente=op.fuente,
+            notas=op.notas,
+            extras=op.extras,
+        )
+
+    def _alta(self, alimento: Alimento) -> Resultado:
+        self.vault.add_alimento(alimento)
+        return Resultado(
+            mensaje=f"Alimento agregado: {alimento.id}.",
+            cambio=True,
+            datos={"alimento": alimento.model_dump(mode="json")},
+        )
+
+    def _registrar_actividad(
+        self, op: RegistrarActividadOp, reg: RegistroDiario
+    ) -> Resultado:
+        act = ActividadDia(
+            horas_trabajo=op.horas_trabajo,
+            horas_de_pie=op.horas_de_pie,
+            pasos=op.pasos,
+            gimnasio=op.gimnasio,
+            gimnasio_duracion_min=op.gimnasio_duracion_min,
+            tipo_entrenamiento=op.tipo_entrenamiento,
+            otros_deportes=op.otros_deportes,
+            notas=op.notas,
+        )
+        reg_nuevo = reg.model_copy(update={"actividad_dia": act})
+        balance = self._balance(reg_nuevo)
+        return self._guardar(
+            reg_nuevo,
+            mensaje="Actividad del día registrada.",
+            datos={
+                "actividad_dia": act.model_dump(mode="json"),
+                "balance": balance,
+            },
+        )
+
+    def _balance(self, reg: RegistroDiario) -> dict[str, Any] | None:
+        perfil = self.vault.read_perfil()
+        if perfil is None:
+            return None
+        hab = self.vault.read_actividad() or ActividadHabitual()
+        try:
+            bal = calcular_balance(reg, perfil, hab, self.vault)
+        except NutritionError as exc:
+            return {"error": str(exc)}
+        return bal.model_dump(mode="json")
+
+    @staticmethod
+    def _fmt(valor: Optional[float]) -> str:
+        return "desconocido" if valor is None else f"{valor:.1f}"

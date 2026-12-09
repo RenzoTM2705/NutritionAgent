@@ -25,7 +25,7 @@ from app.models.domain import (
     Receta,
     RegistroDiario,
 )
-from app.ollama_client import OllamaClient, OllamaError
+from app.ollama_client import OllamaClient
 from app.storage.vault import Vault
 
 
@@ -73,7 +73,8 @@ estas formas; no añadas texto fuera del JSON):
     "peso_referencia_g": <número|null>,
     "kcal_por_100": <número|null>, "proteina_g_por_100": <número|null>,
     "grasa_g_por_100": <número|null>, "carbo_g_por_100": <número|null>,
-    "fuente": <string|null>, "notas": <string|null>}
+    "fuente": <string|null>, "notas": <string|null>,
+    "extras": {<clave>: <string|número|booleano>}}
 
 9. Registrar la actividad del día:
    {"tipo": "registrar_actividad",
@@ -98,6 +99,8 @@ usa fecha=null (el sistema usará hoy).
 - No devuelvas nada más que el objeto JSON.
 - Si el usuario pide añadir un alimento que no existe, propone "alta_alimento"
   con los datos que dé. No inventes valores: deja null los que no dé.
+- Usa "extras" para datos libres que el usuario mencione (código de barras,
+  alérgenos, precio, tienda, etc.). No inventes claves ni valores.
 - El id del alimento nuevo debe ser un slug sin espacios (minúsculas, guiones).
 - Para borrar la etiqueta de un item, usa "etiqueta": "".
 - editar_item no cambia el alimento ni la receta; solo cantidad, unidad o etiqueta.
@@ -105,6 +108,13 @@ usa fecha=null (el sistema usará hoy).
   gimnasio 1 h", "anduve 9000 pasos"), usa "registrar_actividad" con los
   datos que dé. No inventes valores: deja null los que no dé.
 """
+
+
+_TIPOS_OPERACION = (
+    "agregar_item, agregar_receta, eliminar_item, editar_item, "
+    "consultar_totales, listar_items, consultar_alimentos, alta_alimento, "
+    "registrar_actividad, responder"
+)
 
 
 def _resumen_perfil(perfil: Optional[Perfil]) -> str:
@@ -196,7 +206,8 @@ def interpretar(
         f"--- CONTEXTO ---\n{contexto}\n--- FIN CONTEXTO ---\n\n"
         f"Mensaje del usuario: {mensaje}"
     )
-    opciones = {"temperature": 0.0, "num_ctx": 4096, "num_predict": 256}
+    # temperature y num_ctx salen de la configuración del cliente.
+    opciones = {"num_predict": 256}
 
     ultimo_error: Optional[str] = None
     for intento in range(max_reintentos + 1):
@@ -209,18 +220,14 @@ def interpretar(
                 f"Mensaje del usuario: {mensaje}\n\n"
                 f"Tu respuesta anterior no fue válida: {ultimo_error}\n"
                 f"Responde SOLO con un objeto JSON que tenga uno de los campos "
-                f"'tipo' permitidos: agregar_item, agregar_receta, "
-                f"eliminar_item, consultar_totales, listar_items, "
-                f"consultar_alimentos, responder. No añadas texto fuera del JSON."
+                f"'tipo' permitidos: {_TIPOS_OPERACION}. "
+                f"No añadas texto fuera del JSON."
             )
-        try:
-            raw = client.generate(
-                prompt,
-                format_json=True,
-                options=opciones,
-            )
-        except OllamaError:
-            raise
+        raw = client.generate(
+            prompt,
+            format_json=True,
+            options=opciones,
+        )
 
         try:
             data = json.loads(raw)

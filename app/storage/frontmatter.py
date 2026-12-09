@@ -22,9 +22,67 @@ _FENCE = "---"
 _INT_RE = re.compile(r"^-?[0-9]+$")
 _FLOAT_RE = re.compile(r"^-?(?:[0-9]+\.[0-9]*|[0-9]*\.[0-9]+)(?:[eE][-+]?[0-9]+)?$")
 
+_DOUBLE_ESCAPES = {
+    "\\": "\\",
+    '"': '"',
+    "n": "\n",
+    "r": "\r",
+    "t": "\t",
+}
+
 
 class FrontmatterError(ValueError):
     """Error de parseo o serialización de frontmatter."""
+
+
+def _unescape_double(value: str) -> str:
+    """Resuelve escapes de un string entre comillas dobles."""
+    out: list[str] = []
+    i = 0
+    n = len(value)
+    while i < n:
+        ch = value[i]
+        if ch != "\\" or i + 1 >= n:
+            out.append(ch)
+            i += 1
+            continue
+        nxt = value[i + 1]
+        if nxt in _DOUBLE_ESCAPES:
+            out.append(_DOUBLE_ESCAPES[nxt])
+            i += 2
+            continue
+        if nxt == "x" and i + 3 < n:
+            try:
+                out.append(chr(int(value[i + 2 : i + 4], 16)))
+                i += 4
+                continue
+            except ValueError:
+                pass
+        # Escape desconocido: se conserva literal para no perder el dato.
+        out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _escape_double(value: str) -> str:
+    """Escapa un string para escribirlo entre comillas dobles en una línea."""
+    out: list[str] = []
+    for ch in value:
+        if ch == "\\":
+            out.append("\\\\")
+        elif ch == '"':
+            out.append('\\"')
+        elif ch == "\n":
+            out.append("\\n")
+        elif ch == "\r":
+            out.append("\\r")
+        elif ch == "\t":
+            out.append("\\t")
+        elif ord(ch) < 32 or ord(ch) == 127:
+            out.append(f"\\x{ord(ch):02x}")
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 def _parse_value(raw: str) -> Any:
@@ -38,16 +96,10 @@ def _parse_value(raw: str) -> Any:
         return True
     if low == "false":
         return False
-    if (s.startswith('"') and s.endswith('"') and len(s) >= 2) or (
-        s.startswith("'") and s.endswith("'") and len(s) >= 2
-    ):
-        quote = s[0]
-        inner = s[1:-1]
-        if quote == '"':
-            inner = inner.replace('\\"', '"').replace("\\\\", "\\")
-        else:
-            inner = inner.replace("''", "'")
-        return inner
+    if len(s) >= 2 and s.startswith('"') and s.endswith('"'):
+        return _unescape_double(s[1:-1])
+    if len(s) >= 2 and s.startswith("'") and s.endswith("'"):
+        return s[1:-1].replace("''", "'")
     if _INT_RE.match(s):
         return int(s)
     if _FLOAT_RE.match(s):
@@ -73,10 +125,15 @@ def _format_value(v: Any) -> str:
             or ":" in v
             or v.startswith("#")
             or v != v.strip()
+            or v.startswith('"')
+            or v.startswith("'")
+            or v.endswith('"')
+            or v.endswith("'")
+            or any(ch in v for ch in ("\n", "\r", "\t"))
+            or any(ord(ch) < 32 or ord(ch) == 127 for ch in v)
         )
         if needs_quotes:
-            escaped = v.replace("\\", "\\\\").replace('"', '\\"')
-            return f'"{escaped}"'
+            return f'"{_escape_double(v)}"'
         return v
     raise FrontmatterError(f"Tipo no soportado en frontmatter: {type(v).__name__}")
 

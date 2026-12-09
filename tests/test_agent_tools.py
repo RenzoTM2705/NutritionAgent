@@ -15,7 +15,7 @@ from app.agent.tools import (
     listar_items,
     totales,
 )
-from app.core.errors import ReferenciaInexistente
+from app.core.errors import ReferenciaInexistente, UnidadIncompatible
 from app.models.domain import (
     Alimento,
     ItemComida,
@@ -98,6 +98,18 @@ def test_agregar_item_inexistente(vault: Vault):
     _seed(vault)
     with pytest.raises(ReferenciaInexistente):
         agregar_item(_reg(), "pizza", 100, Unidad.G, vault=vault)
+
+
+def test_agregar_item_unidad_incompatible_no_entra_al_registro(vault: Vault):
+    _seed(vault)
+    with pytest.raises(UnidadIncompatible):
+        agregar_item(_reg(), "arroz", 100, Unidad.ML, vault=vault)
+
+
+def test_agregar_item_porcion_sin_peso_referencia_falla(vault: Vault):
+    _seed(vault)
+    with pytest.raises(UnidadIncompatible):
+        agregar_item(_reg(), "arroz", 1, Unidad.PORCION, vault=vault)
 
 
 def test_agregar_item_receta(vault: Vault):

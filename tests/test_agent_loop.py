@@ -11,7 +11,7 @@ import pytest
 from rich.console import Console
 
 from app.agent.loop import run_loop
-from app.models.domain import Alimento, Unidad
+from app.models.domain import Alimento, ItemComida, RegistroDiario, Unidad
 from app.storage.vault import Vault
 
 
@@ -154,3 +154,26 @@ def test_run_loop_lenguaje_natural_llama_al_modelo(vault: Vault):
         rc = run_loop(vault, client, console)
     assert rc == 0
     client.generate.assert_called_once()
+
+
+def test_run_loop_con_item_invalido_guardado_no_cierra_la_app(vault: Vault):
+    # Simula un registro antiguo/corrupto con ml sobre un alimento base g.
+    vault.write_registro(
+        RegistroDiario(
+            fecha=date.today(),
+            items=[
+                ItemComida(alimento_id="arroz", cantidad=100, unidad=Unidad.ML)
+            ],
+        )
+    )
+    console = _console_silenciosa()
+    client = MagicMock()
+    with patch(
+        "app.agent.loop.Prompt.ask",
+        side_effect=_lines("¿cuántas kcal llevo?", "/hoy", "/salir"),
+    ):
+        rc = run_loop(vault, client, console)
+    assert rc == 0
+    # El intérprete ni siquiera llega a llamar al modelo: el contexto falla
+    # por el item inválido y el bucle lo informa sin cerrarse.
+    client.generate.assert_not_called()

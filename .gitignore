@@ -38,7 +38,11 @@ desktop.ini
 # Modelos (no van en el repo)
 *.gguf
 *.bin
-models/
+/models/
+
+# Frontend (build reproducible con npm)
+desktop/node_modules/
+app/web/dist/
 
 # PyInstaller / Inno Setup
 dist/

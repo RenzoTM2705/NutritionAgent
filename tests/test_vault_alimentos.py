@@ -115,3 +115,42 @@ def test_bloque_corrupto_lanza_vault_error(vault: Vault):
     )
     with pytest.raises(VaultError):
         vault.read_alimentos()
+
+
+def test_roundtrip_extras(vault: Vault):
+    a = _alimento(
+        extras={
+            "codigo_barras": "7412345678901",
+            "precio": 4.5,
+            "alergenos": "leche, soja",
+            "vegano": False,
+            "nota": "línea 1\nlínea 2",
+        }
+    )
+    vault.add_alimento(a)
+    got = vault.get_alimento("arroz")
+    assert got is not None
+    assert got.extras == a.extras
+
+
+def test_extras_admite_json_desde_archivo(vault: Vault):
+    raw = Alimento(
+        id="prueba",
+        nombre="Prueba",
+        extras='{"codigo": "123", "precio": 2}',
+    )
+    assert raw.extras == {"codigo": "123", "precio": 2}
+
+
+def test_extras_invalido_falla():
+    with pytest.raises(ValueError):
+        Alimento(id="x", nombre="X", extras='["no", "es", "objeto"]')
+
+
+def test_extras_no_rompe_el_frontmatter(vault: Vault):
+    vault.add_alimento(_alimento(extras={"nota": "a\nb\tc"}))
+    text = vault.alimentos_path.read_text(encoding="utf-8")
+    # El bloque de extras se escribe en una sola línea física.
+    lineas = [ln for ln in text.splitlines() if ln.startswith("extras:")]
+    assert len(lineas) == 1
+    assert vault.get_alimento("arroz").extras == {"nota": "a\nb\tc"}

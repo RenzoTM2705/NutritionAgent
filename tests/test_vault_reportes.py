@@ -16,7 +16,7 @@ from app.core.report_models import (
 )
 from app.core.results import Fuente, Nutrientes
 from app.models.domain import Unidad
-from app.storage.vault import Vault
+from app.storage.vault import Vault, VaultError
 
 
 @pytest.fixture
@@ -56,6 +56,12 @@ def test_write_read_diario(vault: Vault):
     assert got is not None
     assert got.fecha == date(2026, 11, 12)
     assert got.fuente == Fuente.CALCULADO
+    assert len(got.items) == 1
+    assert got.items[0].ref_id == "arroz"
+    assert got.items[0].kcal == pytest.approx(195.0)
+    assert got.totales.proteina_g == pytest.approx(4.05)
+    assert got.balance.gasto_kcal == pytest.approx(2600.0)
+    assert got.balance.balance_kcal == pytest.approx(-2405.0)
 
 
 def test_diario_contiene_tablas(vault: Vault):
@@ -65,6 +71,8 @@ def test_diario_contiene_tablas(vault: Vault):
     assert "| # | Ref |" in text
     assert "| Kcal | 195.0 |" in text
     assert "| Balance (kcal) | -2405.0 |" in text
+    assert "## Datos de la aplicación" in text
+    assert "```json" in text
 
 
 def test_diario_backup(vault: Vault, tmp_path: Path):
@@ -99,6 +107,8 @@ def test_write_read_semanal(vault: Vault):
     assert got is not None
     assert got.dias_con_datos == 5
     assert got.dias_entrenados == 3
+    assert got.promedios.kcal == pytest.approx(2100.0)
+    assert got.balance_promedio.balance_kcal == pytest.approx(-300.0)
 
 
 def test_read_semanal_inexistente(vault: Vault):
@@ -123,6 +133,18 @@ def test_write_read_mensual(vault: Vault):
     assert got is not None
     assert got.dias_con_datos == 20
     assert got.consistencia_pct == 66.7
+    assert got.promedios.kcal == pytest.approx(2100.0)
+
+
+def test_read_diario_antiguo_sin_bloque_datos_falla(vault: Vault):
+    path = vault.reportes_dir / "diarios" / "2026-11-12.md"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        "---\ntipo: reporte-diario\nfecha: 2026-11-12\n---\n# Reporte\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(VaultError):
+        vault.read_reporte_diario(date(2026, 11, 12))
 
 
 def test_read_mensual_inexistente(vault: Vault):

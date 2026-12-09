@@ -71,6 +71,11 @@ def test_interpretar_agregar_item(vault: Vault):
     assert op.alimento_id == "arroz"
     assert op.cantidad == 150
     client.generate.assert_called_once()
+    opciones = client.generate.call_args.kwargs["options"]
+    # temperature y num_ctx deben venir de la configuración del cliente.
+    assert "temperature" not in opciones
+    assert "num_ctx" not in opciones
+    assert opciones["num_predict"] == 256
 
 
 def test_interpretar_consultar_totales(vault: Vault):
@@ -85,6 +90,18 @@ def test_interpretar_consultar_alimentos(vault: Vault):
     )
     op = interpretar("busca arroz", vault=vault, client=client)
     assert isinstance(op, ConsultarAlimentosOp)
+
+
+def test_prompt_de_reintento_incluye_todas_las_operaciones(vault: Vault):
+    client = MagicMock()
+    client.generate.side_effect = ["no json", "tampoco json"]
+    interpretar("dime algo", vault=vault, client=client)
+    segundo_prompt = client.generate.call_args_list[1].args[0]
+    assert (
+        "permitidos: agregar_item, agregar_receta, eliminar_item, editar_item, "
+        "consultar_totales, listar_items, consultar_alimentos, alta_alimento, "
+        "registrar_actividad, responder"
+    ) in segundo_prompt
 
 
 def test_interpretar_json_invalido_reintenta_y_falla(vault: Vault):
