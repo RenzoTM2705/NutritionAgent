@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -154,3 +155,36 @@ def test_extras_no_rompe_el_frontmatter(vault: Vault):
     lineas = [ln for ln in text.splitlines() if ln.startswith("extras:")]
     assert len(lineas) == 1
     assert vault.get_alimento("arroz").extras == {"nota": "a\nb\tc"}
+
+
+def test_cache_lecturas_no_persiste_entre_operaciones(
+    vault: Vault, tmp_path: Path
+):
+    vault.add_alimento(_alimento(id="arroz"))
+    otro = Vault(
+        vault.data_dir, tmp_path / "backups", root_for_backup=tmp_path
+    )
+    with vault.cache_lecturas():
+        primera = vault.read_alimentos()
+        otro.add_alimento(_alimento(id="pollo", nombre="Pollo"))
+        segunda = vault.read_alimentos()
+        assert [a.id for a in segunda] == [a.id for a in primera]
+    # Fuera de la operación se vuelve a leer el disco.
+    assert {a.id for a in vault.read_alimentos()} == {"arroz", "pollo"}
+
+
+def test_add_alimento_concurrente_no_pierde_datos(vault: Vault):
+    total = 12
+
+    def agregar(i: int) -> None:
+        vault.add_alimento(
+            _alimento(id=f"alimento-{i}", nombre=f"Alimento {i}")
+        )
+
+    hilos = [threading.Thread(target=agregar, args=(i,)) for i in range(total)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+
+    assert len(vault.read_alimentos()) == total

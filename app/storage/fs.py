@@ -92,6 +92,10 @@ def backup_file(
     rel_to_root = rel.relative_to(root.resolve())
     today = datetime.now().strftime("%Y-%m-%d")
     dest = backup_root / today / rel_to_root
+    if dest.exists():
+        # Nunca sobrescribir el primer backup del día: es la versión más
+        # cercana al estado bueno y la que sirve para recuperar.
+        return dest
     ensure_dir(dest.parent)
     shutil.copy2(path, dest)
     _cleanup_old_backups(backup_root, max_days=max_days)

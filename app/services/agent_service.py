@@ -93,7 +93,8 @@ class AgentService:
         return self.vault.read_registro(fecha) or RegistroDiario(fecha=fecha)
 
     def items(self, fecha: date | None = None) -> list[dict[str, Any]]:
-        return listar_items(self.registro(fecha), self.vault)
+        with self.vault.cache_lecturas():
+            return listar_items(self.registro(fecha), self.vault)
 
     def items_crudos(self, fecha: date | None = None) -> list[dict[str, Any]]:
         """Items del día con cálculo tolerante a fallos.
@@ -101,6 +102,10 @@ class AgentService:
         Un alimento o receta borrado deja un item irrecuperable. La UI
         necesita poder listarlo (y borrarlo) en lugar de romper la vista.
         """
+        with self.vault.cache_lecturas():
+            return self._items_crudos(fecha)
+
+    def _items_crudos(self, fecha: date | None = None) -> list[dict[str, Any]]:
         reg = self.registro(fecha)
         salida: list[dict[str, Any]] = []
         for indice, item in enumerate(reg.items, start=1):
@@ -137,10 +142,15 @@ class AgentService:
         return salida
 
     def totales(self, fecha: date | None = None) -> Any:
-        return totales(self.registro(fecha), self.vault)
+        with self.vault.cache_lecturas():
+            return totales(self.registro(fecha), self.vault)
 
     def resumen_dia(self, fecha: date | None = None) -> dict[str, Any]:
         """Datos listos para la tarjeta de 'Hoy' de la UI."""
+        with self.vault.cache_lecturas():
+            return self._resumen_dia(fecha)
+
+    def _resumen_dia(self, fecha: date | None = None) -> dict[str, Any]:
         fecha = fecha or self.fecha_hoy()
         reg = self.vault.read_registro(fecha) or RegistroDiario(fecha=fecha)
         salida: dict[str, Any] = {
