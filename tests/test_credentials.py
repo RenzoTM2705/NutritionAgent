@@ -34,6 +34,15 @@ def test_sin_keyring_y_sin_env(monkeypatch):
     assert credentials.leer_api_key("openai_compatible") is None
 
 
+def test_no_usa_openai_api_key_como_respaldo(monkeypatch):
+    """Una clave de otra herramienta no debe viajar al proveedor remoto."""
+    monkeypatch.setattr(credentials, "_keyring", lambda: None)
+    monkeypatch.delenv("NUTRICIONAGENT_API_KEY", raising=False)
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-de-otra-herramienta")
+    assert credentials.leer_api_key("openai_compatible") is None
+    assert credentials.api_key_configurada("openai_compatible") is False
+
+
 def test_guardar_sin_keyring_falla_con_mensaje_claro(monkeypatch):
     monkeypatch.setattr(credentials, "_keyring", lambda: None)
     with pytest.raises(credentials.CredentialError) as exc:

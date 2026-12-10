@@ -36,8 +36,11 @@ def _nombre_usuario(proveedor: str) -> str:
 
 
 def _variables_entorno(proveedor: str) -> tuple[str, ...]:
+    # Solo variables propias de la app. No se usa OPENAI_API_KEY como
+    # respaldo: esa clave puede pertenecer a otra herramienta y no debe
+    # enviarse a un servidor configurado por el usuario.
     if proveedor == "openai_compatible":
-        return ("NUTRICIONAGENT_API_KEY", "OPENAI_API_KEY")
+        return ("NUTRICIONAGENT_API_KEY",)
     return (f"NUTRICIONAGENT_API_KEY_{proveedor.upper()}", "NUTRICIONAGENT_API_KEY")
 
 
