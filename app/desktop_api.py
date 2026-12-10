@@ -114,6 +114,12 @@ class DesktopApi:
     def items(self, fecha: str | None = None) -> dict[str, Any]:
         return self._safe(lambda: self._ctx.servicio.items(self._fecha(fecha)))
 
+    def items_crudos(self, fecha: str | None = None) -> dict[str, Any]:
+        """Items aunque alguno apunte a un alimento o receta ya borrados."""
+        return self._safe(
+            lambda: self._ctx.servicio.items_crudos(self._fecha(fecha))
+        )
+
     def totales(self, fecha: str | None = None) -> dict[str, Any]:
         return self._safe(
             lambda: _dump(self._ctx.servicio.totales(self._fecha(fecha)))
@@ -283,8 +289,72 @@ class DesktopApi:
 
         return self._safe(accion)
 
-    def eliminar_alimento(self, id_: str) -> dict[str, Any]:
-        return self._safe(lambda: {"eliminado": self._ctx.vault.remove_alimento(id_)})
+    def _referencias(self, tipo: str, id_: str) -> list[dict[str, Any]]:
+        """Registros y recetas que usan un alimento o receta."""
+        refs: list[dict[str, Any]] = []
+        for fecha in self._ctx.vault.list_registros(
+            date(2000, 1, 1), date(2100, 12, 31)
+        ):
+            try:
+                reg = self._ctx.vault.read_registro(fecha)
+            except Exception:
+                continue
+            if reg is None:
+                continue
+            for indice, item in enumerate(reg.items, start=1):
+                coincide = (
+                    item.alimento_id == id_
+                    if tipo == "alimento"
+                    else item.receta_id == id_
+                )
+                if not coincide:
+                    continue
+                refs.append(
+                    {
+                        "tipo": "registro",
+                        "fecha": fecha.isoformat(),
+                        "indice": indice,
+                        "ref_tipo": tipo,
+                        "ref_id": id_,
+                        "cantidad": item.cantidad,
+                        "unidad": item.unidad.value,
+                        "etiqueta": item.etiqueta,
+                    }
+                )
+        if tipo == "alimento":
+            for receta in self._ctx.vault.read_recetas():
+                for indice, ing in enumerate(receta.ingredientes, start=1):
+                    if ing.alimento_id != id_:
+                        continue
+                    refs.append(
+                        {
+                            "tipo": "receta",
+                            "receta_id": receta.id,
+                            "nombre": receta.nombre,
+                            "indice": indice,
+                            "cantidad": ing.cantidad,
+                            "unidad": ing.unidad.value,
+                        }
+                    )
+        return refs
+
+    def referencias_alimento(self, id_: str) -> dict[str, Any]:
+        return self._safe(lambda: self._referencias("alimento", id_))
+
+    def referencias_receta(self, id_: str) -> dict[str, Any]:
+        return self._safe(lambda: self._referencias("receta", id_))
+
+    def eliminar_alimento(self, id_: str, forzar: bool = False) -> dict[str, Any]:
+        def accion():
+            refs = self._referencias("alimento", id_)
+            if refs and not forzar:
+                return {"eliminado": False, "referencias": refs}
+            return {
+                "eliminado": self._ctx.vault.remove_alimento(id_),
+                "referencias": refs,
+            }
+
+        return self._safe(accion)
 
     def recetas(self) -> dict[str, Any]:
         return self._safe(lambda: self._ctx.servicio.recetas())
@@ -304,8 +374,17 @@ class DesktopApi:
 
         return self._safe(accion)
 
-    def eliminar_receta(self, id_: str) -> dict[str, Any]:
-        return self._safe(lambda: {"eliminado": self._ctx.vault.remove_receta(id_)})
+    def eliminar_receta(self, id_: str, forzar: bool = False) -> dict[str, Any]:
+        def accion():
+            refs = self._referencias("receta", id_)
+            if refs and not forzar:
+                return {"eliminado": False, "referencias": refs}
+            return {
+                "eliminado": self._ctx.vault.remove_receta(id_),
+                "referencias": refs,
+            }
+
+        return self._safe(accion)
 
     # --- chat ---
     def responder(self, mensaje: str, fecha: str | None = None) -> dict[str, Any]:

@@ -1,8 +1,15 @@
 """Ajustes persistentes de la aplicación.
 
-Los ajustes de IA y de la interfaz se guardan en un JSON junto a la
-carpeta de datos. La API Key no se guarda aquí: vive en el llavero del
+Los ajustes de IA y de la interfaz se guardan en el directorio de datos
+de la aplicación del sistema (``%LOCALAPPDATA%\\NutricionAgent`` en
+Windows), nunca junto a la bóveda. Así mover o borrar la carpeta de datos
+no arrastra la configuración ni deja un ``settings.json`` dentro de una
+bóveda de Obsidian. La API Key no se guarda aquí: vive en el llavero del
 sistema (ver ``app.security.credentials``).
+
+``NUTRICIONAGENT_SETTINGS_DIR`` permite redirigir el directorio (lo usan
+las pruebas). Si existe un ``settings.json`` antiguo junto a la carpeta
+de datos, se migra en la primera lectura.
 
 El archivo es tolerante a fallos: si está corrupto se aparta y se usan
 los valores por defecto, para que la UI siempre pueda abrirse.
@@ -12,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 from datetime import datetime
 from pathlib import Path
 from typing import Literal
@@ -62,8 +70,25 @@ class AjustesApp(BaseModel):
         )
 
 
-def ruta_ajustes(settings: Settings) -> Path:
+def _appdata_dir() -> Path:
+    """Directorio de configuración de la app en el sistema."""
+    override = os.getenv("NUTRICIONAGENT_SETTINGS_DIR", "").strip()
+    if override:
+        return Path(override).expanduser()
+    if os.name == "nt":
+        base = os.getenv("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+    else:
+        base = os.getenv("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    return Path(base) / "NutricionAgent"
+
+
+def _ruta_ajustes_antigua(settings: Settings) -> Path:
+    """Ubicación anterior: junto a la carpeta de datos (dentro de la bóveda)."""
     return settings.data_dir.parent / "settings.json"
+
+
+def ruta_ajustes(settings: Settings) -> Path:
+    return _appdata_dir() / "settings.json"
 
 
 def ajustes_por_defecto(settings: Settings) -> AjustesApp:
@@ -85,14 +110,38 @@ def _apartar_corrupto(path: Path) -> None:
         logger.exception("No se pudo apartar el archivo de ajustes corrupto")
 
 
+def _leer_archivo(path: Path) -> AjustesApp:
+    raw = json.loads(path.read_text(encoding="utf-8"))
+    return AjustesApp.model_validate(raw)
+
+
+def _migrar_desde_ubicacion_antigua(settings: Settings, path: Path) -> AjustesApp | None:
+    """Lee un settings.json antiguo junto a los datos y lo copia al nuevo."""
+    antigua = _ruta_ajustes_antigua(settings)
+    if antigua == path or not antigua.exists():
+        return None
+    try:
+        ajustes = _leer_archivo(antigua)
+    except (OSError, json.JSONDecodeError, ValidationError) as exc:
+        logger.warning("No se pudo migrar el settings.json antiguo: %s", exc)
+        _apartar_corrupto(antigua)
+        return None
+    try:
+        guardar_ajustes(settings, ajustes)
+        logger.info("Ajustes migrados de %s a %s", antigua, path)
+    except OSError:
+        logger.exception("No se pudieron copiar los ajustes a su nueva ubicación")
+    return ajustes
+
+
 def cargar_ajustes(settings: Settings) -> AjustesApp:
     """Carga los ajustes; ante cualquier problema devuelve los defaults."""
     path = ruta_ajustes(settings)
     if not path.exists():
-        return ajustes_por_defecto(settings)
+        migrados = _migrar_desde_ubicacion_antigua(settings, path)
+        return migrados if migrados is not None else ajustes_por_defecto(settings)
     try:
-        raw = json.loads(path.read_text(encoding="utf-8"))
-        return AjustesApp.model_validate(raw)
+        return _leer_archivo(path)
     except (OSError, json.JSONDecodeError, ValidationError) as exc:
         logger.warning("No se pudieron leer los ajustes: %s", exc)
         _apartar_corrupto(path)

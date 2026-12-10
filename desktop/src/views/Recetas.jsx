@@ -109,10 +109,29 @@ export default function Recetas({ refreshKey, notify }) {
     }
   };
 
+  const describirReferencia = (ref) =>
+    `${ref.fecha} (item #${ref.indice}: ${num(ref.cantidad, 0)} ${ref.unidad})`;
+
   const eliminar = async (r) => {
-    if (!window.confirm(`¿Eliminar la receta "${r.nombre}"?`)) return;
     try {
-      await call("eliminar_receta", r.id);
+      const refs = (await call("referencias_receta", r.id)) || [];
+      let mensaje = `¿Eliminar la receta "${r.nombre}"?`;
+      if (refs.length) {
+        const muestra = refs.slice(0, 6).map(describirReferencia).join("\n");
+        const resto =
+          refs.length > 6 ? `\n… y ${refs.length - 6} más.` : "";
+        mensaje =
+          `La receta "${r.nombre}" se usa en ${refs.length} registro(s):\n` +
+          `${muestra}${resto}\n\n` +
+          "Si la eliminas, esos items quedarán sin poder calcularse. " +
+          "¿Eliminar de todos modos?";
+      }
+      if (!window.confirm(mensaje)) return;
+      const res = await call("eliminar_receta", r.id, refs.length > 0);
+      if (res && res.eliminado === false) {
+        notify("No se eliminó la receta", "error");
+        return;
+      }
       notify("Receta eliminada");
       await cargar();
     } catch (e) {

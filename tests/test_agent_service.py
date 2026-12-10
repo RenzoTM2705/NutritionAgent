@@ -163,6 +163,40 @@ def test_eliminar_requiere_confirmacion(service: AgentService, vault: Vault):
     assert len(vault.read_registro(HOY).items) == 0
 
 
+def test_eliminar_confirma_con_alimento_y_cantidad(service: AgentService):
+    service.ejecutar(
+        AgregarItemOp(
+            tipo="agregar_item",
+            alimento_id="arroz",
+            cantidad=100,
+            unidad=Unidad.G,
+            etiqueta="almuerzo",
+        )
+    )
+    pendiente = service.ejecutar(
+        EliminarItemOp(tipo="eliminar_item", indice=1)
+    )
+    assert pendiente.requiere_confirmacion is True
+    assert "100 g" in (pendiente.confirmacion or "")
+    assert "Arroz blanco cocido" in (pendiente.confirmacion or "")
+    assert "almuerzo" in (pendiente.confirmacion or "")
+    assert pendiente.datos["descripcion"] == "100 g de Arroz blanco cocido (almuerzo)"
+
+
+def test_items_crudos_tolera_referencia_borrada(service: AgentService, vault: Vault):
+    service.ejecutar(
+        AgregarItemOp(
+            tipo="agregar_item", alimento_id="arroz", cantidad=100, unidad=Unidad.G
+        )
+    )
+    vault.remove_alimento("arroz")
+    items = service.items_crudos()
+    assert len(items) == 1
+    assert items[0]["ref_id"] == "arroz"
+    assert items[0]["kcal"] is None
+    assert items[0]["error"]
+
+
 def test_alta_alimento_requiere_confirmacion(service: AgentService, vault: Vault):
     op = AltaAlimentoOp(
         tipo="alta_alimento", id="quinoa", nombre="Quinoa cocida", kcal_por_100=120.0

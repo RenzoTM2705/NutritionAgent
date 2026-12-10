@@ -94,6 +94,8 @@ Reglas:
 para avisar de que no está en la bóveda y sugiere buscarlo o darlo de alta.
 - No inventes alimentos ni cantidades.
 - Si la cantidad no está clara, usa "responder" para preguntar.
+- El contexto incluye los items del día numerados desde 1; usa ese mismo \
+orden para "eliminar_item" y "editar_item".
 - Si el usuario menciona "ayer", usa fecha="ayer". Si no menciona fecha, \
 usa fecha=null (el sistema usará hoy).
 - No devuelvas nada más que el objeto JSON.
@@ -145,6 +147,34 @@ def _lista_recetas(recetas: list[Receta], limite: int = 20) -> str:
     return "; ".join(items)
 
 
+def _lista_items(
+    registro: RegistroDiario,
+    alimentos: list[Alimento],
+    recetas: list[Receta],
+    limite: int = 50,
+) -> str:
+    """Lista numerada de los items del día (mismo orden que eliminar/editar)."""
+    if not registro.items:
+        return "(sin items registrados)"
+    nombres_alimento = {a.id: a.nombre for a in alimentos}
+    nombres_receta = {r.id: r.nombre for r in recetas}
+    lineas: list[str] = []
+    for indice, item in enumerate(registro.items[:limite], start=1):
+        if item.receta_id:
+            nombre = f"receta {nombres_receta.get(item.receta_id, item.receta_id)}"
+        else:
+            ref = item.alimento_id or "?"
+            nombre = nombres_alimento.get(ref, ref)
+        etiqueta = f" [{item.etiqueta}]" if item.etiqueta else ""
+        lineas.append(
+            f"{indice}. {item.cantidad:g} {item.unidad.value} de "
+            f"{nombre}{etiqueta}"
+        )
+    if len(registro.items) > limite:
+        lineas.append(f"... y {len(registro.items) - limite} más")
+    return "; ".join(lineas)
+
+
 def _resumen_totales(t: TotalesDia) -> str:
     def v(x: Optional[float]) -> str:
         return "desconocido" if x is None else f"{x:.1f}"
@@ -177,7 +207,10 @@ def construir_contexto(
     if registro is not None:
         totales = calcular_totales_dia(registro, vault)
         lineas.append(f"Totales del día: {_resumen_totales(totales)}")
-        lineas.append(f"Items registrados hoy: {len(registro.items)}")
+        lineas.append(
+            f"Items registrados hoy ({len(registro.items)}, "
+            f"numerados desde 1): {_lista_items(registro, alimentos, recetas)}"
+        )
     else:
         lineas.append("Totales del día: (sin registro)")
 

@@ -176,10 +176,34 @@ export default function Alimentos({ refreshKey, notify }) {
     }
   };
 
+  const describirReferencia = (r) => {
+    const detalle = `${num(r.cantidad, 0)} ${r.unidad}`;
+    if (r.tipo === "receta") {
+      return `receta "${r.nombre}" (ingrediente #${r.indice}: ${detalle})`;
+    }
+    return `${r.fecha} (item #${r.indice}: ${detalle})`;
+  };
+
   const eliminar = async (a) => {
-    if (!window.confirm(`¿Eliminar el alimento "${a.nombre}"?`)) return;
     try {
-      await call("eliminar_alimento", a.id);
+      const refs = (await call("referencias_alimento", a.id)) || [];
+      let mensaje = `¿Eliminar el alimento "${a.nombre}"?`;
+      if (refs.length) {
+        const muestra = refs.slice(0, 6).map(describirReferencia).join("\n");
+        const resto =
+          refs.length > 6 ? `\n… y ${refs.length - 6} más.` : "";
+        mensaje =
+          `El alimento "${a.nombre}" se usa en ${refs.length} lugar(es):\n` +
+          `${muestra}${resto}\n\n` +
+          "Si lo eliminas, esos items quedarán sin poder calcularse. " +
+          "¿Eliminar de todos modos?";
+      }
+      if (!window.confirm(mensaje)) return;
+      const res = await call("eliminar_alimento", a.id, refs.length > 0);
+      if (res && res.eliminado === false) {
+        notify("No se eliminó el alimento", "error");
+        return;
+      }
       notify("Alimento eliminado");
       await cargar();
     } catch (e) {
