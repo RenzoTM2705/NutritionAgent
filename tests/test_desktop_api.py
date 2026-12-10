@@ -111,6 +111,70 @@ def test_agregar_editar_eliminar_item(api: DesktopApi):
     assert _ok(api.items("2026-12-06")) == []
 
 
+def test_eliminar_alimento_avisa_referencias(api: DesktopApi):
+    _ok(
+        api.guardar_alimento(
+            {"id": "arroz", "nombre": "Arroz", "kcal_por_100": 130}
+        )
+    )
+    _ok(api.agregar_item("arroz", 100, "g", None, "2026-12-06"))
+    refs = _ok(api.referencias_alimento("arroz"))
+    assert refs[0]["tipo"] == "registro"
+    assert refs[0]["fecha"] == "2026-12-06"
+
+    sin_forzar = _ok(api.eliminar_alimento("arroz"))
+    assert sin_forzar["eliminado"] is False
+    assert sin_forzar["referencias"]
+    assert [a["id"] for a in _ok(api.alimentos())] == ["arroz"]
+
+    forzado = _ok(api.eliminar_alimento("arroz", True))
+    assert forzado["eliminado"] is True
+    assert _ok(api.alimentos()) == []
+
+
+def test_eliminar_receta_avisa_referencias(api: DesktopApi):
+    _ok(
+        api.guardar_alimento(
+            {"id": "arroz", "nombre": "Arroz", "kcal_por_100": 130}
+        )
+    )
+    _ok(
+        api.guardar_receta(
+            {
+                "id": "bowl",
+                "nombre": "Bowl",
+                "ingredientes": [
+                    {"alimento_id": "arroz", "cantidad": 100, "unidad": "g"}
+                ],
+            }
+        )
+    )
+    _ok(api.agregar_receta("bowl", 1, None, "2026-12-06"))
+    refs = _ok(api.referencias_receta("bowl"))
+    assert refs[0]["tipo"] == "registro"
+
+    sin_forzar = _ok(api.eliminar_receta("bowl"))
+    assert sin_forzar["eliminado"] is False
+    forzado = _ok(api.eliminar_receta("bowl", True))
+    assert forzado["eliminado"] is True
+
+    items = _ok(api.items_crudos("2026-12-06"))
+    assert len(items) == 1
+    assert items[0]["error"]
+
+
+def test_items_crudos_calcula_items_validos(api: DesktopApi):
+    _ok(
+        api.guardar_alimento(
+            {"id": "arroz", "nombre": "Arroz", "kcal_por_100": 130}
+        )
+    )
+    _ok(api.agregar_item("arroz", 100, "g", None, "2026-12-06"))
+    items = _ok(api.items_crudos("2026-12-06"))
+    assert items[0]["kcal"] == pytest.approx(130)
+    assert items[0]["error"] is None
+
+
 def test_unidad_incompatible_devuelve_error_sin_romper(api: DesktopApi):
     _ok(
         api.guardar_alimento(

@@ -55,6 +55,7 @@ def test_guardar_y_cargar(tmp_path: Path):
 def test_archivo_corrupto_se_aparta_y_usa_defaults(tmp_path: Path):
     s = _settings(tmp_path)
     path = ruta_ajustes(s)
+    path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text("{ esto no es json", encoding="utf-8")
     ajustes = cargar_ajustes(s)
     assert ajustes.proveedor == "ollama"
@@ -71,6 +72,29 @@ def test_carpeta_datos_relativa_y_absoluta(tmp_path: Path):
     assert resolver_data_dir(s, ajustes) == otra
     ajustes.carpeta_datos = None
     assert resolver_data_dir(s, ajustes) == s.data_dir
+
+
+def test_ajustes_fuera_de_la_carpeta_de_datos(tmp_path: Path):
+    s = _settings(tmp_path)
+    path = ruta_ajustes(s)
+    assert s.data_dir not in path.parents
+    assert path == tmp_path / "config" / "settings.json"
+
+
+def test_migra_settings_antiguo_junto_a_los_datos(tmp_path: Path):
+    s = _settings(tmp_path)
+    antigua = s.data_dir.parent / "settings.json"
+    antigua.parent.mkdir(parents=True, exist_ok=True)
+    antigua.write_text(
+        json.dumps({"proveedor": "ninguno", "tema": "oscuro"}),
+        encoding="utf-8",
+    )
+    ajustes = cargar_ajustes(s)
+    assert ajustes.proveedor == "ninguno"
+    assert ajustes.tema == "oscuro"
+    assert ruta_ajustes(s).exists()
+    # La copia antigua no se borra: el usuario decide qué hacer con ella.
+    assert antigua.exists()
 
 
 def test_ajustes_no_contienen_api_key(tmp_path: Path):

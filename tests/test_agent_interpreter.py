@@ -160,4 +160,18 @@ def test_interpretar_con_registro_en_contexto(vault: Vault):
     # El prompt debe mencionar los totales
     prompt_usado = client.generate.call_args.args[0]
     assert "Totales del día" in prompt_usado
-    assert "Items registrados hoy: 1" in prompt_usado
+    # Lista numerada: el modelo debe poder referirse a los items por índice.
+    assert "Items registrados hoy" in prompt_usado
+    assert "1. 100 g de Arroz blanco cocido" in prompt_usado
+
+
+def test_contexto_lista_items_numerados(vault: Vault):
+    from app.agent.tools import agregar_item
+    from app.models.domain import Unidad
+
+    reg = RegistroDiario(fecha=date(2026, 11, 12))
+    reg = agregar_item(reg, "arroz", 100, Unidad.G, vault=vault, etiqueta="almuerzo")
+    reg = agregar_item(reg, "pollo", 150, Unidad.G, vault=vault)
+    contexto = construir_contexto(vault, registro=reg, hoy=date(2026, 11, 12))
+    assert "1. 100 g de Arroz blanco cocido [almuerzo]" in contexto
+    assert "2. 150 g de Pechuga de pollo" in contexto

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from app.bootstrap import configurar_logging, construir_contexto
 from app.config import AISettings, OllamaSettings, OpenAICompatSettings, Settings
-from app.settings_store import AjustesApp, guardar_ajustes
+from app.settings_store import AjustesApp, guardar_ajustes, ruta_ajustes
 
 
 def _settings(tmp_path: Path) -> Settings:
@@ -37,7 +37,7 @@ def test_guardar_ajustes_reconfigura_boveda(tmp_path: Path):
     ctx.guardar_ajustes(ctx.ajustes)
     assert ctx.vault.data_dir == tmp_path / "otra"
     assert (tmp_path / "otra").is_dir()
-    assert (tmp_path / "data" / "settings.json").exists()
+    assert ruta_ajustes(ctx.settings).exists()
     ctx.cerrar()
 
 

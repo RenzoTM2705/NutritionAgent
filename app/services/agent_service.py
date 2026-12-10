@@ -95,6 +95,47 @@ class AgentService:
     def items(self, fecha: date | None = None) -> list[dict[str, Any]]:
         return listar_items(self.registro(fecha), self.vault)
 
+    def items_crudos(self, fecha: date | None = None) -> list[dict[str, Any]]:
+        """Items del día con cálculo tolerante a fallos.
+
+        Un alimento o receta borrado deja un item irrecuperable. La UI
+        necesita poder listarlo (y borrarlo) en lugar de romper la vista.
+        """
+        reg = self.registro(fecha)
+        salida: list[dict[str, Any]] = []
+        for indice, item in enumerate(reg.items, start=1):
+            entrada: dict[str, Any] = {
+                "indice": indice,
+                "ref_tipo": "receta" if item.receta_id else "alimento",
+                "ref_id": item.receta_id or item.alimento_id,
+                "cantidad": item.cantidad,
+                "unidad": item.unidad.value,
+                "etiqueta": item.etiqueta,
+                "kcal": None,
+                "proteina_g": None,
+                "grasa_g": None,
+                "carbo_g": None,
+                "fuente": "desconocido",
+                "error": None,
+            }
+            try:
+                calc = calcular_item(item, self.vault)
+                entrada.update(
+                    {
+                        "ref_tipo": calc.ref_tipo,
+                        "ref_id": calc.ref_id,
+                        "kcal": calc.nutrientes.kcal,
+                        "proteina_g": calc.nutrientes.proteina_g,
+                        "grasa_g": calc.nutrientes.grasa_g,
+                        "carbo_g": calc.nutrientes.carbo_g,
+                        "fuente": calc.fuente.value,
+                    }
+                )
+            except NutritionError as exc:
+                entrada["error"] = str(exc)
+            salida.append(entrada)
+        return salida
+
     def totales(self, fecha: date | None = None) -> Any:
         return totales(self.registro(fecha), self.vault)
 
@@ -271,10 +312,15 @@ class AgentService:
             )
 
         if isinstance(op, EliminarItemOp):
+            detalle = self._detalle_eliminacion(op, actual, hoy)
+            descripcion = detalle.get("descripcion")
+            texto = f"¿Eliminar el item {op.indice} del registro?"
+            if descripcion:
+                texto = f"¿Eliminar el item {op.indice}: {descripcion}?"
             return self._confirmar(
                 op,
-                f"¿Eliminar el item {op.indice} del registro?",
-                datos={"indice": op.indice},
+                texto,
+                datos=detalle,
                 confirmado=confirmado,
                 accion=lambda: self._eliminar(op, actual, hoy),
             )
@@ -419,6 +465,35 @@ class AgentService:
             mensaje=f"Eliminado el item {op.indice}.",
             datos={"indice": op.indice},
         )
+
+    def _describir_item(self, item: ItemComida) -> str:
+        """Texto legible de un item, para confirmaciones y contexto."""
+        if item.receta_id:
+            receta = self.vault.get_receta(item.receta_id)
+            base = f"receta {receta.nombre if receta else item.receta_id}"
+        else:
+            alimento = self.vault.get_alimento(item.alimento_id or "")
+            base = alimento.nombre if alimento else (item.alimento_id or "?")
+        texto = f"{item.cantidad:g} {item.unidad.value} de {base}"
+        if item.etiqueta:
+            texto += f" ({item.etiqueta})"
+        return texto
+
+    def _detalle_eliminacion(
+        self, op: EliminarItemOp, actual: RegistroDiario, hoy: date
+    ) -> dict[str, Any]:
+        """Datos para que la UI confirme qué item exacto se va a borrar."""
+        fecha = parsear_fecha(op.fecha, hoy=hoy)
+        reg = self._registro_en(fecha, actual)
+        detalle: dict[str, Any] = {
+            "indice": op.indice,
+            "fecha": fecha.isoformat(),
+        }
+        if 1 <= op.indice <= len(reg.items):
+            item = reg.items[op.indice - 1]
+            detalle["item"] = item.model_dump(mode="json")
+            detalle["descripcion"] = self._describir_item(item)
+        return detalle
 
     def _detalle_edicion(
         self, op: EditarItemOp, actual: RegistroDiario, hoy: date

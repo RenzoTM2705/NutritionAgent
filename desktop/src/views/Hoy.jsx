@@ -30,7 +30,7 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
     try {
       const [r, its, al, obj] = await Promise.all([
         call("resumen_dia", diaHoy),
-        call("items", diaHoy),
+        call("items_crudos", diaHoy),
         call("alimentos"),
         call("objetivos"),
       ]);
@@ -340,6 +340,11 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
                       {it.etiqueta ? (
                         <span className="text-xs text-slate-500 dark:text-slate-400">
                           {it.etiqueta}
+                        </span>
+                      ) : null}
+                      {it.error ? (
+                        <span className="ml-2 text-xs font-semibold text-rose-600 dark:text-rose-300">
+                          no calculable
                         </span>
                       ) : null}
                     </td>
