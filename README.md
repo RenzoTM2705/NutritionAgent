@@ -124,14 +124,18 @@ Todas las escrituras son atómicas. Antes de sobrescribir se guarda un backup en
 ## Pruebas
 
 python -m pytest tests -q
-Actualmente: 393 pruebas en verde, sin red, con `tmp_path`.
 
-Scripts de humo contra servicios reales:
-
-python -m app._smoke_ollama   # contra Ollama
-python -m app._smoke_vault    # contra data/vault
+Las pruebas no usan red y trabajan sobre directorios temporales. Cubren
+motor nutricional, almacenamiento, agente, reportes, API de escritorio y
+asistente de configuración.
 
 ## Empaquetado (Windows)
+
+La app de escritorio usa pywebview, que en Windows necesita Microsoft Edge
+WebView2. Windows 10 y 11 lo incluyen de serie; si el equipo no lo tiene,
+instala el runtime desde
+https://developer.microsoft.com/microsoft-edge/webview2/ antes de abrir el
+ejecutable.
 
 Compila primero la interfaz y después el ejecutable sin consola:
 
@@ -156,7 +160,8 @@ binario, define `NUTRICIONAGENT_CLI=1` en el entorno.
 
 data/ (bóveda y backups) está excluido de Git.
 
-.env y settings.json con datos personales no se versionan.
+.env y settings.json con datos personales no se versionan; en el ejecutable
+viven en `%LOCALAPPDATA%\NutricionAgent`.
 
 Por defecto no se envía nada a servicios externos. Si se elige un proveedor remoto, la app avisa y pide aceptación: el texto necesario para interpretar la petición (perfil, alimentos y registros) se envía a ese proveedor. La API Key vive en el llavero del sistema.
 

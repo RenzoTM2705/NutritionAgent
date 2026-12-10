@@ -340,3 +340,22 @@ def test_reporte_diario_escribe_archivo(api: DesktopApi):
 def test_fecha_invalida_devuelve_error(api: DesktopApi):
     respuesta = api.resumen_dia("no-es-fecha")
     assert respuesta["ok"] is False
+
+
+def test_guardar_alimento_rechaza_unidad_base_no_soportada(api: DesktopApi):
+    respuesta = api.guardar_alimento(
+        {
+            "id": "gel",
+            "nombre": "Gel",
+            "unidad_base": "porcion",
+            "kcal_por_100": 100,
+        }
+    )
+    assert respuesta["ok"] is False
+    assert "unidad base" in respuesta["error"].lower()
+    assert _ok(api.alimentos()) == []
+
+
+def test_fecha_futura_devuelve_error(api: DesktopApi):
+    respuesta = api.resumen_dia("2100-01-01")
+    assert respuesta["ok"] is False

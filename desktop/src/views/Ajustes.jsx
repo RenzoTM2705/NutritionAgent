@@ -882,7 +882,14 @@ export default function Ajustes({
                 required
               />
             </Field>
-            <Field label="Sexo">
+            <Field
+              label="Sexo"
+              hint={
+                perfil.sexo === "masculino" || perfil.sexo === "femenino"
+                  ? undefined
+                  : "Sin sexo masculino o femenino no se puede estimar el gasto energético (Mifflin-St Jeor)."
+              }
+            >
               <select
                 className="input"
                 value={perfil.sexo}

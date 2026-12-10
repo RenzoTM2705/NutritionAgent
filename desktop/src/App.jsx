@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call, esperarApi } from "./api.js";
 import { cx, fechaLarga, hoyISO } from "./utils.js";
 import { Icon, Pill, Spinner, Toast } from "./ui.jsx";
@@ -48,6 +48,8 @@ export default function App() {
   const [refreshKey, setRefreshKey] = useState(0);
   const [toast, setToast] = useState(null);
   const [diaHoy, setDiaHoy] = useState(hoyISO());
+  // Último "hoy" que conoció la app; permite detectar el cambio de día.
+  const diaSistema = useRef(hoyISO());
 
   const notify = useCallback((message, type = "ok") => {
     setToast({ message, type, id: Date.now() });
@@ -84,8 +86,36 @@ export default function App() {
 
   useEffect(() => {
     if (!estado?.fecha_hoy) return;
-    setDiaHoy(estado.fecha_hoy);
+    const nuevo = estado.fecha_hoy;
+    const anterior = diaSistema.current;
+    if (nuevo === anterior) return;
+    diaSistema.current = nuevo;
+    // Si el usuario estaba viendo el "hoy" anterior, lo llevamos al día
+    // nuevo; si estaba consultando otra fecha, se respeta.
+    setDiaHoy((actual) => (actual === anterior ? nuevo : actual));
   }, [estado?.fecha_hoy]);
+
+  useEffect(() => {
+    if (!ready) return undefined;
+    const revisar = () => {
+      const hoy = hoyISO();
+      const anterior = diaSistema.current;
+      if (hoy === anterior) return;
+      diaSistema.current = hoy;
+      setDiaHoy((actual) => (actual === anterior ? hoy : actual));
+      setRefreshKey((k) => k + 1);
+      recargarEstado();
+    };
+    const timer = setInterval(revisar, 60_000);
+    // También al volver a la ventana, por si estuvo suspendida.
+    window.addEventListener("focus", revisar);
+    document.addEventListener("visibilitychange", revisar);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", revisar);
+      document.removeEventListener("visibilitychange", revisar);
+    };
+  }, [ready, recargarEstado]);
 
   useEffect(() => {
     const root = document.documentElement;

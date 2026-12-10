@@ -20,6 +20,7 @@ from app.agent.operations import (
     AgregarRecetaOp,
     EditarItemOp,
     EliminarItemOp,
+    parsear_fecha,
     validar_operacion,
 )
 from app.bootstrap import AppContext
@@ -35,6 +36,7 @@ from app.models.domain import (
     Perfil,
     Receta,
     Unidad,
+    validar_unidad_base,
 )
 from app.providers.base import ProveedorError, nombre_de_modelo
 from app.providers.catalog import detectar_proveedor
@@ -277,6 +279,7 @@ class DesktopApi:
     def guardar_alimento(self, payload: dict[str, Any]) -> dict[str, Any]:
         def accion():
             alimento = Alimento.model_validate(payload)
+            validar_unidad_base(alimento.unidad_base)
             actuales = self._ctx.vault.read_alimentos()
             for i, existente in enumerate(actuales):
                 if existente.id == alimento.id:
@@ -658,8 +661,6 @@ class DesktopApi:
 
         return self._safe(accion)
 
-    @staticmethod
-    def _fecha(valor: str | None) -> date:
-        if not valor:
-            return date.today()
-        return date.fromisoformat(valor)
+    def _fecha(self, valor: str | None) -> date:
+        """Fecha de la UI con la misma validación que las operaciones."""
+        return parsear_fecha(valor, hoy=self._ctx.servicio.fecha_hoy())

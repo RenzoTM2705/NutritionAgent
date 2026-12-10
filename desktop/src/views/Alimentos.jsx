@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "../api.js";
-import { UNIDADES, cx, kcal, num, slug } from "../utils.js";
+import { UNIDADES_BASE, cx, kcal, num, slug } from "../utils.js";
 import {
   Empty,
   ErrorBox,
@@ -406,13 +406,16 @@ export default function Alimentos({ refreshKey, notify }) {
                 onChange={(e) => setForm({ ...form, marca: e.target.value })}
               />
             </Field>
-            <Field label="Unidad base">
+            <Field
+              label="Unidad base"
+              hint="Los valores se guardan por 100 g o 100 ml."
+            >
               <select
                 className="input"
                 value={form.unidad_base}
                 onChange={(e) => setForm({ ...form, unidad_base: e.target.value })}
               >
-                {UNIDADES.map((u) => (
+                {UNIDADES_BASE.map((u) => (
                   <option key={u.value} value={u.value}>
                     {u.label}
                   </option>

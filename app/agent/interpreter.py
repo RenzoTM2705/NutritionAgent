@@ -69,7 +69,7 @@ estas formas; no añadas texto fuera del JSON):
    que los desconoce):
    {"tipo": "alta_alimento", "id": "<id-slug-sin-espacios>",
     "nombre": "<nombre>", "marca": <string|null>,
-    "unidad_base": "g"|"ml"|"unidad"|"porcion",
+    "unidad_base": "g"|"ml",
     "peso_referencia_g": <número|null>,
     "kcal_por_100": <número|null>, "proteina_g_por_100": <número|null>,
     "grasa_g_por_100": <número|null>, "carbo_g_por_100": <número|null>,

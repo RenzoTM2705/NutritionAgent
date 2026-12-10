@@ -6,12 +6,13 @@ La ejecución la hace el bucle conversacional en app/agent/loop.py.
 
 from __future__ import annotations
 
-from datetime import date
+import re
+from datetime import date, timedelta
 from typing import Annotated, Literal, Optional, Union
 
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
-from app.models.domain import Unidad, ValorExtra
+from app.models.domain import Unidad, ValorExtra, validar_unidad_base
 
 
 class _BaseOp(BaseModel):
@@ -85,6 +86,11 @@ class AltaAlimentoOp(_BaseOp):
     fuente: Optional[str] = Field(default=None, max_length=200)
     notas: Optional[str] = Field(default=None, max_length=1000)
     extras: dict[str, ValorExtra] = Field(default_factory=dict)
+
+    @field_validator("unidad_base")
+    @classmethod
+    def _check_unidad_base(cls, v: Unidad) -> Unidad:
+        return validar_unidad_base(v)
 
 class RegistrarActividadOp(_BaseOp):
     tipo: Literal["registrar_actividad"]
@@ -172,8 +178,10 @@ def parsear_fecha(valor: Optional[str], *, hoy: Optional[date] = None) -> date:
     if v == "hoy":
         f = base
     elif v == "ayer":
-        from datetime import timedelta
         f = base - timedelta(days=1)
+    elif (m := re.fullmatch(r"hoy\s*([+-])\s*(\d{1,3})\s*d", v)):
+        delta = int(m.group(2))
+        f = base + timedelta(days=delta if m.group(1) == "+" else -delta)
     else:
         try:
             f = date.fromisoformat(v)
@@ -181,7 +189,7 @@ def parsear_fecha(valor: Optional[str], *, hoy: Optional[date] = None) -> date:
             raise OperacionInvalida(
                 f"Fecha no parseable: {valor!r}. Usa YYYY-MM-DD, 'hoy' o 'ayer'."
             ) from exc
-    from datetime import timedelta
+
     if f < date(2000, 1, 1):
         raise OperacionInvalida(f"Fecha demasiado antigua: {f.isoformat()}")
     if f > base + timedelta(days=1):
