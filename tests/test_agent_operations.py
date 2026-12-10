@@ -149,6 +149,28 @@ def test_parsear_fecha_demasiado_antigua_falla():
     with pytest.raises(OperacionInvalida):
         parsear_fecha("1999-12-31", hoy=hoy)
 
+def test_alta_alimento_rechaza_unidad_base_no_soportada():
+    with pytest.raises(OperacionInvalida):
+        validar_operacion(
+            {
+                "tipo": "alta_alimento",
+                "id": "gel",
+                "nombre": "Gel",
+                "unidad_base": "porcion",
+                "kcal_por_100": 100,
+            }
+        )
+
+
+def test_parsear_fecha_relativa_con_dias():
+    hoy = date(2026, 11, 12)
+    assert parsear_fecha("hoy -2d", hoy=hoy) == date(2026, 11, 10)
+    assert parsear_fecha("hoy +1d", hoy=hoy) == date(2026, 11, 13)
+    assert parsear_fecha("hoy -10d", hoy=hoy) == date(2026, 11, 2)
+    with pytest.raises(OperacionInvalida):
+        parsear_fecha("hoy +5d", hoy=hoy)  # más allá del límite permitido
+
+
 def test_validar_alta_alimento():
     from app.agent.operations import AltaAlimentoOp
     op = validar_operacion(

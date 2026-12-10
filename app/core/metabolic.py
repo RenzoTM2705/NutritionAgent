@@ -190,6 +190,20 @@ def _factor_actividad_dia(act: ActividadDia) -> tuple[Optional[float], list[str]
     return None, ["Sin datos de actividad del día."]
 
 
+def _dia_con_datos_utiles(act: ActividadDia) -> bool:
+    """True si el día aporta medidas reales de actividad.
+
+    Un día con solo ``gimnasio=False`` no dice cuánto se movió la persona;
+    en ese caso es mejor usar la actividad habitual que asumir sedentario.
+    """
+    return (
+        act.pasos is not None
+        or act.horas_trabajo is not None
+        or act.horas_de_pie is not None
+        or act.gimnasio is True
+    )
+
+
 def calcular_tdee_dia(
     perfil: Perfil,
     actividad_habitual: Optional[ActividadHabitual] = None,
@@ -197,7 +211,8 @@ def calcular_tdee_dia(
 ) -> TDEEEstimado:
     """TDEE usando actividad del día si existe, si no la habitual.
 
-    - Actividad del día -> factor diario, fuente CALCULADO.
+    - Actividad del día con datos -> factor diario, fuente CALCULADO.
+    - Día sin datos suficientes -> actividad habitual, fuente PARCIAL + nota.
     - Sin día pero con habitual -> factor habitual, fuente PARCIAL + nota.
     - Sin ninguna -> fuente DESCONOCIDO.
     - BMR siempre desde perfil; si no se puede, fuente PARCIAL/DESCONOCIDO.
@@ -209,10 +224,27 @@ def calcular_tdee_dia(
     fuente_actividad: Optional[Fuente] = None
 
     if actividad_dia is not None:
-        factor, notas_dia = _factor_actividad_dia(actividad_dia)
-        notas.extend(notas_dia)
-        if factor is not None:
+        factor_dia, notas_dia = _factor_actividad_dia(actividad_dia)
+        if factor_dia is not None and _dia_con_datos_utiles(actividad_dia):
+            factor = factor_dia
+            notas.extend(notas_dia)
             fuente_actividad = Fuente.CALCULADO
+        elif actividad_habitual is not None:
+            factor_hab, notas_hab = factor_actividad(actividad_habitual)
+            if factor_hab is not None:
+                factor = factor_hab
+                notas.append(
+                    "La actividad del día no aporta datos suficientes; "
+                    "usando actividad habitual (no del día)."
+                )
+                notas.extend(notas_hab)
+                fuente_actividad = Fuente.PARCIAL
+            else:
+                factor = factor_dia
+                notas.extend(notas_dia)
+        else:
+            factor = factor_dia
+            notas.extend(notas_dia)
     elif actividad_habitual is not None:
         factor, notas_hab = factor_actividad(actividad_habitual)
         notas.extend(notas_hab)

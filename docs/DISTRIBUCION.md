@@ -23,8 +23,21 @@ Documento de decisiones para el empaquetado y la distribución en Windows.
 - `data/vault/` del usuario: `%LOCALAPPDATA%\NutricionAgent\data\vault\`.
 - `data/backups/`: `%LOCALAPPDATA%\NutricionAgent\data\backups\`.
 - `.env`: `%LOCALAPPDATA%\NutricionAgent\.env`.
+- `settings.json`: `%LOCALAPPDATA%\NutricionAgent\settings.json`.
 - Ollama: instalación aparte, `https://ollama.com/download/windows`.
 - Modelos de IA: gestionados por Ollama (`OLLAMA_MODELS`).
+
+Si existe un `settings.json` antiguo junto a la carpeta de datos, la app lo
+copia a la nueva ubicación la primera vez que arranca.
+
+## Requisito del sistema: WebView2
+
+La interfaz de escritorio usa pywebview, que en Windows se apoya en
+Microsoft Edge WebView2. Windows 10 y 11 lo incluyen de serie. Si una
+máquina no lo tiene, la ventana no se abre: instala el runtime Evergreen
+desde `https://developer.microsoft.com/microsoft-edge/webview2/`.
+
+El instalador no descarga WebView2 automáticamente.
 
 ## Rutas en runtime congelado
 

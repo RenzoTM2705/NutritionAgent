@@ -188,3 +188,10 @@ def test_add_alimento_concurrente_no_pierde_datos(vault: Vault):
         h.join()
 
     assert len(vault.read_alimentos()) == total
+
+
+def test_unidad_base_unidad_o_porcion_se_rechaza(vault: Vault):
+    for base in (Unidad.UNIDAD, Unidad.PORCION):
+        with pytest.raises(VaultError, match="unidad base"):
+            vault.add_alimento(_alimento(id_=f"x-{base.value}", unidad_base=base))
+    assert vault.read_alimentos() == []

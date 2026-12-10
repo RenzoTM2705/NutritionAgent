@@ -51,6 +51,21 @@ def _validate_id(value: str) -> str:
     return value.strip()
 
 
+def validar_unidad_base(unidad: Unidad) -> Unidad:
+    """La base de un alimento debe ser g o ml.
+
+    ``unidad`` y ``porcion`` describen cómo se registra el consumo, no la
+    base de los valores nutricionales. Un alimento con esas bases nunca se
+    puede calcular, así que se rechaza al guardarlo.
+    """
+    if unidad not in (Unidad.G, Unidad.ML):
+        raise ValueError(
+            "La unidad base del alimento debe ser 'g' o 'ml'; "
+            f"recibido {unidad.value!r}."
+        )
+    return unidad
+
+
 # --- Perfil ---
 class Perfil(BaseModel):
     model_config = {"extra": "forbid"}

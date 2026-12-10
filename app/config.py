@@ -186,7 +186,7 @@ def _build_settings() -> Settings:
         base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
         model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
         temperature=float(os.getenv("OPENAI_TEMPERATURE", "0.0")),
-        max_tokens=int(os.getenv("OPENAI_MAX_TOKENS", "512")),
+        max_tokens=int(os.getenv("OPENAI_MAX_TOKENS", "2048")),
         timeout_s=float(os.getenv("OPENAI_TIMEOUT_S", "120")),
     )
     proveedor = os.getenv("NUTRICIONAGENT_PROVEEDOR", "ollama").strip().lower()

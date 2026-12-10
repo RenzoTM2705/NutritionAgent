@@ -62,6 +62,11 @@ export const UNIDADES = [
   { value: "porcion", label: "porciones" },
 ];
 
+// Base de los valores nutricionales: solo masa o volumen.
+export const UNIDADES_BASE = UNIDADES.filter((u) =>
+  ["g", "ml"].includes(u.value),
+);
+
 export function colorFuente(fuente) {
   switch (fuente) {
     case "calculado":

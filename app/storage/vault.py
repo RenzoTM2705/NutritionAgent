@@ -33,6 +33,7 @@ from app.models.domain import (
     Receta,
     RegistroDiario,
     Unidad,
+    validar_unidad_base,
 )
 from app.storage import frontmatter
 from app.storage.fs import (
@@ -345,6 +346,11 @@ class Vault:
             raise VaultError(f"No se pudieron leer alimentos: {exc}") from exc
 
     def write_alimentos(self, lista: list[Alimento]) -> Path:
+        for alimento in lista:
+            try:
+                validar_unidad_base(alimento.unidad_base)
+            except ValueError as exc:
+                raise VaultError(str(exc)) from exc
         with self.bloqueo_escritura(self.alimentos_path):
             try:
                 if self.alimentos_path.exists():
