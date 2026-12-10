@@ -15,9 +15,12 @@ Reglas:
 from __future__ import annotations
 
 import json
+import os
+import threading
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 from app.models.domain import (
     ActividadDia,
@@ -202,6 +205,46 @@ class Vault:
         self.data_dir = Path(data_dir)
         self.backup_root = Path(backup_root)
         self._root_for_backup = Path(root_for_backup) if root_for_backup else self.data_dir
+        # Caché de lecturas con alcance de operación (ver cache_lecturas).
+        self._cache_depth = 0
+        self._cache_alimentos: list[Alimento] | None = None
+        self._cache_recetas: list[Receta] | None = None
+        # Un lock reentrante por archivo para escrituras concurrentes.
+        self._locks: dict[str, threading.RLock] = {}
+        self._locks_guard = threading.Lock()
+
+    # --- concurrencia y caché ---
+    @contextmanager
+    def bloqueo_escritura(self, path: Path) -> Iterator[None]:
+        """Serializa las escrituras sobre un mismo archivo."""
+        # normcase + abspath evita que Windows genere dos claves para la
+        # misma ruta (con y sin prefijo \\?\) según exista el archivo.
+        clave = os.path.normcase(os.path.abspath(str(path)))
+        with self._locks_guard:
+            lock = self._locks.get(clave)
+            if lock is None:
+                lock = threading.RLock()
+                self._locks[clave] = lock
+        with lock:
+            yield
+
+    @contextmanager
+    def cache_lecturas(self) -> Iterator["Vault"]:
+        """Lee alimentos y recetas una sola vez durante una operación.
+
+        Se usa en pantallas y reportes que calculan muchos items: evita
+        releer los mismos Markdown por cada alimento. No persiste entre
+        operaciones para no mostrar datos viejos si el usuario edita la
+        bóveda con otro programa.
+        """
+        self._cache_depth += 1
+        try:
+            yield self
+        finally:
+            self._cache_depth -= 1
+            if self._cache_depth == 0:
+                self._cache_alimentos = None
+                self._cache_recetas = None
 
     # --- rutas base ---
     @property
@@ -236,14 +279,15 @@ class Vault:
             raise VaultError(f"No se pudo leer {path}: {exc}") from exc
 
     def _write_typed(self, path: Path, model: Any) -> Path:
-        try:
-            if path.exists():
-                backup_file(path, self.backup_root, self._root_for_backup)
-            meta = _meta_plana(model.model_dump(mode="json"))
-            text = frontmatter.dump(meta, "")
-            atomic_write_text(path, text)
-        except Exception as exc:
-            raise VaultError(f"No se pudo escribir {path}: {exc}") from exc
+        with self.bloqueo_escritura(path):
+            try:
+                if path.exists():
+                    backup_file(path, self.backup_root, self._root_for_backup)
+                meta = _meta_plana(model.model_dump(mode="json"))
+                text = frontmatter.dump(meta, "")
+                atomic_write_text(path, text)
+            except Exception as exc:
+                raise VaultError(f"No se pudo escribir {path}: {exc}") from exc
         return path
 
     # --- perfil ---
@@ -283,38 +327,49 @@ class Vault:
 
     # --- alimentos ---
     def read_alimentos(self) -> list[Alimento]:
+        if self._cache_depth and self._cache_alimentos is not None:
+            return list(self._cache_alimentos)
         if not self.alimentos_path.exists():
             return []
         try:
             text = read_text(self.alimentos_path)
             _, body = frontmatter.parse(text)
             raw = _parse_items(body)
-            return [Alimento(**r) for r in raw]
+            alimentos = [Alimento(**r) for r in raw]
+            if self._cache_depth:
+                self._cache_alimentos = alimentos
+            return list(alimentos)
         except VaultError:
             raise
         except Exception as exc:
             raise VaultError(f"No se pudieron leer alimentos: {exc}") from exc
 
     def write_alimentos(self, lista: list[Alimento]) -> Path:
-        try:
-            if self.alimentos_path.exists():
-                backup_file(
-                    self.alimentos_path, self.backup_root, self._root_for_backup
+        with self.bloqueo_escritura(self.alimentos_path):
+            try:
+                if self.alimentos_path.exists():
+                    backup_file(
+                        self.alimentos_path, self.backup_root, self._root_for_backup
+                    )
+                body = "# Alimentos habituales\n\n" + _dump_items(
+                    [a.model_dump(mode="json") for a in lista]
                 )
-            body = "# Alimentos habituales\n\n" + _dump_items(
-                [a.model_dump(mode="json") for a in lista]
-            )
-            atomic_write_text(self.alimentos_path, body)
-        except Exception as exc:
-            raise VaultError(f"No se pudieron escribir alimentos: {exc}") from exc
+                atomic_write_text(self.alimentos_path, body)
+            except Exception as exc:
+                raise VaultError(
+                    f"No se pudieron escribir alimentos: {exc}"
+                ) from exc
+            finally:
+                self._cache_alimentos = None
         return self.alimentos_path
 
     def add_alimento(self, a: Alimento) -> Path:
-        actuales = self.read_alimentos()
-        if any(x.id == a.id for x in actuales):
-            raise DuplicateIdError(f"Ya existe un alimento con id {a.id!r}")
-        actuales.append(a)
-        return self.write_alimentos(actuales)
+        with self.bloqueo_escritura(self.alimentos_path):
+            actuales = self.read_alimentos()
+            if any(x.id == a.id for x in actuales):
+                raise DuplicateIdError(f"Ya existe un alimento con id {a.id!r}")
+            actuales.append(a)
+            return self.write_alimentos(actuales)
 
     def get_alimento(self, id_: str) -> Alimento | None:
         for a in self.read_alimentos():
@@ -323,12 +378,13 @@ class Vault:
         return None
 
     def remove_alimento(self, id_: str) -> bool:
-        actuales = self.read_alimentos()
-        nuevas = [a for a in actuales if a.id != id_]
-        if len(nuevas) == len(actuales):
-            return False
-        self.write_alimentos(nuevas)
-        return True
+        with self.bloqueo_escritura(self.alimentos_path):
+            actuales = self.read_alimentos()
+            nuevas = [a for a in actuales if a.id != id_]
+            if len(nuevas) == len(actuales):
+                return False
+            self.write_alimentos(nuevas)
+            return True
 
     # --- recetas ---
     def _parse_recetas_body(self, body: str) -> list[dict[str, Any]]:
@@ -452,6 +508,8 @@ class Vault:
         return "\n".join(out)
 
     def read_recetas(self) -> list[Receta]:
+        if self._cache_depth and self._cache_recetas is not None:
+            return list(self._cache_recetas)
         if not self.recetas_path.exists():
             return []
         try:
@@ -466,30 +524,38 @@ class Vault:
                     ing.pop("_order", None)
                     ingredients.append(IngredienteReceta(**ing))
                 result.append(Receta(ingredientes=ingredients, **r))
-            return result
+            if self._cache_depth:
+                self._cache_recetas = result
+            return list(result)
         except VaultError:
             raise
         except Exception as exc:
             raise VaultError(f"No se pudieron leer recetas: {exc}") from exc
 
     def write_recetas(self, lista: list[Receta]) -> Path:
-        try:
-            if self.recetas_path.exists():
-                backup_file(
-                    self.recetas_path, self.backup_root, self._root_for_backup
-                )
-            body = self._dump_recetas_body(lista)
-            atomic_write_text(self.recetas_path, body)
-        except Exception as exc:
-            raise VaultError(f"No se pudieron escribir recetas: {exc}") from exc
+        with self.bloqueo_escritura(self.recetas_path):
+            try:
+                if self.recetas_path.exists():
+                    backup_file(
+                        self.recetas_path, self.backup_root, self._root_for_backup
+                    )
+                body = self._dump_recetas_body(lista)
+                atomic_write_text(self.recetas_path, body)
+            except Exception as exc:
+                raise VaultError(
+                    f"No se pudieron escribir recetas: {exc}"
+                ) from exc
+            finally:
+                self._cache_recetas = None
         return self.recetas_path
 
     def add_receta(self, r: Receta) -> Path:
-        actuales = self.read_recetas()
-        if any(x.id == r.id for x in actuales):
-            raise DuplicateIdError(f"Ya existe una receta con id {r.id!r}")
-        actuales.append(r)
-        return self.write_recetas(actuales)
+        with self.bloqueo_escritura(self.recetas_path):
+            actuales = self.read_recetas()
+            if any(x.id == r.id for x in actuales):
+                raise DuplicateIdError(f"Ya existe una receta con id {r.id!r}")
+            actuales.append(r)
+            return self.write_recetas(actuales)
 
     def get_receta(self, id_: str) -> Receta | None:
         for r in self.read_recetas():
@@ -498,12 +564,13 @@ class Vault:
         return None
 
     def remove_receta(self, id_: str) -> bool:
-        actuales = self.read_recetas()
-        nuevas = [r for r in actuales if r.id != id_]
-        if len(nuevas) == len(actuales):
-            return False
-        self.write_recetas(nuevas)
-        return True
+        with self.bloqueo_escritura(self.recetas_path):
+            actuales = self.read_recetas()
+            nuevas = [r for r in actuales if r.id != id_]
+            if len(nuevas) == len(actuales):
+                return False
+            self.write_recetas(nuevas)
+            return True
 
     # --- registro diario ---
     def _registro_dir(self, d: date) -> Path:
@@ -573,6 +640,12 @@ class Vault:
 
     def write_registro(self, reg: RegistroDiario) -> Path:
         path = self.registro_path(reg.fecha)
+        with self.bloqueo_escritura(path):
+            return self._write_registro_sin_bloqueo(reg, path)
+
+    def _write_registro_sin_bloqueo(
+        self, reg: RegistroDiario, path: Path
+    ) -> Path:
         try:
             if path.exists():
                 backup_file(path, self.backup_root, self._root_for_backup)

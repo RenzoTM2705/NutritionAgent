@@ -71,34 +71,35 @@ def generar_reporte_diario(fecha: date, vault: Vault) -> ReporteDiario:
             notas=["Sin registro para este día."],
         )
 
-    totales = calcular_totales_dia(registro, vault)
-    perfil = vault.read_perfil()
-    actividad = vault.read_actividad()
-    if perfil is not None:
-        balance = calcular_balance(
-            registro, perfil, actividad or _vacia_actividad(), vault
-        )
-        bal_res = BalanceResumen(
-            consumo_kcal=balance.consumo_kcal,
-            gasto_kcal=balance.gasto_kcal,
-            balance_kcal=balance.balance_kcal,
-            fuente=balance.fuente,
-        )
-        fuente = balance.fuente
-        notas = list(balance.notas)
-    else:
-        bal_res = BalanceResumen(fuente=Fuente.PENDIENTE)
-        fuente = Fuente.PARCIAL
-        notas = ["Sin perfil configurado; no se calcula balance."]
+    with vault.cache_lecturas():
+        totales = calcular_totales_dia(registro, vault)
+        perfil = vault.read_perfil()
+        actividad = vault.read_actividad()
+        if perfil is not None:
+            balance = calcular_balance(
+                registro, perfil, actividad or _vacia_actividad(), vault
+            )
+            bal_res = BalanceResumen(
+                consumo_kcal=balance.consumo_kcal,
+                gasto_kcal=balance.gasto_kcal,
+                balance_kcal=balance.balance_kcal,
+                fuente=balance.fuente,
+            )
+            fuente = balance.fuente
+            notas = list(balance.notas)
+        else:
+            bal_res = BalanceResumen(fuente=Fuente.PENDIENTE)
+            fuente = Fuente.PARCIAL
+            notas = ["Sin perfil configurado; no se calcula balance."]
 
-    return ReporteDiario(
-        fecha=fecha,
-        items=_items_resumen(totales.items, registro),
-        totales=_nutrientes_desde_totales(totales),
-        balance=bal_res,
-        fuente=fuente,
-        notas=notas,
-    )
+        return ReporteDiario(
+            fecha=fecha,
+            items=_items_resumen(totales.items, registro),
+            totales=_nutrientes_desde_totales(totales),
+            balance=bal_res,
+            fuente=fuente,
+            notas=notas,
+        )
 
 
 def _vacia_actividad():
@@ -110,6 +111,13 @@ def _recolectar_dias(
     desde: date, hasta: date, vault: Vault
 ) -> list[tuple[date, object, object, object]]:
     """Devuelve [(fecha, registro, totales, balance), ...] para días con items."""
+    with vault.cache_lecturas():
+        return _recolectar_dias_interno(desde, hasta, vault)
+
+
+def _recolectar_dias_interno(
+    desde: date, hasta: date, vault: Vault
+) -> list[tuple[date, object, object, object]]:
     out = []
     perfil = vault.read_perfil()
     actividad = vault.read_actividad() or _vacia_actividad()
