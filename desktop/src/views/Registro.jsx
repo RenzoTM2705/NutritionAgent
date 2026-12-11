@@ -159,6 +159,12 @@ export default function Registro({ refreshKey, notify, onNavigate, setDiaHoy }) 
                 <span className="h-2 w-2 rounded-full bg-slate-300 dark:bg-slate-700" />
                 Sin datos
               </span>
+              {filas.some((f) => !f.error && (f.total?.kcal ?? null) === null && (f.items?.length ?? 0) > 0) ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full bg-amber-400 dark:bg-amber-500" />
+                  Incompleto
+                </span>
+              ) : null}
               {filas.some((f) => f.error) ? (
                 <span className="inline-flex items-center gap-1.5">
                   <span className="h-2 w-2 rounded-full bg-rose-500 dark:bg-rose-400" />
@@ -168,14 +174,18 @@ export default function Registro({ refreshKey, notify, onNavigate, setDiaHoy }) 
             </div>
             <div className="flex h-44 items-end gap-1 overflow-x-auto px-3 pb-1">
               {filas.map((f, i) => {
-                const sinDatos = f.total?.kcal === null || f.total?.kcal === undefined;
+                const kcalDesconocida = f.total?.kcal === null || f.total?.kcal === undefined;
+                const incompleto = kcalDesconocida && (f.items?.length ?? 0) > 0;
+                const sinDatos = kcalDesconocida && !incompleto;
                 const valor = f.total?.kcal ?? 0;
                 const alto = Math.max(2, (valor / maxKcal) * 100);
                 const detalle = f.error
                   ? `${f.fecha}: error al calcular`
-                  : sinDatos
-                    ? `${f.fecha}: sin datos`
-                    : `${f.fecha}: ${kcal(valor)} kcal`;
+                  : incompleto
+                    ? `${f.fecha}: kcal incompletas`
+                    : sinDatos
+                      ? `${f.fecha}: sin datos`
+                      : `${f.fecha}: ${kcal(valor)} kcal`;
                 const paso = Math.max(1, Math.ceil(filas.length / 10));
                 const mostrarEtiqueta = i % paso === 0 || i === filas.length - 1;
                 return (
@@ -192,9 +202,11 @@ export default function Registro({ refreshKey, notify, onNavigate, setDiaHoy }) 
                         "w-full rounded-t-md transition group-hover:opacity-80",
                         f.error
                           ? "bg-rose-500 dark:bg-rose-400"
-                          : sinDatos
-                            ? "bg-slate-300 dark:bg-slate-700"
-                            : "bg-brand-600 dark:bg-brand-400",
+                          : incompleto
+                            ? "bg-amber-400 dark:bg-amber-500"
+                            : sinDatos
+                              ? "bg-slate-300 dark:bg-slate-700"
+                              : "bg-brand-600 dark:bg-brand-400",
                       )}
                       style={{ height: `${alto}%` }}
                     />
