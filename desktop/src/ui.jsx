@@ -51,7 +51,7 @@ export function Icon({ name, size = 18, className = "" }) {
   );
 }
 
-export function Pill({ children, tone = "slate", className = "" }) {
+export function Pill({ children, tone = "slate", className = "", ...rest }) {
   const tones = {
     slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
     brand:
@@ -62,6 +62,7 @@ export function Pill({ children, tone = "slate", className = "" }) {
   };
   return (
     <span
+      {...rest}
       className={cx(
         "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
         tones[tone],
