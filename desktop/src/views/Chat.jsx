@@ -90,7 +90,7 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
   }, [agregar]);
 
   return (
-    <div className="flex h-[calc(100vh-9.5rem)] flex-col space-y-3">
+    <div className="flex h-[calc(100vh-10.5rem)] min-h-[360px] flex-col space-y-3">
       <SectionHeader
         title="Asistente"
         subtitle="Habla en lenguaje natural. Las acciones sensibles piden confirmación."
@@ -99,7 +99,15 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
       {error ? <ErrorBox>{error}</ErrorBox> : null}
 
       <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
-        <div className="flex-1 space-y-3 overflow-y-auto p-4">
+        <div
+          className={cx(
+            "flex-1 space-y-3 overflow-y-auto p-4",
+            mensajes.length === 0 && "flex flex-col justify-center",
+          )}
+          role="log"
+          aria-live="polite"
+          aria-label="Conversación con el asistente"
+        >
           {mensajes.length === 0 ? (
             <Empty icon="chat" title="¿Qué comiste hoy?">
               Escribe o elige una sugerencia. Ejemplo: “agregué 150 g de arroz y
@@ -122,10 +130,11 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
                 <p className="flex-1 font-medium">{pendiente.confirmacion}</p>
               </div>
               <div className="mt-3 flex justify-end gap-2">
-                <button className="btn-ghost" onClick={cancelar}>
+                <button type="button" className="btn-ghost" onClick={cancelar}>
                   Cancelar
                 </button>
                 <button
+                  type="button"
                   className="btn-primary"
                   onClick={confirmar}
                   disabled={enviando}
@@ -144,9 +153,10 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
             {SUGERENCIAS.map((s) => (
               <button
                 key={s}
+                type="button"
                 onClick={() => enviar(s)}
                 disabled={enviando}
-                className="rounded-full border border-slate-200 px-2.5 py-1 text-xs text-slate-600 transition hover:border-brand-300 hover:text-brand-700 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:border-brand-700 dark:hover:text-brand-300"
+                className="rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-600 transition hover:border-brand-300 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:border-brand-700 dark:hover:text-brand-300"
               >
                 {s}
               </button>
@@ -171,12 +181,14 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
                 }
               }}
               placeholder="Escribe un mensaje… (Enter para enviar)"
+              aria-label="Mensaje para el asistente"
               disabled={enviando}
             />
             <button
               type="submit"
               className="btn-primary h-[42px]"
               disabled={enviando || !texto.trim()}
+              aria-label="Enviar mensaje"
             >
               <Icon name="derecha" size={17} />
             </button>
@@ -202,7 +214,7 @@ function Burbuja({ mensaje }) {
         className={cx(
           "max-w-[80%] rounded-2xl px-3.5 py-2 text-sm",
           esUsuario
-            ? "bg-brand-600 text-white"
+            ? "bg-brand-700 text-white"
             : mensaje.error
               ? "border border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
               : "border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200",

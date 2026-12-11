@@ -13,10 +13,18 @@ import {
   Stat,
 } from "../ui.jsx";
 
-export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }) {
+export default function Hoy({
+  refreshKey,
+  notify,
+  onRefresh,
+  onNavigate,
+  diaHoy,
+  setDiaHoy,
+}) {
   const [resumen, setResumen] = useState(null);
   const [itemsDia, setItemsDia] = useState([]);
   const [alimentos, setAlimentos] = useState([]);
+  const [recetas, setRecetas] = useState([]);
   const [objetivos, setObjetivos] = useState(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
@@ -28,15 +36,17 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
     setCargando(true);
     setError("");
     try {
-      const [r, its, al, obj] = await Promise.all([
+      const [r, its, al, rec, obj] = await Promise.all([
         call("resumen_dia", diaHoy),
         call("items_crudos", diaHoy),
         call("alimentos"),
+        call("recetas"),
         call("objetivos"),
       ]);
       setResumen(r);
       setItemsDia(its || []);
       setAlimentos(al || []);
+      setRecetas(rec || []);
       setObjetivos(obj);
     } catch (e) {
       setError(e.message);
@@ -55,12 +65,25 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
     return m;
   }, [alimentos]);
 
+  const recetasPorId = useMemo(() => {
+    const m = new Map();
+    for (const r of recetas) m.set(r.id, r);
+    return m;
+  }, [recetas]);
+
   const nombreRef = (it) => {
-    if (it.ref_tipo === "receta") return `Receta: ${it.ref_id}`;
+    if (it.ref_tipo === "receta") {
+      return recetasPorId.get(it.ref_id)?.nombre || `Receta: ${it.ref_id}`;
+    }
     return porId.get(it.ref_id)?.nombre || it.ref_id;
   };
 
   const abrirNuevo = () => {
+    if (!alimentos.length) {
+      notify("Crea un alimento antes de registrarlo.", "info");
+      onNavigate?.("alimentos");
+      return;
+    }
     const primero = alimentos[0];
     setForm({
       alimento_id: primero?.id || "",
@@ -156,7 +179,8 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
           <>
             <div className="flex items-center rounded-xl border border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900">
               <button
-                className="px-2.5 py-2 text-slate-500 hover:text-slate-800 dark:hover:text-white"
+                type="button"
+                className="rounded-l-xl px-2.5 py-2 text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 dark:hover:text-white"
                 onClick={() => setDiaHoy(sumarDias(diaHoy, -1))}
                 aria-label="Día anterior"
               >
@@ -166,10 +190,12 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
                 type="date"
                 value={diaHoy}
                 onChange={(e) => e.target.value && setDiaHoy(e.target.value)}
-                className="border-x border-slate-200 bg-transparent px-2 py-1.5 text-sm text-slate-700 outline-none dark:border-slate-700 dark:text-slate-200"
+                aria-label="Fecha del registro"
+                className="border-x border-slate-200 bg-transparent px-2 py-1.5 text-sm text-slate-700 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 dark:border-slate-700 dark:text-slate-200"
               />
               <button
-                className="px-2.5 py-2 text-slate-500 hover:text-slate-800 disabled:opacity-30 dark:hover:text-white"
+                type="button"
+                className="rounded-r-xl px-2.5 py-2 text-slate-500 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-30 dark:hover:text-white"
                 onClick={() => setDiaHoy(sumarDias(diaHoy, 1))}
                 disabled={diaHoy >= hoyISO()}
                 aria-label="Día siguiente"
@@ -177,7 +203,7 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
                 <Icon name="derecha" size={16} />
               </button>
             </div>
-            <button className="btn-primary" onClick={abrirNuevo}>
+            <button type="button" className="btn-primary" onClick={abrirNuevo}>
               <Icon name="plus" size={17} /> Agregar alimento
             </button>
           </>
@@ -237,7 +263,7 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
       <div className="card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <span className="rounded-xl bg-brand-50 p-2 text-brand-600 dark:bg-brand-900/30 dark:text-brand-300">
+            <span className="rounded-xl bg-brand-50 p-2 text-brand-700 dark:bg-brand-900/30 dark:text-brand-300">
               <Icon name="balanza" size={19} />
             </span>
             <div>
@@ -268,7 +294,7 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
                     "font-bold tabular-nums",
                     (balance.balance_kcal || 0) > 0
                       ? "text-amber-600 dark:text-amber-300"
-                      : "text-brand-600 dark:text-brand-300",
+                      : "text-brand-700 dark:text-brand-300",
                   )}
                 >
                   {balance.balance_kcal === null || balance.balance_kcal === undefined
@@ -298,7 +324,9 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
             <p className="text-sm font-bold text-slate-800 dark:text-white">
               Registro del día
             </p>
-            <Pill tone="slate">{itemsDia.length} items</Pill>
+            <Pill tone="slate">
+              {itemsDia.length} {itemsDia.length === 1 ? "item" : "items"}
+            </Pill>
             {resumen?.fuente && resumen.fuente !== "desconocido" ? (
               <Pill tone="brand">{resumen.fuente}</Pill>
             ) : null}
@@ -313,17 +341,22 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
           </Empty>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[640px] text-sm">
+              <caption className="sr-only">
+                Alimentos y recetas registrados el día seleccionado.
+              </caption>
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  <th className="px-4 py-2 font-semibold">#</th>
-                  <th className="px-4 py-2 font-semibold">Alimento</th>
-                  <th className="px-4 py-2 font-semibold">Cantidad</th>
-                  <th className="px-4 py-2 text-right font-semibold">Kcal</th>
-                  <th className="px-4 py-2 text-right font-semibold">Prot.</th>
-                  <th className="px-4 py-2 text-right font-semibold">Carbo.</th>
-                  <th className="px-4 py-2 text-right font-semibold">Grasa</th>
-                  <th className="px-4 py-2" />
+                  <th scope="col" className="px-4 py-2 font-semibold">#</th>
+                  <th scope="col" className="px-4 py-2 font-semibold">Alimento</th>
+                  <th scope="col" className="px-4 py-2 text-right font-semibold">Cantidad</th>
+                  <th scope="col" className="px-4 py-2 text-right font-semibold">Kcal</th>
+                  <th scope="col" className="px-4 py-2 text-right font-semibold">Prot.</th>
+                  <th scope="col" className="px-4 py-2 text-right font-semibold">Carbo.</th>
+                  <th scope="col" className="px-4 py-2 text-right font-semibold">Grasa</th>
+                  <th scope="col" className="px-4 py-2">
+                    <span className="sr-only">Acciones</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -348,7 +381,7 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
                         </span>
                       ) : null}
                     </td>
-                    <td className="px-4 py-2.5 tabular-nums text-slate-600 dark:text-slate-300">
+                    <td className="px-4 py-2.5 text-right tabular-nums text-slate-600 dark:text-slate-300">
                       {num(it.cantidad, 0)} {it.unidad}
                     </td>
                     <td className="px-4 py-2.5 text-right font-semibold tabular-nums">
@@ -366,16 +399,20 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
                     <td className="px-4 py-2.5">
                       <div className="flex justify-end gap-1">
                         <button
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                          type="button"
+                          className="btn-icon"
                           onClick={() => abrirEditar(it)}
                           title="Editar"
+                          aria-label={`Editar ${nombreRef(it)}`}
                         >
                           <Icon name="edit" size={16} />
                         </button>
                         <button
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                          type="button"
+                          className="btn-icon-danger"
                           onClick={() => eliminar(it)}
                           title="Eliminar"
+                          aria-label={`Eliminar ${nombreRef(it)}`}
                         >
                           <Icon name="trash" size={16} />
                         </button>
@@ -395,10 +432,11 @@ export default function Hoy({ refreshKey, notify, onRefresh, diaHoy, setDiaHoy }
         title={modal === "nuevo" ? "Agregar alimento" : "Editar item"}
         footer={
           <>
-            <button className="btn-ghost" onClick={() => setModal(null)}>
+            <button type="button" className="btn-ghost" onClick={() => setModal(null)}>
               Cancelar
             </button>
             <button
+              type="button"
               className="btn-primary"
               onClick={guardar}
               disabled={guardando}

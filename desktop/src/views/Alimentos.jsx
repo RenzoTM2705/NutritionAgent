@@ -212,6 +212,10 @@ export default function Alimentos({ refreshKey, notify }) {
   };
 
   const guardarColumnas = async () => {
+    if (!seleccion.length) {
+      notify("Elige al menos una columna.", "error");
+      return;
+    }
     try {
       const actuales = await call("ajustes");
       actuales.columnas_alimentos = seleccion;
@@ -245,10 +249,10 @@ export default function Alimentos({ refreshKey, notify }) {
         subtitle={`${alimentos.length} alimentos en tu bóveda. Elige qué columnas ver.`}
         actions={
           <>
-            <button className="btn-ghost" onClick={() => setModal("columnas")}>
-              <Icon name="registro" size={16} /> Columnas
+            <button type="button" className="btn-ghost" onClick={() => setModal("columnas")}>
+              <Icon name="columnas" size={16} /> Columnas
             </button>
-            <button className="btn-primary" onClick={abrirNuevo}>
+            <button type="button" className="btn-primary" onClick={abrirNuevo}>
               <Icon name="plus" size={17} /> Nuevo alimento
             </button>
           </>
@@ -268,6 +272,7 @@ export default function Alimentos({ refreshKey, notify }) {
             <input
               className="input pl-9"
               placeholder="Buscar por nombre, marca, extra…"
+              aria-label="Buscar alimentos"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
             />
@@ -281,22 +286,28 @@ export default function Alimentos({ refreshKey, notify }) {
           </Empty>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full min-w-[680px] text-sm">
+              <caption className="sr-only">
+                Alimentos guardados en la bóveda con sus valores por 100 g o
+                100 ml.
+              </caption>
               <thead>
                 <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
                   {columnasVisibles.map((c) => (
                     <th
                       key={c}
+                      scope="col"
                       className={cx(
-                        "whitespace-nowrap px-4 py-2 font-semibold",
-                        (COLS[c]?.right || c !== "nombre") && "text-right",
-                        c === "nombre" && "text-left",
+                        "whitespace-nowrap px-3 py-2 font-semibold xl:px-4",
+                        COLS[c]?.right ? "text-right" : "text-left",
                       )}
                     >
                       {COLS[c]?.label || c}
                     </th>
                   ))}
-                  <th className="px-4 py-2" />
+                  <th scope="col" className="px-3 py-2 xl:px-4">
+                    <span className="sr-only">Acciones</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -309,10 +320,12 @@ export default function Alimentos({ refreshKey, notify }) {
                       <td
                         key={c}
                         className={cx(
-                          "whitespace-nowrap px-4 py-2.5",
-                          (COLS[c]?.right || c !== "nombre") && "text-right",
-                          c === "nombre" && "text-left font-medium text-slate-800 dark:text-slate-100",
-                          c !== "nombre" && "tabular-nums text-slate-600 dark:text-slate-300",
+                          "whitespace-nowrap px-3 py-2.5 xl:px-4",
+                          COLS[c]?.right
+                            ? "text-right tabular-nums text-slate-600 dark:text-slate-300"
+                            : "text-left text-slate-600 dark:text-slate-300",
+                          c === "nombre" &&
+                            "font-medium text-slate-800 dark:text-slate-100",
                           c === "notas" && "max-w-[16rem] truncate",
                         )}
                         title={String(celda(a, c))}
@@ -320,19 +333,23 @@ export default function Alimentos({ refreshKey, notify }) {
                         {celda(a, c)}
                       </td>
                     ))}
-                    <td className="px-4 py-2.5">
+                    <td className="px-3 py-2.5 xl:px-4">
                       <div className="flex justify-end gap-1">
                         <button
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                          type="button"
+                          className="btn-icon"
                           onClick={() => abrirEditar(a)}
                           title="Editar"
+                          aria-label={`Editar ${a.nombre}`}
                         >
                           <Icon name="edit" size={16} />
                         </button>
                         <button
-                          className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                          type="button"
+                          className="btn-icon-danger"
                           onClick={() => eliminar(a)}
                           title="Eliminar"
+                          aria-label={`Eliminar ${a.nombre}`}
                         >
                           <Icon name="trash" size={16} />
                         </button>
@@ -353,10 +370,10 @@ export default function Alimentos({ refreshKey, notify }) {
         wide
         footer={
           <>
-            <button className="btn-ghost" onClick={() => setModal(null)}>
+            <button type="button" className="btn-ghost" onClick={() => setModal(null)}>
               Cancelar
             </button>
-            <button className="btn-primary" onClick={guardar} disabled={guardando}>
+            <button type="button" className="btn-primary" onClick={guardar} disabled={guardando}>
               {guardando ? <Spinner /> : <Icon name="check" size={16} />}
               Guardar
             </button>
@@ -517,7 +534,7 @@ export default function Alimentos({ refreshKey, notify }) {
               </p>
               <button
                 type="button"
-                className="text-xs font-semibold text-brand-600 hover:underline dark:text-brand-300"
+                className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300"
                 onClick={() =>
                   setForm({
                     ...form,
@@ -539,6 +556,7 @@ export default function Alimentos({ refreshKey, notify }) {
                     <input
                       className="input"
                       placeholder="clave"
+                      aria-label={`Clave del campo extra ${i + 1}`}
                       value={extra.clave}
                       onChange={(e) => {
                         const extras = [...form.extras];
@@ -549,6 +567,7 @@ export default function Alimentos({ refreshKey, notify }) {
                     <input
                       className="input"
                       placeholder="valor"
+                      aria-label={`Valor del campo extra ${i + 1}`}
                       value={extra.valor}
                       onChange={(e) => {
                         const extras = [...form.extras];
@@ -558,7 +577,7 @@ export default function Alimentos({ refreshKey, notify }) {
                     />
                     <button
                       type="button"
-                      className="rounded-lg px-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                      className="btn-icon-danger"
                       onClick={() =>
                         setForm({
                           ...form,
@@ -566,6 +585,7 @@ export default function Alimentos({ refreshKey, notify }) {
                         })
                       }
                       title="Quitar"
+                      aria-label={`Quitar el campo extra ${i + 1}`}
                     >
                       <Icon name="x" size={16} />
                     </button>
@@ -583,10 +603,10 @@ export default function Alimentos({ refreshKey, notify }) {
         title="Columnas visibles"
         footer={
           <>
-            <button className="btn-ghost" onClick={() => setModal(null)}>
+            <button type="button" className="btn-ghost" onClick={() => setModal(null)}>
               Cancelar
             </button>
-            <button className="btn-primary" onClick={guardarColumnas}>
+            <button type="button" className="btn-primary" onClick={guardarColumnas}>
               <Icon name="check" size={16} /> Guardar
             </button>
           </>

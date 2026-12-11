@@ -19,12 +19,20 @@ export function kcal(value) {
 export function fechaLarga(iso) {
   if (!iso) return "";
   const d = new Date(`${iso}T12:00:00`);
-  return d.toLocaleDateString("es-PE", {
+  const texto = d.toLocaleDateString("es-PE", {
     weekday: "long",
     day: "numeric",
     month: "long",
     year: "numeric",
   });
+  // es-PE devuelve todo en minúsculas; solo capitalizamos la primera letra.
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+export function diaCorto(iso) {
+  if (!iso) return "";
+  const d = new Date(`${iso}T12:00:00`);
+  return d.toLocaleDateString("es-PE", { day: "numeric", month: "short" });
 }
 
 export function fechaCorta(iso) {
