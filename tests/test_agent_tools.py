@@ -18,7 +18,6 @@ from app.agent.tools import (
 from app.core.errors import ReferenciaInexistente, UnidadIncompatible
 from app.models.domain import (
     Alimento,
-    ItemComida,
     Receta,
     RegistroDiario,
     Unidad,

@@ -11,17 +11,9 @@ from rich.console import Console
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
-from app.models.domain import (
-    Objetivo,
-    Sexo,
-)
 from app.setup.wizard import (
-    SetupError,
     SetupInput,
-    SetupResult,
-    aplicar_setup,
 )
-from app.storage.vault import Vault
 
 
 def _ask_text(

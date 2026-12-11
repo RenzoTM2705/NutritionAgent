@@ -51,7 +51,7 @@ export function Icon({ name, size = 18, className = "" }) {
   );
 }
 
-export function Pill({ children, tone = "slate", className = "" }) {
+export function Pill({ children, tone = "slate", className = "", ...rest }) {
   const tones = {
     slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
     brand:
@@ -62,6 +62,7 @@ export function Pill({ children, tone = "slate", className = "" }) {
   };
   return (
     <span
+      {...rest}
       className={cx(
         "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
         tones[tone],
@@ -188,13 +189,16 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
 
     // Enfocar el primer control para que el teclado no se quede detrás.
     const temporizador = window.setTimeout(() => {
-      const campo = panel.current?.querySelector("input, select, textarea");
+      const campo = panel.current?.querySelector(
+        'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
+      );
       const primero = panel.current?.querySelector(FOCALIZABLES);
       (campo || primero || panel.current)?.focus();
     }, 0);
 
     const onKey = (e) => {
       if (e.key === "Escape") {
+        if (e.defaultPrevented || e.target?.tagName === "SELECT") return;
         e.preventDefault();
         cerrar.current?.();
         return;
@@ -204,6 +208,11 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
       if (!controles.length) return;
       const primero = controles[0];
       const ultimo = controles[controles.length - 1];
+      if (!panel.current.contains(document.activeElement)) {
+        e.preventDefault();
+        (e.shiftKey ? ultimo : primero).focus();
+        return;
+      }
       if (e.shiftKey && document.activeElement === primero) {
         e.preventDefault();
         ultimo.focus();

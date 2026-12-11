@@ -142,7 +142,7 @@ def test_run_loop_comando_desconocido_no_llama_al_modelo(vault: Vault):
         rc = run_loop(vault, client, console)
     assert rc == 0
     client.generate.assert_not_called()
-    
+
 def test_run_loop_lenguaje_natural_llama_al_modelo(vault: Vault):
     console = _console_silenciosa()
     client = MagicMock()

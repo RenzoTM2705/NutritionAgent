@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api.js";
 import { cx } from "../utils.js";
 import { Field, Icon, SectionHeader, Spinner } from "../ui.jsx";
@@ -98,6 +98,7 @@ export default function Ajustes({
   const [detectando, setDetectando] = useState(false);
   const [deteccion, setDeteccion] = useState(null);
   const [estadoIA, setEstadoIA] = useState(null);
+  const pruebaId = useRef(0);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -160,17 +161,21 @@ export default function Ajustes({
 
   // La prueba del proveedor puede tardar (o quedar colgada si la red falla);
   // se hace aparte para que Ajustes se abra de inmediato.
-  useEffect(() => {
-    let cancelado = false;
+  const refrescarEstadoIA = useCallback(() => {
+    const id = ++pruebaId.current;
     call("probar_proveedor")
       .then((estado) => {
-        if (!cancelado) setEstadoIA(estado);
+        if (id === pruebaId.current) setEstadoIA(estado);
       })
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refrescarEstadoIA();
     return () => {
-      cancelado = true;
+      pruebaId.current += 1;
     };
-  }, [refreshKey]);
+  }, [refreshKey, refrescarEstadoIA]);
 
   const setProv = (campo, valor) =>
     setCfg((c) => ({ ...c, [campo]: valor }));
@@ -323,6 +328,7 @@ export default function Ajustes({
       setCfg((c) => ({ ...c, api_key_configurada: false }));
       notify("API Key borrada", "info");
       await cargar();
+      refrescarEstadoIA();
     } catch (e) {
       notify(e.message, "error");
     }
@@ -351,8 +357,9 @@ export default function Ajustes({
   const probar = async () => {
     setProbando(true);
     try {
+      const id = ++pruebaId.current;
       const estado = await call("probar_proveedor", overridesPrueba());
-      setEstadoIA(estado);
+      if (id === pruebaId.current) setEstadoIA(estado);
       if (estado.disponible) {
         notify(`Proveedor disponible (${estado.modelo})`);
       } else {
@@ -451,6 +458,20 @@ export default function Ajustes({
   const modeloActual =
     cfg.proveedor === "ollama" ? cfg.ollama.model : cfg.openai.model;
 
+  const moverTab = (e) => {
+    const ids = TABS.map((t) => t.id);
+    const i = ids.indexOf(tab);
+    let j = null;
+    if (e.key === "ArrowRight") j = (i + 1) % ids.length;
+    else if (e.key === "ArrowLeft") j = (i - 1 + ids.length) % ids.length;
+    else if (e.key === "Home") j = 0;
+    else if (e.key === "End") j = ids.length - 1;
+    if (j === null) return;
+    e.preventDefault();
+    setTab(ids[j]);
+    document.getElementById(`tab-${ids[j]}`)?.focus();
+  };
+
   return (
     <div className="space-y-4">
       <SectionHeader
@@ -477,6 +498,8 @@ export default function Ajustes({
             id={`tab-${t.id}`}
             aria-selected={tab === t.id}
             aria-controls="panel-ajustes"
+            tabIndex={tab === t.id ? 0 : -1}
+            onKeyDown={moverTab}
             onClick={() => setTab(t.id)}
             className={cx(
               "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
