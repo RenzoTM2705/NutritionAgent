@@ -9,6 +9,9 @@ import Recetas from "./views/Recetas.jsx";
 import Chat from "./views/Chat.jsx";
 import Ajustes from "./views/Ajustes.jsx";
 
+// desktop/public/logo.png: misma imagen que assets/nutricionagent.ico.
+const LOGO = `${import.meta.env.BASE_URL}logo.png`;
+
 const NAV = [
   { id: "hoy", label: "Hoy", icon: "hoy" },
   { id: "registro", label: "Registro", icon: "registro" },
@@ -171,9 +174,13 @@ export default function App() {
     return (
       <div className="flex h-full items-center justify-center bg-slate-100 dark:bg-slate-950">
         <div className="card w-full max-w-md p-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-brand-600 text-white">
-            <span className="text-2xl font-black">N</span>
-          </div>
+          <img
+            src={LOGO}
+            alt=""
+            width="80"
+            height="80"
+            className="mx-auto mb-3 h-20 w-20"
+          />
           <h1 className="text-lg font-bold text-slate-900 dark:text-white">
             NutricionAgent
           </h1>
@@ -201,9 +208,13 @@ export default function App() {
       </a>
       <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white/80 px-3 py-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70">
         <div className="flex items-center gap-3 px-2 pb-5">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
-            <span className="text-lg font-black">N</span>
-          </div>
+          <img
+            src={LOGO}
+            alt=""
+            width="40"
+            height="40"
+            className="h-10 w-10 shrink-0"
+          />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
               NutricionAgent

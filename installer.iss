@@ -27,6 +27,7 @@ SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile=assets\nutricionagent.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 DisableDirPage=no
 UsePreviousAppDir=yes
