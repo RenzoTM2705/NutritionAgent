@@ -1,6 +1,6 @@
 # Estado de NutricionAgent
 
-Última actualización: Fase 10 en curso (10.1–10.3 completadas).
+Última actualización: 2026-12-11. `v0.1.0` publicada; `0.2.0` (app de escritorio) en `develop`, con la auditoría corregida y el logo integrado. 417 pruebas pasan.
 
 ## Entorno
 
@@ -13,7 +13,8 @@
 - Python: 3.12.10 en .venv
 - Ollama: 0.40.16
 - PyInstaller: 6.x
-- Inno Setup: 6.x (pendiente de confirmar instalación)
+- Inno Setup: 6.x
+- Node.js + npm para compilar `desktop/` (React + Vite + Tailwind)
 
 ## Fases completadas
 
@@ -83,7 +84,7 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
 - Comandos `/reporte`, `/reporte-semana`, `/reporte-mes`. 3 tests.
 - `app/_smoke_fase9.py`: humo real. Exit 0.
 
-## Fase 10 — Distribución (en curso)
+## Fase 10 — Distribución
 
 ### Completado
 
@@ -97,21 +98,44 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
     `.env.example` la primera vez.
   - `backup_root = data_dir.parent / "backups"`.
 - **10.3** — PyInstaller:
-  - `nutricionagent.spec` (onedir, console=True, sin UPX).
+  - `nutricionagent.spec` (onedir, sin UPX). Desde 0.2.0, con
+    `console=False` e icono `assets/nutricionagent.ico`.
   - `run.py` como entry point.
   - Ejecutable generado en `dist/NutricionAgent/`.
   - Probado en local: arranca, asistente, perfil guardado en
     `%LOCALAPPDATA%\NutricionAgent\data\vault\01-Perfil\perfil.md`,
     `.env` creado a partir de `.env.example`.
+- **10.4** — Inno Setup: `installer.iss`, instalador por usuario,
+  accesos directos, aviso de Ollama, preservación de datos.
+- **10.5** — GitHub Releases: `docs/RELEASE.md` con las notas y el
+  SHA256 de `v0.1.0`; tag `v0.1.0` publicado.
+- **10.7** — Fase 10 fusionada (PR #10).
 
 ### Pendiente
 
-- **10.4** — Inno Setup: `installer.iss`, instalador por usuario,
-  accesos directos, aviso de Ollama, preservación de datos.
-- **10.5** — GitHub Releases: plantilla de release, checksum,
-  workflow opcional.
-- **10.6** — Prueba en máquina limpia.
-- **10.7** — Commit de Fase 10 y cierre de `docs/ESTADO.md`.
+- **10.6** — Prueba en máquina limpia (ver `docs/DISTRIBUCION.md`).
+
+## Versión 0.2.0 — App de escritorio (en `develop`)
+
+- `app/desktop.py`: ventana nativa con pywebview que carga la SPA de
+  `app/web/dist`. `app/desktop_api.py` expone el backend a la interfaz.
+- `desktop/`: React + Vite + Tailwind. Vistas Hoy, Registro, Alimentos,
+  Recetas, Asistente y Ajustes, con tema claro y oscuro.
+- `app/providers/`: Ollama, API compatible con OpenAI (catálogo de
+  proveedores detectados por la API Key) y modo solo memoria.
+- `app/security/credentials.py`: API Key en el llavero de Windows.
+- `app/settings_store.py`: ajustes en `%LOCALAPPDATA%\NutricionAgent\settings.json`.
+- Logo de `assets/nutricionagent.ico` en el `.exe`, el instalador, el
+  favicon, la barra lateral y la pantalla de carga (`desktop/public/`).
+
+### Auditoría de `develop` (2026-12-11)
+
+Diez correcciones sobre `ce2c2e1`, fusionadas con `--no-ff`: foco y
+Escape en los modales, kcal de recetas con las reglas de
+`app/core/units.py`, prueba del proveedor en Ajustes, `title` en `Pill`,
+días incompletos en ámbar en Registro, pestañas con flechas, imports sin
+usar, versión 0.2.0 y URL del instalador. Lint (`ruff`, reglas E, F, W, B):
+solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 
 ## Reglas fijadas (todas las fases)
 
@@ -137,13 +161,14 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
 
 ## Git
 
-- Ramas: `main`, `develop`, `feat/configuracion-ollama`,
-  `feat/configuracion-contexto-md`, `feat/configuracion-inicial`,
-  `feat/validar-logica`.
-- Commits: Fases 1–9 cerradas, cada una con su commit.
-- Remoto: `origin` (GitHub) con `main` y `develop`. Las ramas `feat/*`
-  aún no se han subido.
-- Pendiente: commit de Fase 10 cuando el instalador esté probado.
+- `main`: versiones publicadas (`v0.1.0`).
+- `develop`: integración. Las ramas `feat/*`, `fix/*` y `docs/*` salen de
+  `develop` y vuelven con `--no-ff` (o por pull request).
+- Commits en español, con un título corto (`tipo(ámbito): resumen`) y una
+  descripción que explica el porqué.
+- Remoto: `origin` (GitHub, `RenzoTM2705/NutricionAgent`).
+- `.agents/`, `.claude/`, `.codex/`, `.dsh/`, `.opencode/` y `PRODUCT.md`
+  son de los asistentes de IA y están en `.gitignore`.
 
 ## Incidencias corregidas (histórico)
 
@@ -174,6 +199,8 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
 ## Limpieza y datos de ejemplo
 
 - Los datos de ejemplo de los scripts de humo se eliminaron tras Fase 5.
+  Los scripts `app/_smoke_*.py` citados en las fases ya no están en el
+  repositorio; la verificación se hace con `pytest`.
 - `data/` real del proyecto contiene el perfil del usuario y los datos
   que haya generado. No se versiona.
 - `%LOCALAPPDATA%\NutricionAgent\` contiene los datos del ejecutable.

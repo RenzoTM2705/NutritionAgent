@@ -11,34 +11,37 @@ Asistente nutricional local impulsado por IA, con memoria en Markdown y cálculo
 
 ## Estado
 
-En desarrollo. Fases completadas:
+- **Publicada:** `v0.1.0` (CLI con asistente de configuración e instalador para Windows).
+- **En desarrollo (`develop`):** `0.2.0`, con la app de escritorio.
 
-- **Fase 1** — Entorno portable, venv, bóveda inicial, Git.
-- **Fase 2** — Cliente Ollama, configuración tipada, errores, pruebas.
-- **Fase 3** — Sistema de memoria Markdown: modelos de dominio, almacenamiento atómico, backups, frontmatter, Vault para perfil, objetivos, actividad, alimentos, recetas y registro diario.
-- **Fase 4** — Motor nutricional: conversión de unidades, cálculo por item, totales diarios, recetas con ingredientes anidados, BMR (Mifflin-St Jeor), factor de actividad, TDEE y balance energético. Regla estricta: nutrientes desconocidos = `None`, nunca `0`; resultados parciales explícitos.
-- **Fase 5** — Configuración inicial, agente conversacional, actividad y reportes.
-- **Fase 6** — Proveedores de IA, credenciales en el llavero del sistema y app de escritorio con vistas propias de registros, resúmenes y ajustes.
+La versión 0.2.0 incluye:
 
-Distribución:
+- Motor nutricional: unidades, totales diarios, recetas, BMR (Mifflin-St Jeor), TDEE y balance energético. Los nutrientes desconocidos son `None`, nunca `0`, y los resultados parciales se marcan.
+- Memoria en Markdown: perfil, objetivos, actividad, alimentos, recetas, registro diario y reportes, con escritura atómica y backups.
+- Agente conversacional que propone operaciones validadas y pide confirmación en las acciones sensibles.
+- Proveedores de IA intercambiables (Ollama, API compatible con OpenAI o solo memoria) y API Key guardada en el llavero del sistema.
+- App de escritorio con las vistas Hoy, Registro, Alimentos, Recetas, Asistente y Ajustes, en tema claro y oscuro, con el logo de la app.
+- Ejecutable sin consola (PyInstaller) e instalador (Inno Setup) con el icono de la app.
 
-- Empaquetado sin consola con PyInstaller e instalador con Inno Setup.
-- Pendiente: prueba completa en una máquina limpia.
+Pendiente: probar la instalación completa en una máquina limpia. El historial por fases está en [`docs/ESTADO.md`](docs/ESTADO.md) y los cambios por versión en [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
 ## Requisitos
 
 - Python 3.10+ (probado con 3.12).
 - Node.js 18+ y npm (solo para compilar la interfaz).
-- Ollama instalado y con al menos un modelo descargado si se usa IA local (probado con `qwen3:4b-instruct-2507-q4_K_M`).
+- Opcional: Ollama con al menos un modelo descargado, si se usa IA local (probado con `qwen3:4b-instruct-2507-q4_K_M`). También sirve una API remota compatible con OpenAI, o ninguna (modo solo memoria).
 - Windows (inicial). Linux/macOS previstos.
 
 ## Estructura
 
+```
 app/        código Python (motor, API de escritorio y backend)
-desktop/    interfaz React + Vite + Tailwind
+desktop/    interfaz React + Vite + Tailwind (desktop/public: logo y favicon)
+assets/     icono de la app (nutricionagent.ico), usado por el .exe y el instalador
 data/       datos del usuario (NO versionado)
 docs/       documentación
 tests/      pruebas
+```
 
 ## Instalación (desarrollo)
 
@@ -168,16 +171,29 @@ Por defecto no se envía nada a servicios externos. Si se elige un proveedor rem
 ## Instalación para usuarios finales (Windows)
 
 1. Descarga `NutricionAgent-Setup-X.Y.Z.exe` desde GitHub Releases.
-2. Ejecuta el instalador. Por defecto se instala en `%LOCALAPPDATA%\Programs\NutricionAgent\`, pero puedes cambiar la carpeta.
-3. Si no tienes Ollama, instálalo: https://ollama.com/download/windows
-4. Descarga el modelo recomendado: ollama pull qwen3:4b-instruct-2507-q4_K_M
+2. Ejecuta el instalador. No pide permisos de administrador. Por defecto se instala en `%LOCALAPPDATA%\Programs\NutricionAgent\`, pero puedes cambiar la carpeta. Si quieres, crea un acceso directo en el escritorio.
+3. Al terminar, el instalador ofrece abrir la app y, como opción desmarcada, descargar Ollama.
+4. Si vas a usar IA local, instala Ollama (https://ollama.com/download/windows) y descarga el modelo recomendado:
+
+   ```powershell
+   ollama pull qwen3:4b-instruct-2507-q4_K_M
+   ```
+
 5. Abre NutricionAgent desde el Menú Inicio o el escritorio.
-6. Completa el asistente.
+
+### Primer uso
+
+1. Al abrir la app aparece el logo con “Iniciando el backend…” y luego la vista **Hoy**. Sin perfil, Hoy muestra “Sin perfil configurado” y no puede estimar el gasto diario.
+2. En **Ajustes → Perfil** completa tus datos. Revisa también **Objetivos** y **Actividad**. Con eso la app calcula el BMR, el TDEE y el balance del día.
+3. En **Ajustes → Inteligencia artificial** elige el proveedor: **Ollama (local)**, **API remota compatible** (con tu API Key) o **Solo memoria**. Usa **Probar** para comprobar la conexión antes de guardar.
+4. La base de alimentos empieza vacía. Añade alimentos en **Alimentos**, o pídeselo al **Asistente** (por ejemplo, “almorcé 150 g de arroz con pollo”). Las acciones sensibles piden confirmación.
+5. Crea **Recetas** para reutilizar combinaciones y revisa tu evolución en **Registro**.
 
 ### Dónde están tus datos
 
 - Datos del usuario: `%LOCALAPPDATA%\NutricionAgent\data\vault\` (bóveda Markdown).
-- Configuración: `%LOCALAPPDATA%\NutricionAgent\data\settings.json` (elegida desde Ajustes).
+- Ajustes de la app: `%LOCALAPPDATA%\NutricionAgent\settings.json` (se editan desde Ajustes).
+- Valores iniciales: `%LOCALAPPDATA%\NutricionAgent\.env` (lo crea el instalador a partir de `.env.example`).
 - Backups: `%LOCALAPPDATA%\NutricionAgent\data\backups\`.
 - API Key remota: Administrador de credenciales de Windows (servicio `NutricionAgent`).
 
@@ -185,4 +201,4 @@ Al desinstalar, el instalador pregunta si quieres borrar tus datos. Por defecto,
 
 ### Modo “solo memoria”
 
-Si Ollama no está instalado o no responde, la app ofrece continuar sin IA. Puedes registrar comidas y actividad; el cálculo funciona igual. Cuando instales Ollama, la IA se habilita.
+Si no tienes Ollama ni una API remota, elige **Solo memoria** en **Ajustes → Inteligencia artificial**. El asistente queda desactivado, pero puedes registrar comidas y actividad desde las vistas, y los cálculos funcionan igual. Cuando tengas un proveedor disponible, selecciónalo en Ajustes.

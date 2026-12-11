@@ -2,6 +2,32 @@
 
 Todas las versiones notables de NutricionAgent.
 
+## [0.2.0] - Sin publicar (rama `develop`)
+
+### Añadido
+
+- App de escritorio (React + Vite + Tailwind sobre pywebview) con las vistas Hoy, Registro, Alimentos, Recetas, Asistente y Ajustes, en tema claro y oscuro.
+- Proveedores de IA intercambiables desde Ajustes: Ollama, API remota compatible con OpenAI o solo memoria.
+- Conexión a una API remota con solo la API Key: la app detecta el proveedor por el prefijo de la clave. También admite servidores locales sin clave.
+- API Key guardada en el Administrador de credenciales de Windows (`keyring`).
+- Logo de la app en la barra lateral, la pantalla de carga, el favicon y el instalador.
+
+### Cambiado
+
+- El ejecutable se abre sin ventana de consola.
+- Versión alineada a 0.2.0 en `app/__init__.py`, `desktop/package.json` e `installer.iss`. El instalador apunta a la URL real del repositorio.
+
+### Corregido
+
+- Validación de datos, tolerancia a días con archivos dañados y cambio de día.
+- Auditoría de `develop` (2026-12-11):
+  - Los modales enfocan el primer campo habilitado y no dejan escapar el foco. Escape sobre un `select` ya no los cierra.
+  - Las kcal de las recetas usan las mismas reglas de unidades que el backend.
+  - La prueba automática del proveedor ya no pisa la manual, y el estado se refresca al borrar la API Key.
+  - El gráfico de Registro marca en ámbar los días con kcal incompletas.
+  - Las pestañas de Ajustes se navegan con las flechas (patrón ARIA).
+  - Se quitaron imports sin usar en `app/` y `tests/`.
+
 ## [0.1.0] - 2026-11-13
 
 ### Añadido
