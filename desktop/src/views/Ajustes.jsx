@@ -458,6 +458,20 @@ export default function Ajustes({
   const modeloActual =
     cfg.proveedor === "ollama" ? cfg.ollama.model : cfg.openai.model;
 
+  const moverTab = (e) => {
+    const ids = TABS.map((t) => t.id);
+    const i = ids.indexOf(tab);
+    let j = null;
+    if (e.key === "ArrowRight") j = (i + 1) % ids.length;
+    else if (e.key === "ArrowLeft") j = (i - 1 + ids.length) % ids.length;
+    else if (e.key === "Home") j = 0;
+    else if (e.key === "End") j = ids.length - 1;
+    if (j === null) return;
+    e.preventDefault();
+    setTab(ids[j]);
+    document.getElementById(`tab-${ids[j]}`)?.focus();
+  };
+
   return (
     <div className="space-y-4">
       <SectionHeader
@@ -484,6 +498,8 @@ export default function Ajustes({
             id={`tab-${t.id}`}
             aria-selected={tab === t.id}
             aria-controls="panel-ajustes"
+            tabIndex={tab === t.id ? 0 : -1}
+            onKeyDown={moverTab}
             onClick={() => setTab(t.id)}
             className={cx(
               "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
