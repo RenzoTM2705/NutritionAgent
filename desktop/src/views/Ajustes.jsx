@@ -103,15 +103,13 @@ export default function Ajustes({
     setCargando(true);
     setError("");
     try {
-      const [ajustes, p, o, a, estado] = await Promise.all([
+      const [ajustes, p, o, a] = await Promise.all([
         call("ajustes"),
         call("perfil"),
         call("objetivos"),
         call("actividad"),
-        call("probar_proveedor"),
       ]);
       setCfg(ajustes);
-      setEstadoIA(estado);
       setPerfil(
         p
           ? {
@@ -159,6 +157,20 @@ export default function Ajustes({
   useEffect(() => {
     cargar();
   }, [cargar, refreshKey]);
+
+  // La prueba del proveedor puede tardar (o quedar colgada si la red falla);
+  // se hace aparte para que Ajustes se abra de inmediato.
+  useEffect(() => {
+    let cancelado = false;
+    call("probar_proveedor")
+      .then((estado) => {
+        if (!cancelado) setEstadoIA(estado);
+      })
+      .catch(() => {});
+    return () => {
+      cancelado = true;
+    };
+  }, [refreshKey]);
 
   const setProv = (campo, valor) =>
     setCfg((c) => ({ ...c, [campo]: valor }));
@@ -283,6 +295,7 @@ export default function Ajustes({
   };
 
   const cambiarTema = async (nuevo) => {
+    const anterior = tema;
     setTema(nuevo);
     try {
       const actual = await call("ajustes");
@@ -298,6 +311,7 @@ export default function Ajustes({
       setCfg((c) => ({ ...c, tema: nuevo }));
       notify("Tema actualizado", "info");
     } catch (e) {
+      setTema(anterior);
       notify(e.message, "error");
     }
   };
@@ -450,15 +464,24 @@ export default function Ajustes({
         </div>
       ) : null}
 
-      <div className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900">
+      <div
+        className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900"
+        role="tablist"
+        aria-label="Secciones de ajustes"
+      >
         {TABS.map((t) => (
           <button
             key={t.id}
+            type="button"
+            role="tab"
+            id={`tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls="panel-ajustes"
             onClick={() => setTab(t.id)}
             className={cx(
-              "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition",
+              "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
               tab === t.id
-                ? "bg-brand-600 text-white"
+                ? "bg-brand-700 text-white"
                 : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
             )}
           >
@@ -467,6 +490,13 @@ export default function Ajustes({
         ))}
       </div>
 
+      <div
+        id="panel-ajustes"
+        role="tabpanel"
+        aria-labelledby={`tab-${tab}`}
+        tabIndex={0}
+        className="space-y-4 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+      >
       {tab === "ia" ? (
         <div className="space-y-4">
           <div className="card p-4">
@@ -477,9 +507,11 @@ export default function Ajustes({
               {Object.entries(cfg.proveedores || {}).map(([clave, label]) => (
                 <button
                   key={clave}
+                  type="button"
+                  aria-pressed={cfg.proveedor === clave}
                   onClick={() => setProv("proveedor", clave)}
                   className={cx(
-                    "rounded-xl border p-3 text-left transition",
+                    "rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
                     cfg.proveedor === clave
                       ? "border-brand-500 bg-brand-50 dark:border-brand-600 dark:bg-brand-900/30"
                       : "border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600",
@@ -513,7 +545,7 @@ export default function Ajustes({
                   className={cx(
                     "text-xs font-semibold",
                     estadoIA.disponible
-                      ? "text-brand-600 dark:text-brand-300"
+                      ? "text-brand-700 dark:text-brand-300"
                       : "text-amber-600 dark:text-amber-300",
                   )}
                 >
@@ -548,9 +580,11 @@ export default function Ajustes({
                       }
                     />
                     <button
+                      type="button"
                       className="btn-ghost shrink-0"
                       onClick={cargarModelos}
                       title="Listar modelos instalados"
+                      aria-label="Listar modelos instalados"
                     >
                       <Icon name="refresh" size={16} />
                     </button>
@@ -599,13 +633,17 @@ export default function Ajustes({
               </div>
 
               <div className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
-                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                  API Key
-                </p>
                 {cfg.openai.requiere_api_key ? (
                   <>
+                    <label
+                      htmlFor="api-key"
+                      className="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400"
+                    >
+                      API Key
+                    </label>
                     <div className="flex flex-wrap gap-2">
                       <input
+                        id="api-key"
                         type="password"
                         className="input min-w-0 flex-1"
                         value={apiKey}
@@ -635,7 +673,7 @@ export default function Ajustes({
 
                     <div className="mt-2 flex flex-wrap items-center gap-2">
                       {cfg.api_key_configurada ? (
-                        <span className="flex items-center gap-1.5 text-xs font-semibold text-brand-600 dark:text-brand-300">
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-brand-700 dark:text-brand-300">
                           <Icon name="check" size={14} /> Guardada en el
                           sistema
                         </span>
@@ -669,7 +707,7 @@ export default function Ajustes({
                     ) : null}
                   </>
                 ) : (
-                  <p className="text-sm font-semibold text-brand-600 dark:text-brand-300">
+                  <p className="text-sm font-semibold text-brand-700 dark:text-brand-300">
                     Este servidor no requiere API Key.
                   </p>
                 )}
@@ -695,9 +733,11 @@ export default function Ajustes({
                     ))}
                   </datalist>
                   <button
+                    type="button"
                     className="btn-ghost shrink-0"
                     onClick={cargarModelos}
                     title="Actualizar lista de modelos"
+                    aria-label="Actualizar lista de modelos"
                   >
                     <Icon name="refresh" size={16} />
                   </button>
@@ -1137,9 +1177,11 @@ export default function Ajustes({
               {TEMAS.map((t) => (
                 <button
                   key={t.value}
+                  type="button"
+                  aria-pressed={tema === t.value}
                   onClick={() => cambiarTema(t.value)}
                   className={cx(
-                    "rounded-xl border px-3 py-2 text-sm font-semibold transition",
+                    "rounded-xl border px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
                     tema === t.value
                       ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
                       : "border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300",
@@ -1205,6 +1247,7 @@ export default function Ajustes({
           </div>
         </div>
       ) : null}
+      </div>
     </div>
   );
 }

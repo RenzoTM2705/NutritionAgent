@@ -164,10 +164,14 @@ export default function Recetas({ refreshKey, notify }) {
       }
       kcalTotal += (a.kcal_por_100 * ing.cantidad) / 100;
     }
+    // Si falta un ingrediente o una unidad compatible, el total es parcial:
+    // no se muestra un número que parezca completo.
+    if (desconocido) return { kcalTotal: null, porPorcion: null, parcial: true };
     const porciones = r.rendimiento_porciones || 1;
     return {
-      kcalTotal: desconocido && kcalTotal === 0 ? null : kcalTotal,
+      kcalTotal,
       porPorcion: kcalTotal / porciones,
+      parcial: false,
     };
   };
 
@@ -209,16 +213,20 @@ export default function Recetas({ refreshKey, notify }) {
                   </div>
                   <div className="flex shrink-0 gap-1">
                     <button
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+                      type="button"
+                      className="btn-icon"
                       onClick={() => abrirEditar(r)}
                       title="Editar"
+                      aria-label={`Editar receta ${r.nombre}`}
                     >
                       <Icon name="edit" size={16} />
                     </button>
                     <button
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40 dark:hover:text-rose-300"
+                      type="button"
+                      className="btn-icon-danger"
                       onClick={() => eliminar(r)}
                       title="Eliminar"
+                      aria-label={`Eliminar receta ${r.nombre}`}
                     >
                       <Icon name="trash" size={16} />
                     </button>
@@ -226,15 +234,27 @@ export default function Recetas({ refreshKey, notify }) {
                 </div>
 
                 <div className="mt-3 flex flex-wrap gap-2">
-                  <Pill tone="brand">{kcal(calc.porPorcion)} kcal / porción</Pill>
-                  <Pill tone="slate">{kcal(calc.kcalTotal)} kcal total</Pill>
+                  {calc.parcial ? (
+                    <Pill
+                      tone="amber"
+                      title="Falta un ingrediente o una unidad compatible; el total no está completo."
+                    >
+                      Cálculo parcial
+                    </Pill>
+                  ) : (
+                    <>
+                      <Pill tone="brand">{kcal(calc.porPorcion)} kcal / porción</Pill>
+                      <Pill tone="slate">{kcal(calc.kcalTotal)} kcal total</Pill>
+                    </>
+                  )}
                 </div>
 
                 <ul className="mt-3 space-y-1 border-t border-slate-100 pt-2 text-xs text-slate-600 dark:border-slate-800 dark:text-slate-300">
                   {(r.ingredientes || []).map((ing, i) => (
                     <li key={i} className="flex justify-between gap-2">
                       <span className="truncate">
-                        {porId.get(ing.alimento_id)?.nombre || ing.alimento_id}
+                        {porId.get(ing.alimento_id)?.nombre ||
+                          `${ing.alimento_id} (no disponible)`}
                       </span>
                       <span className="shrink-0 tabular-nums text-slate-500 dark:text-slate-400">
                         {num(ing.cantidad, 0)} {ing.unidad}
@@ -261,10 +281,10 @@ export default function Recetas({ refreshKey, notify }) {
         wide
         footer={
           <>
-            <button className="btn-ghost" onClick={() => setModal(null)}>
+            <button type="button" className="btn-ghost" onClick={() => setModal(null)}>
               Cancelar
             </button>
-            <button className="btn-primary" onClick={guardar} disabled={guardando}>
+            <button type="button" className="btn-primary" onClick={guardar} disabled={guardando}>
               {guardando ? <Spinner /> : <Icon name="check" size={16} />}
               Guardar
             </button>
@@ -334,7 +354,7 @@ export default function Recetas({ refreshKey, notify }) {
               </p>
               <button
                 type="button"
-                className="text-xs font-semibold text-brand-600 hover:underline dark:text-brand-300"
+                className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300"
                 onClick={() =>
                   setForm({
                     ...form,
@@ -363,6 +383,7 @@ export default function Recetas({ refreshKey, notify }) {
                   <div key={i} className="flex flex-wrap items-end gap-2">
                     <select
                       className="input min-w-0 flex-1"
+                      aria-label={`Alimento del ingrediente ${i + 1}`}
                       value={ing.alimento_id}
                       onChange={(e) =>
                         cambiarIngrediente(i, "alimento_id", e.target.value)
@@ -380,6 +401,7 @@ export default function Recetas({ refreshKey, notify }) {
                       min="0.1"
                       step="0.1"
                       className="input w-24"
+                      aria-label={`Cantidad del ingrediente ${i + 1}`}
                       value={ing.cantidad}
                       onChange={(e) =>
                         cambiarIngrediente(i, "cantidad", e.target.value)
@@ -387,6 +409,7 @@ export default function Recetas({ refreshKey, notify }) {
                     />
                     <select
                       className="input w-32"
+                      aria-label={`Unidad del ingrediente ${i + 1}`}
                       value={ing.unidad}
                       onChange={(e) =>
                         cambiarIngrediente(i, "unidad", e.target.value)
@@ -400,7 +423,7 @@ export default function Recetas({ refreshKey, notify }) {
                     </select>
                     <button
                       type="button"
-                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                      className="btn-icon-danger"
                       onClick={() =>
                         setForm({
                           ...form,
@@ -410,6 +433,7 @@ export default function Recetas({ refreshKey, notify }) {
                         })
                       }
                       title="Quitar"
+                      aria-label={`Quitar el ingrediente ${i + 1}`}
                     >
                       <Icon name="x" size={16} />
                     </button>

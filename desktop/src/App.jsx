@@ -25,16 +25,18 @@ function EstadoProveedor({ proveedor }) {
   }
   if (proveedor.disponible) {
     return (
-      <Pill tone="brand">
-        <span className="h-1.5 w-1.5 rounded-full bg-brand-500" />
-        {proveedor.modelo}
+      <Pill tone="brand" className="min-w-0">
+        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
+        <span className="truncate" title={proveedor.modelo}>
+          {proveedor.modelo}
+        </span>
       </Pill>
     );
   }
   return (
-    <Pill tone="amber" className="max-w-[16rem] truncate" >
-      <span className="h-1.5 w-1.5 rounded-full bg-amber-500" />
-      IA sin conexión
+    <Pill tone="amber" className="max-w-full">
+      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
+      <span className="truncate">IA sin conexión</span>
     </Pill>
   );
 }
@@ -191,6 +193,12 @@ export default function App() {
 
   return (
     <div className="flex h-full overflow-hidden">
+      <a
+        href="#contenido"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-xl focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand-700 focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand-500 dark:focus:bg-slate-900 dark:focus:text-brand-200"
+      >
+        Saltar al contenido
+      </a>
       <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white/80 px-3 py-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70">
         <div className="flex items-center gap-3 px-2 pb-5">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-brand-600 text-white shadow-sm">
@@ -210,9 +218,11 @@ export default function App() {
           {NAV.map((item) => (
             <button
               key={item.id}
+              type="button"
               onClick={() => setView(item.id)}
+              aria-current={view === item.id ? "page" : undefined}
               className={cx(
-                "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition",
+                "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
                 view === item.id
                   ? "bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
                   : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
@@ -221,22 +231,24 @@ export default function App() {
               <Icon name={item.icon} size={19} />
               {item.label}
               {view === item.id ? (
-                <span className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-500" />
+                <span
+                  className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-500"
+                  aria-hidden="true"
+                />
               ) : null}
             </button>
           ))}
         </nav>
 
-        <div className="mt-4 space-y-3 rounded-2xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/50">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Proveedor IA
-            </span>
-            <EstadoProveedor proveedor={estado?.proveedor} />
-          </div>
+        <div className="mt-4 space-y-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/50">
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+            Proveedor IA
+          </p>
+          <EstadoProveedor proveedor={estado?.proveedor} />
           <button
+            type="button"
             onClick={() => call("abrir_carpeta_datos").then(() => notify("Carpeta abierta", "info")).catch((e) => notify(e.message, "error"))}
-            className="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-xs text-slate-500 hover:text-brand-600 dark:text-slate-400 dark:hover:text-brand-300"
+            className="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-xs text-slate-500 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 dark:text-slate-400 dark:hover:text-brand-300"
             title={estado?.data_dir}
           >
             <Icon name="folder" size={15} />
@@ -247,23 +259,28 @@ export default function App() {
 
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white/70 px-6 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/60">
-          <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-            <Icon name="hoy" size={16} />
-            <span className="capitalize">{fechaLarga(diaHoy)}</span>
+          <div className="flex min-w-0 items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
+            <Icon name="calendario" size={16} className="shrink-0" />
+            <span className="truncate">{fechaLarga(diaHoy)}</span>
           </div>
           <div className="flex items-center gap-2">
-            <EstadoProveedor proveedor={estado?.proveedor} />
             <button
+              type="button"
               onClick={onRefresh}
-              className="rounded-xl border border-slate-200 p-2 text-slate-500 transition hover:bg-slate-50 hover:text-slate-700 dark:border-slate-700 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+              className="btn-icon h-9 w-9 border border-slate-200 dark:border-slate-700"
               title="Actualizar datos"
+              aria-label="Actualizar datos"
             >
               <Icon name="refresh" size={17} />
             </button>
           </div>
         </header>
 
-        <main className="flex-1 overflow-y-auto px-6 py-5">
+        <main
+          id="contenido"
+          tabIndex={-1}
+          className="flex-1 overflow-y-auto px-6 py-5 outline-none"
+        >
           <div className="mx-auto max-w-6xl animate-fade-up">{contenido}</div>
         </main>
       </div>

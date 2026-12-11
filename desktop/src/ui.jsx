@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useId, useRef } from "react";
 import { cx } from "./utils.js";
 
 const PATHS = {
@@ -26,6 +26,9 @@ const PATHS = {
   grasa: "M12 3c3 4 6 6.6 6 10a6 6 0 1 1-12 0c0-3.4 3-6 6-10Z",
   carbo: "M4 19h16M6 19V9m6 10V5m6 14v-7",
   balanza: "M12 3v18M5 7h14M7 7l-4 8h8L7 7Zm10 0-4 8h8l-4-8Z",
+  columnas: "M4 5h16v14H4V5Zm5 0v14m6-14v14",
+  calendario:
+    "M7 3v3m10-3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z",
 };
 
 export function Icon({ name, size = 18, className = "" }) {
@@ -60,7 +63,7 @@ export function Pill({ children, tone = "slate", className = "" }) {
   return (
     <span
       className={cx(
-        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
+        "inline-flex max-w-full items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold",
         tones[tone],
         className,
       )}
@@ -142,7 +145,11 @@ export function ErrorBox({ children, onRetry }) {
       <Icon name="alerta" size={18} className="mt-0.5 shrink-0" />
       <div className="flex-1">{children}</div>
       {onRetry ? (
-        <button className="font-semibold underline" onClick={onRetry}>
+        <button
+          type="button"
+          className="rounded font-semibold underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50"
+          onClick={onRetry}
+        >
           Reintentar
         </button>
       ) : null}
@@ -164,15 +171,56 @@ export function Field({ label, hint, children, className = "" }) {
   );
 }
 
+const FOCALIZABLES =
+  'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export function Modal({ open, title, children, footer, onClose, wide = false }) {
+  const tituloId = useId();
+  const panel = useRef(null);
+  const cerrar = useRef(onClose);
+  cerrar.current = onClose;
+
   useEffect(() => {
     if (!open) return undefined;
+    const anterior = document.activeElement;
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    // Enfocar el primer control para que el teclado no se quede detrás.
+    const temporizador = window.setTimeout(() => {
+      const campo = panel.current?.querySelector("input, select, textarea");
+      const primero = panel.current?.querySelector(FOCALIZABLES);
+      (campo || primero || panel.current)?.focus();
+    }, 0);
+
     const onKey = (e) => {
-      if (e.key === "Escape") onClose?.();
+      if (e.key === "Escape") {
+        e.preventDefault();
+        cerrar.current?.();
+        return;
+      }
+      if (e.key !== "Tab" || !panel.current) return;
+      const controles = Array.from(panel.current.querySelectorAll(FOCALIZABLES));
+      if (!controles.length) return;
+      const primero = controles[0];
+      const ultimo = controles[controles.length - 1];
+      if (e.shiftKey && document.activeElement === primero) {
+        e.preventDefault();
+        ultimo.focus();
+      } else if (!e.shiftKey && document.activeElement === ultimo) {
+        e.preventDefault();
+        primero.focus();
+      }
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, onClose]);
+
+    document.addEventListener("keydown", onKey);
+    return () => {
+      window.clearTimeout(temporizador);
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflow;
+      if (anterior instanceof HTMLElement) anterior.focus();
+    };
+  }, [open]);
 
   if (!open) return null;
   return (
@@ -182,20 +230,27 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
         onClick={onClose}
       />
       <div
+        ref={panel}
         className={cx(
-          "relative z-10 max-h-[90vh] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-700 dark:bg-slate-900",
+          "relative z-10 max-h-[90vh] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900",
           wide ? "max-w-3xl" : "max-w-xl",
         )}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={tituloId}
+        tabIndex={-1}
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
-          <h2 className="text-base font-bold text-slate-800 dark:text-white">
+          <h2
+            id={tituloId}
+            className="text-base font-bold text-slate-800 dark:text-white"
+          >
             {title}
           </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
+            className="btn-icon"
             aria-label="Cerrar"
           >
             <Icon name="x" size={18} />
@@ -228,13 +283,15 @@ export function Toast({ toast, onClose }) {
     info: "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
   };
   return (
-    <div className="pointer-events-none fixed bottom-5 left-1/2 z-[60] w-full max-w-md -translate-x-1/2 px-4">
+    <div className="pointer-events-none fixed bottom-5 right-5 z-[60] w-full max-w-sm px-4 sm:px-0">
       <div
         className={cx(
           "pointer-events-auto flex items-start gap-2 rounded-xl border px-4 py-3 text-sm shadow-lg",
           tones[toast.type] || tones.info,
         )}
         role="status"
+        aria-live="polite"
+        aria-atomic="true"
       >
         <Icon
           name={toast.type === "error" ? "alerta" : "check"}
@@ -242,7 +299,12 @@ export function Toast({ toast, onClose }) {
           className="mt-0.5 shrink-0"
         />
         <p className="flex-1">{toast.message}</p>
-        <button onClick={onClose} aria-label="Cerrar aviso">
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Cerrar aviso"
+          className="rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-slate-400"
+        >
           <Icon name="x" size={16} />
         </button>
       </div>
