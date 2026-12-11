@@ -20,6 +20,18 @@ const VACIA = {
   ingredientes: [],
 };
 
+// Replica app/core/units.py: sin densidades inventadas (g y ml no se mezclan).
+function cantidadEnBase(ing, alimento) {
+  const cantidad = Number(ing.cantidad);
+  if (!Number.isFinite(cantidad) || cantidad <= 0) return null;
+  if (ing.unidad === alimento.unidad_base) return cantidad;
+  if (ing.unidad === "unidad" || ing.unidad === "porcion") {
+    const ref = alimento.peso_referencia_g;
+    return ref === null || ref === undefined ? null : cantidad * Number(ref);
+  }
+  return null;
+}
+
 export default function Recetas({ refreshKey, notify }) {
   const [recetas, setRecetas] = useState([]);
   const [alimentos, setAlimentos] = useState([]);
@@ -158,11 +170,12 @@ export default function Recetas({ refreshKey, notify }) {
         desconocido = true;
         continue;
       }
-      if (ing.unidad !== "g" && ing.unidad !== a.unidad_base) {
+      const base = cantidadEnBase(ing, a);
+      if (base === null) {
         desconocido = true;
         continue;
       }
-      kcalTotal += (a.kcal_por_100 * ing.cantidad) / 100;
+      kcalTotal += (a.kcal_por_100 * base) / 100;
     }
     // Si falta un ingrediente o una unidad compatible, el total es parcial:
     // no se muestra un número que parezca completo.
