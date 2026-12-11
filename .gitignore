@@ -35,6 +35,14 @@ desktop.ini
 .idea/
 *.swp
 
+# Skills y configuración local de asistentes de IA (no son parte del proyecto)
+.agents/
+.claude/
+.codex/
+.dsh/
+.opencode/
+PRODUCT.md
+
 # Modelos (no van en el repo)
 *.gguf
 *.bin
