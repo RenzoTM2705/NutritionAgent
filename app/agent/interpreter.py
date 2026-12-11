@@ -19,7 +19,6 @@ from app.agent.operations import (
 from app.core.nutrition import calcular_totales_dia
 from app.core.results import TotalesDia
 from app.models.domain import (
-    ActividadHabitual,
     Alimento,
     Perfil,
     Receta,

@@ -32,7 +32,6 @@ from app.models.domain import (
     Perfil,
     Receta,
     RegistroDiario,
-    Unidad,
     validar_unidad_base,
 )
 from app.storage import frontmatter
