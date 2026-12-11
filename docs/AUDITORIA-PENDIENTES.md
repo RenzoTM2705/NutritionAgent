@@ -3,6 +3,12 @@
 Fecha de la auditoría: 2026-12-11.
 Commit auditado: `ce2c2e1` (`develop`).
 
+> **Estado: resuelto.** Las diez tareas (incluida la opcional) se aplicaron en la rama
+> `fix/auditoria-develop` y se fusionaron en `develop` con el commit `af50dcd`
+> («Fusiona las correcciones de la auditoría de develop»). Resultado: 417 pruebas
+> pasan y el lint solo deja `B905` en `app/core/reports.py`, fuera de alcance.
+> Este documento queda como registro; no vuelvas a aplicar las tareas.
+
 Este documento es una lista de tareas para quien las implemente (persona o modelo).
 Cada tarea indica el archivo, el código actual, el cambio exacto y cómo comprobar
 que quedó bien. Haz **solo** lo que se pide aquí. Si algo no coincide con lo
