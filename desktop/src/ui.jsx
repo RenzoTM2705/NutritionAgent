@@ -198,6 +198,7 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
 
     const onKey = (e) => {
       if (e.key === "Escape") {
+        if (e.defaultPrevented || e.target?.tagName === "SELECT") return;
         e.preventDefault();
         cerrar.current?.();
         return;
