@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api.js";
 import { cx } from "../utils.js";
 import { Field, Icon, SectionHeader, Spinner } from "../ui.jsx";
@@ -98,6 +98,7 @@ export default function Ajustes({
   const [detectando, setDetectando] = useState(false);
   const [deteccion, setDeteccion] = useState(null);
   const [estadoIA, setEstadoIA] = useState(null);
+  const pruebaId = useRef(0);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -160,17 +161,21 @@ export default function Ajustes({
 
   // La prueba del proveedor puede tardar (o quedar colgada si la red falla);
   // se hace aparte para que Ajustes se abra de inmediato.
-  useEffect(() => {
-    let cancelado = false;
+  const refrescarEstadoIA = useCallback(() => {
+    const id = ++pruebaId.current;
     call("probar_proveedor")
       .then((estado) => {
-        if (!cancelado) setEstadoIA(estado);
+        if (id === pruebaId.current) setEstadoIA(estado);
       })
       .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    refrescarEstadoIA();
     return () => {
-      cancelado = true;
+      pruebaId.current += 1;
     };
-  }, [refreshKey]);
+  }, [refreshKey, refrescarEstadoIA]);
 
   const setProv = (campo, valor) =>
     setCfg((c) => ({ ...c, [campo]: valor }));
@@ -323,6 +328,7 @@ export default function Ajustes({
       setCfg((c) => ({ ...c, api_key_configurada: false }));
       notify("API Key borrada", "info");
       await cargar();
+      refrescarEstadoIA();
     } catch (e) {
       notify(e.message, "error");
     }
@@ -351,8 +357,9 @@ export default function Ajustes({
   const probar = async () => {
     setProbando(true);
     try {
+      const id = ++pruebaId.current;
       const estado = await call("probar_proveedor", overridesPrueba());
-      setEstadoIA(estado);
+      if (id === pruebaId.current) setEstadoIA(estado);
       if (estado.disponible) {
         notify(`Proveedor disponible (${estado.modelo})`);
       } else {
