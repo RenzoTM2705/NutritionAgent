@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import io
-from datetime import date
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -11,7 +10,6 @@ import pytest
 from rich.console import Console
 
 from app.agent.loop import run_loop
-from app.models.domain import Alimento
 from app.storage.vault import Vault
 
 

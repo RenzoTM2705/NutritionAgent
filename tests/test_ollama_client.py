@@ -8,7 +8,6 @@ from unittest.mock import MagicMock
 import pytest
 import requests
 
-from app.config import OllamaSettings
 from app.ollama_client import (
     OllamaClient,
     OllamaError,
