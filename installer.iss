@@ -6,7 +6,7 @@
 #define MyAppName "NutricionAgent"
 #define MyAppVersion "0.2.0"
 #define MyAppPublisher "NutricionAgent"
-#define MyAppURL "https://github.com/tu-usuario/NutricionAgent"
+#define MyAppURL "https://github.com/RenzoTM2705/NutricionAgent"
 #define MyAppExeName "NutricionAgent.exe"
 
 [Setup]
