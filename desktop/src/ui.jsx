@@ -188,7 +188,9 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
 
     // Enfocar el primer control para que el teclado no se quede detrás.
     const temporizador = window.setTimeout(() => {
-      const campo = panel.current?.querySelector("input, select, textarea");
+      const campo = panel.current?.querySelector(
+        'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
+      );
       const primero = panel.current?.querySelector(FOCALIZABLES);
       (campo || primero || panel.current)?.focus();
     }, 0);
@@ -204,6 +206,11 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
       if (!controles.length) return;
       const primero = controles[0];
       const ultimo = controles[controles.length - 1];
+      if (!panel.current.contains(document.activeElement)) {
+        e.preventDefault();
+        (e.shiftKey ? ultimo : primero).focus();
+        return;
+      }
       if (e.shiftKey && document.activeElement === primero) {
         e.preventDefault();
         ultimo.focus();
