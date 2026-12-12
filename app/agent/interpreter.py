@@ -66,14 +66,13 @@ estas formas; no añadas texto fuera del JSON):
 8. Dar de alta un alimento nuevo (solo si el usuario lo pide explícitamente
    y proporciona al menos nombre y algún valor nutricional o deja claro
    que los desconoce):
-   {"tipo": "alta_alimento", "id": "<id-slug-sin-espacios>",
-    "nombre": "<nombre>", "marca": <string|null>,
+   {"tipo": "alta_alimento", "nombre": "<nombre>",
     "unidad_base": "g"|"ml",
+    "cantidad_referencia": <número|null>,
     "peso_referencia_g": <número|null>,
     "kcal_por_100": <número|null>, "proteina_g_por_100": <número|null>,
     "grasa_g_por_100": <número|null>, "carbo_g_por_100": <número|null>,
-    "fuente": <string|null>, "notas": <string|null>,
-    "extras": {<clave>: <string|número|booleano>}}
+    "notas": <string|null>}
 
 9. Registrar la actividad del día:
    {"tipo": "registrar_actividad",
@@ -100,9 +99,12 @@ usa fecha=null (el sistema usará hoy).
 - No devuelvas nada más que el objeto JSON.
 - Si el usuario pide añadir un alimento que no existe, propone "alta_alimento"
   con los datos que dé. No inventes valores: deja null los que no dé.
-- Usa "extras" para datos libres que el usuario mencione (código de barras,
-  alérgenos, precio, tienda, etc.). No inventes claves ni valores.
-- El id del alimento nuevo debe ser un slug sin espacios (minúsculas, guiones).
+- En "alta_alimento" no pongas id: la app lo genera a partir del nombre.
+- Si el usuario da los valores para otra cantidad ("una barra de 40 g tiene
+  180 kcal"), copia los valores tal cual y pon "cantidad_referencia": 40; la
+  app los convierte a 100 g. No hagas cálculos. Si no indica cantidad, deja
+  "cantidad_referencia": null (se entiende por 100 g o 100 ml).
+- Marca, alérgenos, precio u otros datos que mencione van en "notas".
 - Para borrar la etiqueta de un item, usa "etiqueta": "".
 - editar_item no cambia el alimento ni la receta; solo cantidad, unidad o etiqueta.
 - Si el usuario describe su actividad del día ("hoy trabajé 8 h", "fui al

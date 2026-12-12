@@ -142,24 +142,25 @@ def _mostrar_items(console: Console, registro, vault: Vault) -> None:
         )
     console.print(table)
 
-def _confirmar_alta_alimento(console: Console, op: AltaAlimentoOp) -> bool:
+def _confirmar_alta_alimento(console: Console, alimento: Alimento) -> bool:
+    """Muestra el alimento tal como se guardará (valores ya por 100)."""
+    def v(x: Optional[float]) -> str:
+        return "—" if x is None else f"{x:g}"
+
     table = Table(title="Nuevo alimento propuesto")
     table.add_column("Campo", style="cyan")
     table.add_column("Valor")
-    table.add_row("ID", op.id)
-    table.add_row("Nombre", op.nombre)
-    table.add_row("Marca", op.marca or "—")
-    table.add_row("Unidad base", op.unidad_base.value)
-    table.add_row("Peso ref. (g)", "—" if op.peso_referencia_g is None else str(op.peso_referencia_g))
-    table.add_row("Kcal/100", "—" if op.kcal_por_100 is None else str(op.kcal_por_100))
-    table.add_row("Prot/100", "—" if op.proteina_g_por_100 is None else str(op.proteina_g_por_100))
-    table.add_row("Grasa/100", "—" if op.grasa_g_por_100 is None else str(op.grasa_g_por_100))
-    table.add_row("Carb/100", "—" if op.carbo_g_por_100 is None else str(op.carbo_g_por_100))
-    table.add_row("Fuente", op.fuente or "—")
-    table.add_row("Notas", op.notas or "—")
+    table.add_row("Nombre", alimento.nombre)
+    table.add_row("Unidad base", alimento.unidad_base.value)
+    table.add_row("Peso por unidad (g)", v(alimento.peso_referencia_g))
+    table.add_row("Kcal/100", v(alimento.kcal_por_100))
+    table.add_row("Prot/100", v(alimento.proteina_g_por_100))
+    table.add_row("Grasa/100", v(alimento.grasa_g_por_100))
+    table.add_row("Carb/100", v(alimento.carbo_g_por_100))
+    table.add_row("Notas", alimento.notas or "—")
     console.print(table)
     return Confirm.ask(
-        f"¿Confirmas el alta de {op.id!r}?", default=False, console=console
+        f"¿Confirmas el alta de {alimento.nombre!r}?", default=False, console=console
     )
 
 def _confirmar_editar_item(
@@ -311,29 +312,20 @@ def _ejecutar_operacion(
         return reg_nuevo, True
 
     if isinstance(op, AltaAlimentoOp):
-        if not _confirmar_alta_alimento(console, op):
+        try:
+            alimento = op.a_alimento(a.id for a in vault.read_alimentos())
+        except (ValueError, VaultError) as exc:
+            console.print(f"[red]No se pudo dar de alta el alimento: {exc}[/red]")
+            return registro, False
+        if not _confirmar_alta_alimento(console, alimento):
             console.print("[dim]Alta cancelada.[/dim]")
             return registro, False
         try:
-            alimento = Alimento(
-                id=op.id,
-                nombre=op.nombre,
-                marca=op.marca,
-                unidad_base=op.unidad_base,
-                peso_referencia_g=op.peso_referencia_g,
-                kcal_por_100=op.kcal_por_100,
-                proteina_g_por_100=op.proteina_g_por_100,
-                grasa_g_por_100=op.grasa_g_por_100,
-                carbo_g_por_100=op.carbo_g_por_100,
-                fuente=op.fuente,
-                notas=op.notas,
-                extras=op.extras,
-            )
             vault.add_alimento(alimento)
         except (ValueError, VaultError) as exc:
             console.print(f"[red]No se pudo dar de alta el alimento: {exc}[/red]")
             return registro, False
-        console.print(f"[green]Alimento agregado: {op.id}[/green]")
+        console.print(f"[green]Alimento agregado: {alimento.nombre}[/green]")
         return registro, False
     
     if isinstance(op, RegistrarActividadOp):

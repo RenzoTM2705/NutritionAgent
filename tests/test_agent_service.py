@@ -208,6 +208,38 @@ def test_alta_alimento_requiere_confirmacion(service: AgentService, vault: Vault
     assert vault.get_alimento("quinoa") is not None
 
 
+def test_alta_alimento_sin_id_genera_uno_y_convierte_a_100(
+    service: AgentService, vault: Vault
+):
+    op = AltaAlimentoOp(
+        tipo="alta_alimento",
+        nombre="Barra de granola",
+        cantidad_referencia=40.0,
+        kcal_por_100=180.0,
+        proteina_g_por_100=4.0,
+        grasa_g_por_100=None,
+    )
+    pendiente = service.ejecutar(op)
+    assert pendiente.requiere_confirmacion is True
+    assert "Barra de granola" in pendiente.confirmacion
+    service.ejecutar(op, confirmado=True)
+    guardado = vault.get_alimento("barra-de-granola")
+    assert guardado is not None
+    assert guardado.kcal_por_100 == pytest.approx(450.0)
+    assert guardado.proteina_g_por_100 == pytest.approx(10.0)
+    assert guardado.grasa_g_por_100 is None
+
+
+def test_alta_alimento_sin_id_no_pisa_uno_existente(
+    service: AgentService, vault: Vault
+):
+    op = AltaAlimentoOp(tipo="alta_alimento", nombre="Quinoa", kcal_por_100=120.0)
+    service.ejecutar(op, confirmado=True)
+    service.ejecutar(op, confirmado=True)
+    assert vault.get_alimento("quinoa") is not None
+    assert vault.get_alimento("quinoa-2") is not None
+
+
 def test_actividad_sobrescribir_requiere_confirmacion(service: AgentService):
     primera = RegistrarActividadOp(
         tipo="registrar_actividad", pasos=8000, fecha=HOY.isoformat()
