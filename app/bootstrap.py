@@ -10,10 +10,13 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Callable
 
 from app.config import Settings, get_settings
 from app.providers.base import ProveedorIA
 from app.providers.factory import crear_proveedor
+from app.search import BuscadorAlimentos, OpcionesBusqueda
+from app.security.credentials import leer_api_key
 from app.services.agent_service import AgentService
 from app.settings_store import (
     AjustesApp,
@@ -42,6 +45,27 @@ def _crear_vault(data_dir: Path) -> Vault:
     data_dir.mkdir(parents=True, exist_ok=True)
     base = data_dir.parent
     return Vault(data_dir, base / "backups", root_for_backup=base)
+
+
+def _crear_servicio(
+    vault: Vault,
+    proveedor: ProveedorIA | None,
+    ajustes: Callable[[], AjustesApp],
+) -> AgentService:
+    """Servicio con el buscador de alimentos ya configurado.
+
+    Las opciones se leen en cada búsqueda (``ajustes`` es una función), así
+    que activar o desactivar fuentes en Ajustes no exige reconstruir nada.
+    """
+
+    def opciones() -> OpcionesBusqueda:
+        b = ajustes().busqueda
+        return OpcionesBusqueda(
+            open_food_facts=b.open_food_facts, usda=b.usda, web=b.web
+        )
+
+    buscador = BuscadorAlimentos(proveedor=proveedor, opciones=opciones, clave=leer_api_key)
+    return AgentService(vault, proveedor, buscador=buscador)
 
 
 @dataclass
@@ -79,7 +103,7 @@ class AppContext:
             except Exception:  # cerrar nunca debe romper la reconfiguración
                 logger.debug("No se pudo cerrar el proveedor anterior", exc_info=True)
         self.proveedor = crear_proveedor(ai)
-        self.servicio = AgentService(self.vault, self.proveedor)
+        self.servicio = _crear_servicio(self.vault, self.proveedor, lambda: self.ajustes)
 
     def cerrar(self) -> None:
         if self.proveedor is not None:
@@ -97,19 +121,21 @@ def construir_contexto(settings: Settings | None = None) -> AppContext:
     data_dir.mkdir(parents=True, exist_ok=True)
     vault = _crear_vault(data_dir)
     proveedor = crear_proveedor(ajustes)
-    servicio = AgentService(vault, proveedor)
     logger.info(
         "NutricionAgent listo: datos=%s proveedor=%s modelo=%s",
         data_dir,
         ajustes.proveedor,
         getattr(proveedor, "model", None),
     )
-    return AppContext(
+    ctx = AppContext(
         settings=settings.model_copy(
             update={"data_dir": data_dir, "ai": ajustes.a_ai_settings()}
         ),
         ajustes=ajustes,
         vault=vault,
         proveedor=proveedor,
-        servicio=servicio,
+        servicio=AgentService(vault, proveedor),
     )
+    # El buscador lee ctx.ajustes en cada búsqueda, así ve los cambios.
+    ctx.servicio = _crear_servicio(vault, proveedor, lambda: ctx.ajustes)
+    return ctx

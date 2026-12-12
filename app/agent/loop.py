@@ -57,7 +57,8 @@ from app.agent.operations import (
     RegistrarActividadOp,
 )
 from app.core.catalogo import id_unico
-from app.search import BusquedaError, buscar_en_open_food_facts
+from app.search import BuscadorAlimentos, BusquedaError
+from app.security.credentials import leer_api_key
 from app.agent.tools import (
     agregar_item,
     agregar_item_receta,
@@ -387,19 +388,27 @@ def _ejecutar_operacion(
 
 
 def _buscar_en_internet(console: Console, op: BuscarAlimentoOp, vault: Vault) -> None:
-    """Muestra opciones de Open Food Facts y guarda la que elija el usuario."""
-    console.print(f"[dim]Buscando {op.consulta!r} en Open Food Facts…[/dim]")
+    """Muestra opciones de USDA y Open Food Facts y guarda la que elija el usuario.
+
+    La CLI no ofrece la búsqueda web: necesita el proveedor de IA para leer
+    las páginas y aquí no se le pasa. La app de escritorio sí la ofrece.
+    """
+    console.print(f"[dim]Buscando {op.consulta!r} en USDA y Open Food Facts…[/dim]")
+    buscador = BuscadorAlimentos(clave=leer_api_key)
     try:
-        candidatos = buscar_en_open_food_facts(op.consulta)
+        resultado = buscador.buscar(op.consulta, consulta_en=op.consulta_en)
     except BusquedaError as exc:
         console.print(f"[red]{exc}[/red]")
         return
+    for aviso in resultado.avisos:
+        console.print(f"[yellow]{aviso}[/yellow]")
+    candidatos = resultado.candidatos
     if not candidatos:
         console.print(f"[yellow]Sin resultados para {op.consulta!r}.[/yellow]")
         return
 
     table = Table(title=f"Opciones para {op.consulta!r} (valores por 100 g/ml)")
-    for col in ("#", "Nombre", "Marca", "Kcal", "Prot", "Grasa", "Carb"):
+    for col in ("#", "Nombre", "Fuente", "Kcal", "Prot", "Grasa", "Carb"):
         table.add_column(col)
 
     def v(x: Optional[float]) -> str:
@@ -407,7 +416,7 @@ def _buscar_en_internet(console: Console, op: BuscarAlimentoOp, vault: Vault) ->
 
     for i, c in enumerate(candidatos, start=1):
         table.add_row(
-            str(i), c.nombre, c.marca or "—", v(c.kcal_por_100),
+            str(i), c.nombre, c.fuente, v(c.kcal_por_100),
             v(c.proteina_g_por_100), v(c.grasa_g_por_100), v(c.carbo_g_por_100),
         )
     console.print(table)
@@ -418,10 +427,11 @@ def _buscar_en_internet(console: Console, op: BuscarAlimentoOp, vault: Vault) ->
         console.print("[dim]No se guardó nada.[/dim]")
         return
     c = candidatos[int(eleccion) - 1]
+    nombre = c.nombre_es or c.nombre  # USDA viene en inglés: se guarda en español
     try:
         alimento = Alimento(
-            id=id_unico(c.nombre, (a.id for a in vault.read_alimentos()), respaldo="alimento"),
-            nombre=c.nombre,
+            id=id_unico(nombre, (a.id for a in vault.read_alimentos()), respaldo="alimento"),
+            nombre=nombre,
             unidad_base=c.unidad_base,
             kcal_por_100=c.kcal_por_100,
             proteina_g_por_100=c.proteina_g_por_100,

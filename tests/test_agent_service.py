@@ -250,19 +250,36 @@ def _candidato(nombre: str, kcal: float):
     )
 
 
+def _buscador(off=None, usda=None):
+    """Buscador con fuentes falsas (sin red) y sin traducción automática."""
+    from app.search import BuscadorAlimentos
+
+    return BuscadorAlimentos(
+        off=off or (lambda texto: []),
+        usda=usda or (lambda en, **kw: []),
+        traducir=lambda texto, proveedor: None,
+    )
+
+
 def test_buscar_alimento_devuelve_candidatos_sin_guardar(vault: Vault):
     from app.agent.operations import BuscarAlimentoOp
 
-    consultas: list[str] = []
+    consultas: list[tuple[str, str]] = []
 
-    def buscador(texto: str):
-        consultas.append(texto)
+    def off(texto):
+        consultas.append(("off", texto))
         return [_candidato("Quinua", 363.0)]
 
+    def usda(en, **kw):
+        consultas.append(("usda", en))
+        return []
+
     antes = [a.id for a in vault.read_alimentos()]
-    service = AgentService(vault, hoy=lambda: HOY, buscador=buscador)
-    res = service.ejecutar(BuscarAlimentoOp(tipo="buscar_alimento", consulta="quinua"))
-    assert consultas == ["quinua"]
+    service = AgentService(vault, hoy=lambda: HOY, buscador=_buscador(off, usda))
+    res = service.ejecutar(
+        BuscarAlimentoOp(tipo="buscar_alimento", consulta="quinua", consulta_en="quinoa")
+    )
+    assert sorted(consultas) == [("off", "quinua"), ("usda", "quinoa")]
     assert res.cambio is False
     assert res.datos["candidatos"][0]["nombre"] == "Quinua"
     assert "Open Food Facts" in res.datos["candidatos"][0]["notas"]
@@ -273,19 +290,22 @@ def test_buscar_alimento_error_de_red_no_rompe(vault: Vault):
     from app.agent.operations import BuscarAlimentoOp
     from app.search import BusquedaError
 
-    def buscador(texto: str):
+    def off(texto):
         raise BusquedaError("Sin conexión.")
 
-    service = AgentService(vault, hoy=lambda: HOY, buscador=buscador)
+    service = AgentService(vault, hoy=lambda: HOY, buscador=_buscador(off))
     res = service.ejecutar(BuscarAlimentoOp(tipo="buscar_alimento", consulta="x"))
     assert res.error == "busqueda"
-    assert res.mensaje == "Sin conexión."
+    assert "Sin conexión." in res.mensaje
 
 
 def test_responder_con_modelo_que_pide_buscar(vault: Vault):
     proveedor = _ProveedorFalso(['{"tipo":"buscar_alimento","consulta":"inca kola"}'])
     service = AgentService(
-        vault, proveedor, hoy=lambda: HOY, buscador=lambda t: [_candidato("Inca Kola", 42.0)]
+        vault,
+        proveedor,
+        hoy=lambda: HOY,
+        buscador=_buscador(lambda t: [_candidato("Inca Kola", 42.0)]),
     )
     res = service.responder("cuántas calorías tiene la inca kola")
     assert res.datos["candidatos"][0]["kcal_por_100"] == 42.0

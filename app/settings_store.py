@@ -49,6 +49,14 @@ COLUMNAS_ALIMENTOS = [
 ]
 
 
+class AjustesBusqueda(BaseModel):
+    """Fuentes de búsqueda de alimentos. Las claves viven en el llavero."""
+
+    open_food_facts: bool = True
+    usda: bool = True
+    web: bool = True
+
+
 class AjustesApp(BaseModel):
     """Preferencias de usuario que sobreviven al cierre de la app."""
 
@@ -61,6 +69,7 @@ class AjustesApp(BaseModel):
     )
     carpeta_datos: str | None = None
     aviso_privacidad_aceptado: bool = False
+    busqueda: AjustesBusqueda = Field(default_factory=AjustesBusqueda)
 
     def a_ai_settings(self) -> AISettings:
         return AISettings(

@@ -14,6 +14,9 @@ import os
 
 _SERVICIO = "NutricionAgent"
 
+# Claves de las fuentes de búsqueda de alimentos (Ajustes → Búsqueda).
+SERVICIOS_BUSQUEDA = ("usda", "tavily")
+
 
 class CredentialError(Exception):
     """No se pudo leer o guardar una credencial."""
@@ -41,6 +44,9 @@ def _variables_entorno(proveedor: str) -> tuple[str, ...]:
     # enviarse a un servidor configurado por el usuario.
     if proveedor == "openai_compatible":
         return ("NUTRICIONAGENT_API_KEY",)
+    if proveedor in SERVICIOS_BUSQUEDA:
+        # Nunca la clave genérica de IA: se enviaría a USDA o a Tavily.
+        return (f"NUTRICIONAGENT_API_KEY_{proveedor.upper()}",)
     return (f"NUTRICIONAGENT_API_KEY_{proveedor.upper()}", "NUTRICIONAGENT_API_KEY")
 
 
