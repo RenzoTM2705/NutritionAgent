@@ -25,6 +25,9 @@ export default {
           700: "#047857",
           800: "#065f46",
           900: "#064e3b",
+          // Sin este tono, dark:bg-brand-950 no se generaba y los avisos de
+          // éxito se veían con fondo claro en modo oscuro.
+          950: "#022c22",
         },
       },
       boxShadow: {
