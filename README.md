@@ -21,16 +21,28 @@ La versión 0.2.0 incluye:
 - Agente conversacional que propone operaciones validadas y pide confirmación en las acciones sensibles.
 - Proveedores de IA intercambiables (Ollama, API compatible con OpenAI o solo memoria) y API Key guardada en el llavero del sistema.
 - App de escritorio con las vistas Hoy, Registro, Alimentos, Recetas, Asistente y Ajustes, en tema claro y oscuro, con el logo de la app.
+- Búsqueda de valores nutricionales en Open Food Facts, desde el formulario de alimentos o pidiéndoselo al asistente.
 - Ejecutable sin consola (PyInstaller) e instalador (Inno Setup) con el icono de la app.
 
 Pendiente: probar la instalación completa en una máquina limpia. El historial por fases está en [`docs/ESTADO.md`](docs/ESTADO.md) y los cambios por versión en [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
-## Requisitos
+## Requisitos (versión 0.2.0)
 
-- Python 3.10+ (probado con 3.12).
-- Node.js 18+ y npm (solo para compilar la interfaz).
-- Opcional: Ollama con al menos un modelo descargado, si se usa IA local (probado con `qwen3:4b-instruct-2507-q4_K_M`). También sirve una API remota compatible con OpenAI, o ninguna (modo solo memoria).
-- Windows (inicial). Linux/macOS previstos.
+### Para usar la app
+
+| | Requisito |
+|---|---|
+| Sistema | Windows 10 u 11 de 64 bits. Linux y macOS están previstos. |
+| Componentes | Microsoft Edge WebView2, que Windows 10 y 11 ya incluyen. No hace falta instalar Python ni Node. |
+| Permisos | Ninguno especial: el instalador funciona sin administrador. |
+| Asistente de IA (opcional) | Una de estas opciones:<br>• **Ollama** 0.40 o superior con un modelo descargado. Recomendado: `qwen3:4b-instruct-2507-q4_K_M` (unos 2.5 GB de disco y 4 GB de VRAM recomendados).<br>• Una **API compatible con OpenAI** (OpenAI, OpenRouter, Groq, NVIDIA, Gemini…) con tu API Key.<br>• Ninguna: el modo **Solo memoria** registra y calcula igual, sin asistente. |
+| Internet (opcional) | Solo para una API remota y para **buscar alimentos** en Open Food Facts. El resto funciona sin conexión. |
+
+### Para desarrollar
+
+- Python 3.10 o superior (probado con 3.12) y las dependencias de `requirements-dev.txt`.
+- Node.js 18 o superior y npm, para compilar la interfaz (`desktop/`).
+- Inno Setup 6 o superior, solo para generar el instalador.
 
 ## Estructura
 
@@ -110,6 +122,15 @@ LM Studio, vLLM y el propio Ollama en modo OpenAI no suelen pedir clave:
 
 Con Ollama también puedes seguir usando el modo **Ollama (local)**, que es el recomendado si el modelo corre en tu equipo.
 
+## Buscar alimentos en internet
+
+Un alimento sin kcal ni macros no se puede calcular. Para completarlo, la app consulta [Open Food Facts](https://world.openfoodfacts.org), una base de datos abierta, sin API Key, con productos envasados y alimentos genéricos:
+
+- **Desde el formulario:** escribe el nombre, pulsa **Buscar en internet** y elige **Usar** en la opción que coincida. El formulario se rellena (valores por 100 g o 100 ml, y la marca y el código en notas) y tú revisas antes de guardar.
+- **Desde el asistente:** “busca las calorías de la Inca Kola”, o registra un alimento que no tengas. El asistente muestra las opciones y cada una tiene un botón **Guardar**.
+
+El modelo de IA no navega ni escribe valores nutricionales: solo pide la búsqueda. La app hace la consulta y muestra la fuente de cada opción, porque un modelo, sobre todo uno pequeño y local, puede inventar números. Si no hay conexión o el servicio no responde, la app lo avisa y puedes escribir los valores a mano.
+
 ## Bóveda Markdown
 
 La bóveda por defecto está en data/vault/. Puede abrirse en Obsidian como bóveda independiente. Si el usuario prefiere otra ubicación, se configura con NUTRICIONAGENT_DATA_DIR en .env. La bóveda personal del usuario nunca se toca.
@@ -168,6 +189,8 @@ viven en `%LOCALAPPDATA%\NutricionAgent`.
 
 Por defecto no se envía nada a servicios externos. Si se elige un proveedor remoto, la app avisa y pide aceptación: el texto necesario para interpretar la petición (perfil, alimentos y registros) se envía a ese proveedor. La API Key vive en el llavero del sistema.
 
+La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar en internet** o al pedírsela al asistente. A [Open Food Facts](https://world.openfoodfacts.org) solo se envía el nombre buscado, sin datos personales ni registros.
+
 ## Instalación para usuarios finales (Windows)
 
 1. Descarga `NutricionAgent-Setup-X.Y.Z.exe` desde GitHub Releases.
@@ -186,7 +209,7 @@ Por defecto no se envía nada a servicios externos. Si se elige un proveedor rem
 1. Al abrir la app aparece el logo con “Iniciando el backend…” y luego la vista **Hoy**. Sin perfil, Hoy muestra “Sin perfil configurado” y no puede estimar el gasto diario.
 2. En **Ajustes → Perfil** completa tus datos. Revisa también **Objetivos** y **Actividad**. Con eso la app calcula el BMR, el TDEE y el balance del día.
 3. En **Ajustes → Inteligencia artificial** elige el proveedor: **Ollama (local)**, **API remota compatible** (con tu API Key) o **Solo memoria**. Usa **Probar** para comprobar la conexión antes de guardar.
-4. La base de alimentos empieza vacía. En **Alimentos → Nuevo alimento** basta con el nombre y los valores de la etiqueta para la cantidad que indique (por ejemplo, 30 g); la app los guarda por 100 g. También puedes pedírselo al **Asistente** y luego registrar lo que comes (por ejemplo, “almorcé 150 g de arroz”). Las acciones sensibles piden confirmación.
+4. La base de alimentos empieza vacía. En **Alimentos → Nuevo alimento** basta con el nombre y los valores de la etiqueta para la cantidad que indique (por ejemplo, 30 g); la app los guarda por 100 g. Si no tienes los valores, pulsa **Buscar en internet** y elige una de las opciones de Open Food Facts. También puedes pedírselo al **Asistente** (“busca las calorías de la quinua”) y luego registrar lo que comes (“almorcé 150 g de quinua”). Las acciones sensibles piden confirmación.
 5. Crea **Recetas** para reutilizar combinaciones y revisa tu evolución en **Registro**.
 
 ### Dónde están tus datos
