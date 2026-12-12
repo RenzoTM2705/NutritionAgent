@@ -163,6 +163,17 @@ class ResponderOp(_BaseOp):
     mensaje: str = Field(min_length=1, max_length=2000)
 
 
+class BuscarAlimentoOp(_BaseOp):
+    """Busca un alimento en internet (Open Food Facts).
+
+    La app hace la consulta y muestra opciones con su fuente; el usuario
+    elige cuál guardar. El modelo nunca escribe los valores nutricionales.
+    """
+
+    tipo: Literal["buscar_alimento"]
+    consulta: str = Field(min_length=1, max_length=80)
+
+
 Operacion = Annotated[
     Union[
         AgregarItemOp,
@@ -175,6 +186,7 @@ Operacion = Annotated[
         AltaAlimentoOp,
         RegistrarActividadOp,
         ResponderOp,
+        BuscarAlimentoOp,
     ],
     Field(discriminator="tipo"),
 ]

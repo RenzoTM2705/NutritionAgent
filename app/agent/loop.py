@@ -45,6 +45,7 @@ from app.agent.operations import (
     AgregarItemOp,
     AgregarRecetaOp,
     AltaAlimentoOp,
+    BuscarAlimentoOp,
     ConsultarAlimentosOp,
     ConsultarTotalesOp,
     EditarItemOp,
@@ -55,6 +56,8 @@ from app.agent.operations import (
     parsear_fecha,
     RegistrarActividadOp,
 )
+from app.core.catalogo import id_unico
+from app.search import BusquedaError, buscar_en_open_food_facts
 from app.agent.tools import (
     agregar_item,
     agregar_item_receta,
@@ -375,8 +378,62 @@ def _ejecutar_operacion(
         console.print(Panel(op.mensaje, border_style="blue"))
         return registro, False
 
+    if isinstance(op, BuscarAlimentoOp):
+        _buscar_en_internet(console, op, vault)
+        return registro, False
+
     console.print(f"[red]Operación no manejada: {type(op).__name__}[/red]")
     return registro, False
+
+
+def _buscar_en_internet(console: Console, op: BuscarAlimentoOp, vault: Vault) -> None:
+    """Muestra opciones de Open Food Facts y guarda la que elija el usuario."""
+    console.print(f"[dim]Buscando {op.consulta!r} en Open Food Facts…[/dim]")
+    try:
+        candidatos = buscar_en_open_food_facts(op.consulta)
+    except BusquedaError as exc:
+        console.print(f"[red]{exc}[/red]")
+        return
+    if not candidatos:
+        console.print(f"[yellow]Sin resultados para {op.consulta!r}.[/yellow]")
+        return
+
+    table = Table(title=f"Opciones para {op.consulta!r} (valores por 100 g/ml)")
+    for col in ("#", "Nombre", "Marca", "Kcal", "Prot", "Grasa", "Carb"):
+        table.add_column(col)
+
+    def v(x: Optional[float]) -> str:
+        return "—" if x is None else f"{x:g}"
+
+    for i, c in enumerate(candidatos, start=1):
+        table.add_row(
+            str(i), c.nombre, c.marca or "—", v(c.kcal_por_100),
+            v(c.proteina_g_por_100), v(c.grasa_g_por_100), v(c.carbo_g_por_100),
+        )
+    console.print(table)
+    eleccion = Prompt.ask(
+        "Número a guardar (Enter para no guardar nada)", default="", console=console
+    ).strip()
+    if not eleccion.isdigit() or not 1 <= int(eleccion) <= len(candidatos):
+        console.print("[dim]No se guardó nada.[/dim]")
+        return
+    c = candidatos[int(eleccion) - 1]
+    try:
+        alimento = Alimento(
+            id=id_unico(c.nombre, (a.id for a in vault.read_alimentos()), respaldo="alimento"),
+            nombre=c.nombre,
+            unidad_base=c.unidad_base,
+            kcal_por_100=c.kcal_por_100,
+            proteina_g_por_100=c.proteina_g_por_100,
+            grasa_g_por_100=c.grasa_g_por_100,
+            carbo_g_por_100=c.carbo_g_por_100,
+            notas=c.notas(),
+        )
+        vault.add_alimento(alimento)
+    except (ValueError, VaultError) as exc:
+        console.print(f"[red]No se pudo guardar el alimento: {exc}[/red]")
+        return
+    console.print(f"[green]Alimento agregado: {alimento.nombre}[/green]")
 
 
 def _nuevo_registro(fecha: date, vault: Vault) -> RegistroDiario:

@@ -240,6 +240,57 @@ def test_alta_alimento_sin_id_no_pisa_uno_existente(
     assert vault.get_alimento("quinoa-2") is not None
 
 
+def _candidato(nombre: str, kcal: float):
+    from app.search import CandidatoAlimento
+
+    return CandidatoAlimento(
+        nombre=nombre, marca="Marca", unidad_base="g", kcal_por_100=kcal,
+        proteina_g_por_100=4.0, grasa_g_por_100=None, carbo_g_por_100=60.0,
+        codigo="1", url=None,
+    )
+
+
+def test_buscar_alimento_devuelve_candidatos_sin_guardar(vault: Vault):
+    from app.agent.operations import BuscarAlimentoOp
+
+    consultas: list[str] = []
+
+    def buscador(texto: str):
+        consultas.append(texto)
+        return [_candidato("Quinua", 363.0)]
+
+    antes = [a.id for a in vault.read_alimentos()]
+    service = AgentService(vault, hoy=lambda: HOY, buscador=buscador)
+    res = service.ejecutar(BuscarAlimentoOp(tipo="buscar_alimento", consulta="quinua"))
+    assert consultas == ["quinua"]
+    assert res.cambio is False
+    assert res.datos["candidatos"][0]["nombre"] == "Quinua"
+    assert "Open Food Facts" in res.datos["candidatos"][0]["notas"]
+    assert [a.id for a in vault.read_alimentos()] == antes  # buscar no guarda
+
+
+def test_buscar_alimento_error_de_red_no_rompe(vault: Vault):
+    from app.agent.operations import BuscarAlimentoOp
+    from app.search import BusquedaError
+
+    def buscador(texto: str):
+        raise BusquedaError("Sin conexión.")
+
+    service = AgentService(vault, hoy=lambda: HOY, buscador=buscador)
+    res = service.ejecutar(BuscarAlimentoOp(tipo="buscar_alimento", consulta="x"))
+    assert res.error == "busqueda"
+    assert res.mensaje == "Sin conexión."
+
+
+def test_responder_con_modelo_que_pide_buscar(vault: Vault):
+    proveedor = _ProveedorFalso(['{"tipo":"buscar_alimento","consulta":"inca kola"}'])
+    service = AgentService(
+        vault, proveedor, hoy=lambda: HOY, buscador=lambda t: [_candidato("Inca Kola", 42.0)]
+    )
+    res = service.responder("cuántas calorías tiene la inca kola")
+    assert res.datos["candidatos"][0]["kcal_por_100"] == 42.0
+
+
 def test_actividad_sobrescribir_requiere_confirmacion(service: AgentService):
     primera = RegistrarActividadOp(
         tipo="registrar_actividad", pasos=8000, fecha=HOY.isoformat()
