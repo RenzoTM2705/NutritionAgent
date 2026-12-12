@@ -518,10 +518,15 @@ class DesktopApi:
         return self._safe(accion)
 
     # --- chat ---
-    def responder(self, mensaje: str, fecha: str | None = None) -> dict[str, Any]:
+    def responder(
+        self,
+        mensaje: str,
+        fecha: str | None = None,
+        historial: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
         def accion():
             resultado = self._ctx.servicio.responder(
-                mensaje, fecha=self._fecha(fecha)
+                mensaje, fecha=self._fecha(fecha), historial=historial
             )
             return {"resultado": self._dump_resultado(resultado)}
 

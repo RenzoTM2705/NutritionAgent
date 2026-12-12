@@ -251,7 +251,11 @@ class AgentService:
 
     # --- agente ---
     def interpretar(
-        self, mensaje: str, *, registro: RegistroDiario | None = None
+        self,
+        mensaje: str,
+        *,
+        registro: RegistroDiario | None = None,
+        historial: list[dict[str, Any]] | None = None,
     ) -> Operacion:
         if self.proveedor is None:
             raise ProveedorError(
@@ -264,6 +268,7 @@ class AgentService:
             client=self.proveedor,
             registro=registro,
             hoy=self.fecha_hoy(),
+            historial=historial,
         )
 
     def responder(
@@ -272,10 +277,15 @@ class AgentService:
         *,
         fecha: date | None = None,
         confirmado: bool = False,
+        historial: list[dict[str, Any]] | None = None,
     ) -> Resultado:
-        """Interpreta y ejecuta un mensaje de lenguaje natural."""
+        """Interpreta y ejecuta un mensaje de lenguaje natural.
+
+        ``historial`` son los últimos turnos de la conversación, para que el
+        modelo entienda referencias como «agrégalos».
+        """
         reg = self.registro(fecha)
-        op = self.interpretar(mensaje, registro=reg)
+        op = self.interpretar(mensaje, registro=reg, historial=historial)
         return self.ejecutar(op, reg, confirmado=confirmado)
 
     def ejecutar(
@@ -583,6 +593,9 @@ class AgentService:
             return Resultado(mensaje=str(exc), operacion=op, error="busqueda")
         datos = resultado.to_dict()
         datos["consulta_en"] = op.consulta_en
+        # Cantidad que el usuario dijo haber comido, para ofrecer registrarla.
+        datos["cantidad"] = op.cantidad
+        datos["unidad"] = op.unidad.value if op.unidad else None
         if not resultado.candidatos:
             sugerencia = (
                 " Prueba «Buscar también en la web»."
