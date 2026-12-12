@@ -9,10 +9,14 @@ Asistente nutricional local impulsado por IA, con memoria en Markdown y cálculo
 - **Portable**: código y datos separados, sin rutas absolutas en el código.
 - **Privado**: los datos se guardan localmente; un proveedor remoto solo se usa si el usuario lo elige.
 
+## Descarga
+
+**[Descargar NutricionAgent para Windows (última versión)](https://github.com/RenzoTM2705/NutricionAgent/releases/latest)**: en la página de la release, baja `NutricionAgent-Setup-0.2.0.exe` desde *Assets* y ejecútalo. Los pasos están en [Instalación para usuarios finales](#instalación-para-usuarios-finales-windows).
+
 ## Estado
 
-- **Publicada:** `v0.1.0` (CLI con asistente de configuración e instalador para Windows).
-- **En desarrollo (`develop`):** `0.2.0`, con la app de escritorio.
+- **Última versión:** [`v0.2.0`](https://github.com/RenzoTM2705/NutricionAgent/releases/tag/v0.2.0) (2026-12-12), con la app de escritorio.
+- **Anterior:** `v0.1.0` (CLI con asistente de configuración e instalador para Windows).
 
 La versión 0.2.0 incluye:
 
@@ -237,7 +241,9 @@ La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar e
 
 ## Instalación para usuarios finales (Windows)
 
-1. Descarga `NutricionAgent-Setup-X.Y.Z.exe` desde GitHub Releases.
+1. Descarga `NutricionAgent-Setup-X.Y.Z.exe` desde la [última release](https://github.com/RenzoTM2705/NutricionAgent/releases/latest) (sección *Assets*). Si quieres comprobar el archivo, compara `(Get-FileHash .\NutricionAgent-Setup-X.Y.Z.exe).Hash` con el SHA256 que figura en la release.
+   - Windows puede mostrar «Windows protegió tu PC» porque el instalador no está firmado. Pulsa **Más información → Ejecutar de todas formas**.
+   - Si ya tienes una versión anterior, el instalador nuevo la actualiza en la misma carpeta y conserva tus datos.
 2. Ejecuta el instalador. No pide permisos de administrador. Por defecto se instala en `%LOCALAPPDATA%\Programs\NutricionAgent\`, pero puedes cambiar la carpeta. Si quieres, crea un acceso directo en el escritorio.
 3. Al terminar, el instalador ofrece abrir la app y, como opción desmarcada, descargar Ollama.
 4. Si vas a usar IA local, instala Ollama (https://ollama.com/download/windows) y descarga el modelo recomendado:

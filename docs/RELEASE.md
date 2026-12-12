@@ -69,4 +69,6 @@ En PowerShell: `(Get-FileHash .\NutricionAgent-Setup-0.2.0.exe -Algorithm SHA256
 6. Crear el tag anotado `vX.Y.Z` y subirlo (`git push origin vX.Y.Z`).
 7. Crear la release en GitHub con el tag, el título `NutricionAgent vX.Y.Z`, la primera parte de este documento como descripción y el instalador como asset.
 
-La `v0.1.0` se etiquetó sobre `main`. La `v0.2.0` se etiquetó sobre `develop` (`main` sigue en la 0.1.0 hasta que se fusione `develop` en `main`).
+8. Fusionar `develop` en `main` por pull request, para que la rama principal muestre la versión publicada.
+
+La `v0.1.0` se etiquetó sobre `main`. La `v0.2.0` se etiquetó sobre `develop` y después `develop` se fusionó en `main` (el tag queda dentro de `main`).
