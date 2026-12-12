@@ -22,6 +22,7 @@ from app.agent.operations import (
     AgregarItemOp,
     AgregarRecetaOp,
     AltaAlimentoOp,
+    BuscarAlimentoOp,
     ConsultarAlimentosOp,
     ConsultarTotalesOp,
     EditarItemOp,
@@ -53,6 +54,7 @@ from app.models.domain import (
     RegistroDiario,
 )
 from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
+from app.search import BusquedaError, CandidatoAlimento, buscar_en_open_food_facts
 from app.storage.vault import Vault
 
 
@@ -79,10 +81,16 @@ class AgentService:
         proveedor: ProveedorIA | None = None,
         *,
         hoy: Callable[[], date] = date.today,
+        buscador: Callable[[str], list[CandidatoAlimento]] | None = None,
     ) -> None:
         self.vault = vault
         self.proveedor = proveedor
         self._hoy = hoy
+        self._buscador = buscador or buscar_en_open_food_facts
+
+    def buscar_en_internet(self, consulta: str) -> list[CandidatoAlimento]:
+        """Busca un alimento fuera de la bóveda. Lanza BusquedaError si falla."""
+        return self._buscador(consulta)
 
     # --- consultas ---
     def fecha_hoy(self) -> date:
@@ -294,8 +302,8 @@ class AgentService:
             return self._guardar(
                 reg,
                 mensaje=(
-                    f"Agregado: {op.cantidad:g} {op.unidad.value} de "
-                    f"{op.alimento_id} ({self._fmt(calc['kcal'])} kcal)."
+                    f"Agregado: {self._describir_item(reg.items[-1])} "
+                    f"({self._fmt(calc['kcal'])} kcal)."
                 ),
                 datos={"item": calc},
             )
@@ -315,8 +323,8 @@ class AgentService:
             return self._guardar(
                 reg,
                 mensaje=(
-                    f"Agregado: {op.cantidad:g} {op.unidad.value} de la receta "
-                    f"{op.receta_id} ({self._fmt(calc['kcal'])} kcal)."
+                    f"Agregado: {self._describir_item(reg.items[-1])} "
+                    f"({self._fmt(calc['kcal'])} kcal)."
                 ),
                 datos={"item": calc},
             )
@@ -418,6 +426,9 @@ class AgentService:
 
         if isinstance(op, ResponderOp):
             return Resultado(mensaje=op.mensaje, operacion=op)
+
+        if isinstance(op, BuscarAlimentoOp):
+            return self._buscar_en_internet(op)
 
         return Resultado(
             mensaje=f"Operación no soportada: {type(op).__name__}.",
@@ -557,13 +568,40 @@ class AgentService:
             },
         )
 
+    def _buscar_en_internet(self, op: BuscarAlimentoOp) -> Resultado:
+        try:
+            candidatos = self.buscar_en_internet(op.consulta)
+        except BusquedaError as exc:
+            return Resultado(mensaje=str(exc), operacion=op, error="busqueda")
+        if not candidatos:
+            return Resultado(
+                mensaje=(
+                    f"No encontré datos de {op.consulta!r} en Open Food Facts. "
+                    "Prueba con otro nombre o añádelo a mano en Alimentos."
+                ),
+                operacion=op,
+                datos={"consulta": op.consulta, "candidatos": []},
+            )
+        return Resultado(
+            mensaje=(
+                f"Encontré {len(candidatos)} opción(es) para {op.consulta!r} en "
+                "Open Food Facts. Elige la que corresponda para guardarla; los "
+                "valores son por 100 g o 100 ml."
+            ),
+            operacion=op,
+            datos={
+                "consulta": op.consulta,
+                "candidatos": [c.to_dict() for c in candidatos],
+            },
+        )
+
     def _alimento_desde_op(self, op: AltaAlimentoOp) -> Alimento:
         return op.a_alimento(a.id for a in self.vault.read_alimentos())
 
     def _alta(self, alimento: Alimento) -> Resultado:
         self.vault.add_alimento(alimento)
         return Resultado(
-            mensaje=f"Alimento agregado: {alimento.id}.",
+            mensaje=f"Alimento agregado: {alimento.nombre}.",
             cambio=True,
             datos={"alimento": alimento.model_dump(mode="json")},
         )

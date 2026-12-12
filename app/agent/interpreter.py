@@ -83,13 +83,25 @@ estas formas; no añadas texto fuera del JSON):
     "notas": <string|null>, "fecha": <"YYYY-MM-DD"|"hoy"|"ayer"|null>}
 
 10. Responder sin ejecutar nada (aclaraciones, errores, saludos):
-   {"tipo": "responder", "mensaje": "<texto>"}    
+   {"tipo": "responder", "mensaje": "<texto>"}
+
+11. Buscar los valores nutricionales de un alimento en internet
+    (Open Food Facts). La app muestra opciones y el usuario elige cuál guardar:
+   {"tipo": "buscar_alimento", "consulta": "<nombre del alimento en español>"}
 
 
 Reglas:
 - Usa SOLO los ids de alimentos y recetas que aparecen en el contexto.
-- Si el usuario menciona un alimento que NO está en la lista, usa "responder" \
-para avisar de que no está en la bóveda y sugiere buscarlo o darlo de alta.
+- "consultar_alimentos" busca en la bóveda; "buscar_alimento", en internet.
+  Si el usuario pide buscar un alimento que ya está en la lista, usa
+  "consultar_alimentos". Si no está, o pide buscar o investigar en internet
+  ("busca las calorías de la quinua", "investiga la Inca Kola"), usa
+  "buscar_alimento".
+- Si el usuario menciona un alimento que NO está en la lista, usa
+  "buscar_alimento" con su nombre para que pueda elegir los datos y guardarlo.
+  En "consulta" pon solo el nombre del alimento, sin cantidades.
+- Si el usuario pide valores de un alimento, nunca los inventes ni los
+  estimes: usa "buscar_alimento".
 - No inventes alimentos ni cantidades.
 - Si la cantidad no está clara, usa "responder" para preguntar.
 - El contexto incluye los items del día numerados desde 1; usa ese mismo \
@@ -116,7 +128,7 @@ usa fecha=null (el sistema usará hoy).
 _TIPOS_OPERACION = (
     "agregar_item, agregar_receta, eliminar_item, editar_item, "
     "consultar_totales, listar_items, consultar_alimentos, alta_alimento, "
-    "registrar_actividad, responder"
+    "registrar_actividad, responder, buscar_alimento"
 )
 
 

@@ -150,7 +150,11 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - BMR: Mifflin-St Jeor. Factores de actividad 1.2 / 1.375 / 1.55 / 1.725.
 - Actividad del día > actividad habitual > nada. Si se usa la habitual,
   el balance es `PARCIAL` y se nota.
-- Sin búsqueda externa. Todo vive en la bóveda.
+- Todo vive en la bóveda. Desde 0.2.0, la única consulta externa es la
+  búsqueda de alimentos en Open Food Facts, solo cuando el usuario la pide.
+  Se envía únicamente el texto buscado y el resultado no se guarda hasta
+  que el usuario elige una opción. El modelo nunca escribe valores
+  nutricionales.
 - El modelo nunca decide la fecha “porque sí”: si la incluye, es porque
   el usuario la mencionó; el bucle la valida con `parsear_fecha`.
 - `.env` y `data/` excluidos de Git. Nunca commitear datos personales.

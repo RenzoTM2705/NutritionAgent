@@ -11,6 +11,8 @@ Todas las versiones notables de NutricionAgent.
 - Conexión a una API remota con solo la API Key: la app detecta el proveedor por el prefijo de la clave. También admite servidores locales sin clave.
 - API Key guardada en el Administrador de credenciales de Windows (`keyring`).
 - Logo de la app en la barra lateral, la pantalla de carga, el favicon y el instalador.
+- Búsqueda de valores nutricionales en Open Food Facts (sin API Key), desde el botón **Buscar en internet** del formulario de alimentos o pidiéndosela al asistente (operación `buscar_alimento`). El modelo solo pide la búsqueda; la app la hace y muestra la fuente de cada opción.
+- Modal de confirmación propio, con el estilo de la app, en lugar de los cuadros nativos del navegador.
 - Los valores nutricionales de un alimento pueden darse para cualquier cantidad (por ejemplo, «30 g: 150 kcal», tal como vienen en la etiqueta); la app los guarda por 100 g o 100 ml. El asistente admite lo mismo, así que el modelo no hace cuentas.
 
 ### Cambiado
@@ -25,6 +27,9 @@ Todas las versiones notables de NutricionAgent.
 
 - Validación de datos, tolerancia a días con archivos dañados y cambio de día.
 - Crear un alimento o una receta con el mismo id que otro ya no lo sobrescribe sin aviso.
+- Los avisos de éxito ya no se ven con fondo claro en modo oscuro (faltaba el tono `brand-950`).
+- Una confirmación abierta sobre otro modal ya no cierra los dos al pulsar Escape.
+- Los mensajes del asistente muestran el nombre del alimento en lugar de su id interno.
 - Auditoría de `develop` (2026-12-11):
   - Los modales enfocan el primer campo habilitado y no dejan escapar el foco. Escape sobre un `select` ya no los cierra.
   - Las kcal de las recetas usan las mismas reglas de unidades que el backend.

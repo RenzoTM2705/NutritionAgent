@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api.js";
 import { cx } from "../utils.js";
-import { Field, Icon, SectionHeader, Spinner } from "../ui.jsx";
+import { Field, Icon, SectionHeader, Spinner, useConfirmar } from "../ui.jsx";
 
 const TABS = [
   { id: "ia", label: "Inteligencia artificial", icon: "ajustes" },
@@ -98,6 +98,7 @@ export default function Ajustes({
   const [detectando, setDetectando] = useState(false);
   const [deteccion, setDeteccion] = useState(null);
   const [estadoIA, setEstadoIA] = useState(null);
+  const confirmar = useConfirmar();
   const pruebaId = useRef(0);
 
   const cargar = useCallback(async () => {
@@ -322,7 +323,14 @@ export default function Ajustes({
   };
 
   const borrarClave = async () => {
-    if (!window.confirm("¿Borrar la API Key guardada?")) return;
+    const ok = await confirmar({
+      titulo: "Borrar API Key",
+      mensaje:
+        "Se eliminará la clave del Administrador de credenciales de Windows. El asistente remoto dejará de funcionar hasta que pegues otra.",
+      accion: "Borrar clave",
+      peligro: true,
+    });
+    if (!ok) return;
     try {
       await call("borrar_api_key");
       setCfg((c) => ({ ...c, api_key_configurada: false }));

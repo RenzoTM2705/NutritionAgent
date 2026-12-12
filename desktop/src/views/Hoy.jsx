@@ -11,6 +11,7 @@ import {
   SectionHeader,
   Spinner,
   Stat,
+  useConfirmar,
 } from "../ui.jsx";
 
 export default function Hoy({
@@ -21,6 +22,7 @@ export default function Hoy({
   diaHoy,
   setDiaHoy,
 }) {
+  const confirmar = useConfirmar();
   const [resumen, setResumen] = useState(null);
   const [itemsDia, setItemsDia] = useState([]);
   const [alimentos, setAlimentos] = useState([]);
@@ -142,7 +144,13 @@ export default function Hoy({
   };
 
   const eliminar = async (it) => {
-    if (!window.confirm(`¿Eliminar "${nombreRef(it)}" del registro?`)) return;
+    const ok = await confirmar({
+      titulo: "Eliminar del registro",
+      mensaje: `¿Quitar «${nombreRef(it)}» (${num(it.cantidad, 0)} ${it.unidad}) del registro de ${fechaCorta(diaHoy)}?`,
+      accion: "Eliminar",
+      peligro: true,
+    });
+    if (!ok) return;
     try {
       await call("eliminar_item", it.indice, diaHoy);
       notify("Item eliminado");

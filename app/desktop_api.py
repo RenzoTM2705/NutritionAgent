@@ -331,6 +331,18 @@ class DesktopApi:
 
         return self._safe(accion)
 
+    def buscar_alimento_internet(self, consulta: str) -> dict[str, Any]:
+        """Busca valores nutricionales en Open Food Facts.
+
+        Solo se llama cuando el usuario pulsa «Buscar en internet»; lo único
+        que se envía es el texto buscado.
+        """
+        return self._safe(
+            lambda: [
+                c.to_dict() for c in self._ctx.servicio.buscar_en_internet(consulta)
+            ]
+        )
+
     def _referencias(self, tipo: str, id_: str) -> list[dict[str, Any]]:
         """Registros y recetas que usan un alimento o receta."""
         refs: list[dict[str, Any]] = []

@@ -1,14 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api.js";
 import { cx } from "../utils.js";
-import { Empty, ErrorBox, Icon, SectionHeader, Spinner } from "../ui.jsx";
+import {
+  Empty,
+  ErrorBox,
+  Icon,
+  ListaCandidatos,
+  SectionHeader,
+  Spinner,
+} from "../ui.jsx";
 
 const SUGERENCIAS = [
   "Agregué 150 g de arroz blanco",
   "¿Cuántas calorías llevo hoy?",
   "Muéstrame el registro de hoy",
+  "Busca en internet las calorías de la quinua",
   "Borré el último item",
-  "Busca alimentos con pollo",
 ];
 
 export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
@@ -33,6 +40,10 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
         rol: "bot",
         texto: resultado.mensaje || "(sin mensaje)",
         cambio: resultado.cambio,
+        error: resultado.error === "busqueda",
+        candidatos: resultado.datos?.candidatos?.length
+          ? resultado.datos.candidatos
+          : null,
       });
       if (resultado.requiere_confirmacion && resultado.operacion) {
         setPendiente(resultado);
@@ -89,6 +100,40 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
     agregar({ rol: "sistema", texto: "Acción cancelada." });
   }, [agregar]);
 
+  // Guarda una opción de la búsqueda en internet como alimento nuevo.
+  const [guardados, setGuardados] = useState([]);
+  const [guardandoClave, setGuardandoClave] = useState(null);
+  const guardarCandidato = useCallback(
+    async (c, clave) => {
+      setGuardandoClave(clave);
+      try {
+        const alimento = await call("guardar_alimento", {
+          nombre: c.nombre,
+          unidad_base: c.unidad_base,
+          kcal_por_100: c.kcal_por_100,
+          proteina_g_por_100: c.proteina_g_por_100,
+          grasa_g_por_100: c.grasa_g_por_100,
+          carbo_g_por_100: c.carbo_g_por_100,
+          notas: c.notas,
+        });
+        setGuardados((g) => [...g, clave]);
+        agregar({
+          rol: "sistema",
+          texto: `«${alimento.nombre}» guardado en tus alimentos. Ya puedes registrarlo, por ejemplo: “comí 100 g de ${alimento.nombre.toLowerCase()}”.`,
+        });
+        // onRefresh avisa «Datos actualizados»; el aviso concreto va después
+        // para que sea el que se vea.
+        onRefresh?.();
+        notify(`«${alimento.nombre}» guardado`);
+      } catch (e) {
+        notify(e.message, "error");
+      } finally {
+        setGuardandoClave(null);
+      }
+    },
+    [agregar, notify, onRefresh],
+  );
+
   return (
     <div className="flex h-[calc(100vh-10.5rem)] min-h-[360px] flex-col space-y-3">
       <SectionHeader
@@ -114,7 +159,15 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
               2 huevos”.
             </Empty>
           ) : (
-            mensajes.map((m) => <Burbuja key={m.id} mensaje={m} />)
+            mensajes.map((m) => (
+              <Burbuja
+                key={m.id}
+                mensaje={m}
+                onGuardar={guardarCandidato}
+                guardados={guardados}
+                guardando={guardandoClave}
+              />
+            ))
           )}
 
           {enviando ? (
@@ -199,7 +252,7 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
   );
 }
 
-function Burbuja({ mensaje }) {
+function Burbuja({ mensaje, onGuardar, guardados, guardando }) {
   if (mensaje.rol === "sistema") {
     return (
       <p className="text-center text-xs text-slate-400 dark:text-slate-500">
@@ -212,7 +265,8 @@ function Burbuja({ mensaje }) {
     <div className={cx("flex", esUsuario ? "justify-end" : "justify-start")}>
       <div
         className={cx(
-          "max-w-[80%] rounded-2xl px-3.5 py-2 text-sm",
+          "rounded-2xl px-3.5 py-2 text-sm",
+          mensaje.candidatos ? "w-full max-w-2xl" : "max-w-[80%]",
           esUsuario
             ? "bg-brand-700 text-white"
             : mensaje.error
@@ -225,6 +279,25 @@ function Burbuja({ mensaje }) {
           <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold opacity-80">
             <Icon name="check" size={12} /> Registro actualizado
           </span>
+        ) : null}
+        {mensaje.candidatos ? (
+          <div className="mt-2.5">
+            <ListaCandidatos
+              candidatos={mensaje.candidatos}
+              onElegir={(c, clave) => onGuardar(c, `${mensaje.id}-${clave}`)}
+              hechos={guardados
+                .filter((g) => g.startsWith(`${mensaje.id}-`))
+                .map((g) => g.slice(`${mensaje.id}-`.length))}
+              ocupado={
+                guardando?.startsWith(`${mensaje.id}-`)
+                  ? guardando.slice(`${mensaje.id}-`.length)
+                  : null
+              }
+            />
+            <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
+              Datos de Open Food Facts. Revisa que coincidan con tu producto.
+            </p>
+          </div>
         ) : null}
       </div>
     </div>

@@ -113,7 +113,7 @@ def test_prompt_de_reintento_incluye_todas_las_operaciones(vault: Vault):
     assert (
         "permitidos: agregar_item, agregar_receta, eliminar_item, editar_item, "
         "consultar_totales, listar_items, consultar_alimentos, alta_alimento, "
-        "registrar_actividad, responder"
+        "registrar_actividad, responder, buscar_alimento"
     ) in segundo_prompt
 
 

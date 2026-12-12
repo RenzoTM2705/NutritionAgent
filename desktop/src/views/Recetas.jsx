@@ -10,6 +10,7 @@ import {
   Pill,
   SectionHeader,
   Spinner,
+  useConfirmar,
 } from "../ui.jsx";
 
 const VACIA = {
@@ -41,6 +42,7 @@ export default function Recetas({ refreshKey, notify }) {
   const [editando, setEditando] = useState(false);
   const [form, setForm] = useState(VACIA);
   const [guardando, setGuardando] = useState(false);
+  const confirmar = useConfirmar();
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -103,9 +105,11 @@ export default function Recetas({ refreshKey, notify }) {
         const repetida = recetas.find((r) => slug(r.nombre) === slug(nombre));
         if (
           repetida &&
-          !window.confirm(
-            `Ya tienes «${repetida.nombre}». ¿Crear otra receta con el mismo nombre?`,
-          )
+          !(await confirmar({
+            titulo: "Nombre repetido",
+            mensaje: `Ya tienes «${repetida.nombre}». ¿Crear otra receta con el mismo nombre?`,
+            accion: "Crear otra",
+          }))
         ) {
           return;
         }
@@ -139,18 +143,21 @@ export default function Recetas({ refreshKey, notify }) {
   const eliminar = async (r) => {
     try {
       const refs = (await call("referencias_receta", r.id)) || [];
-      let mensaje = `¿Eliminar la receta "${r.nombre}"?`;
-      if (refs.length) {
-        const muestra = refs.slice(0, 6).map(describirReferencia).join("\n");
-        const resto =
-          refs.length > 6 ? `\n… y ${refs.length - 6} más.` : "";
-        mensaje =
-          `La receta "${r.nombre}" se usa en ${refs.length} registro(s):\n` +
-          `${muestra}${resto}\n\n` +
-          "Si la eliminas, esos items quedarán sin poder calcularse. " +
-          "¿Eliminar de todos modos?";
-      }
-      if (!window.confirm(mensaje)) return;
+      const detalle = refs.slice(0, 6).map(describirReferencia);
+      if (refs.length > 6) detalle.push(`… y ${refs.length - 6} más.`);
+      const ok = await confirmar({
+        titulo: "Eliminar receta",
+        mensaje: refs.length
+          ? `«${r.nombre}» se usa en ${refs.length} registro(s):`
+          : `¿Eliminar «${r.nombre}»? Esta acción no se puede deshacer.`,
+        detalle,
+        aviso: refs.length
+          ? "Si la eliminas, esos items quedarán sin poder calcularse."
+          : undefined,
+        accion: refs.length ? "Eliminar de todos modos" : "Eliminar",
+        peligro: true,
+      });
+      if (!ok) return;
       const res = await call("eliminar_receta", r.id, refs.length > 0);
       if (res && res.eliminado === false) {
         notify("No se eliminó la receta", "error");

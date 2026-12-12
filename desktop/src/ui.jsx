@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "./utils.js";
 
 const PATHS = {
@@ -175,7 +183,22 @@ export function Field({ label, hint, children, className = "" }) {
 const FOCALIZABLES =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function Modal({ open, title, children, footer, onClose, wide = false }) {
+// Modales abiertos, del más antiguo al más reciente. Solo el último responde
+// a Escape y a Tab, para que una confirmación abierta sobre un formulario no
+// cierre los dos a la vez.
+const pilaModales = [];
+
+export function Modal({
+  open,
+  title,
+  children,
+  footer,
+  onClose,
+  wide = false,
+  compact = false,
+  role = "dialog",
+  describedBy,
+}) {
   const tituloId = useId();
   const panel = useRef(null);
   const cerrar = useRef(onClose);
@@ -183,20 +206,25 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
 
   useEffect(() => {
     if (!open) return undefined;
+    const marca = {};
+    pilaModales.push(marca);
     const anterior = document.activeElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    // Enfocar el primer control para que el teclado no se quede detrás.
+    // Enfocar el control marcado con data-autofocus o, si no hay, el primer
+    // campo, para que el teclado no se quede detrás.
     const temporizador = window.setTimeout(() => {
+      const marcado = panel.current?.querySelector("[data-autofocus]");
       const campo = panel.current?.querySelector(
         'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
       );
       const primero = panel.current?.querySelector(FOCALIZABLES);
-      (campo || primero || panel.current)?.focus();
+      (marcado || campo || primero || panel.current)?.focus();
     }, 0);
 
     const onKey = (e) => {
+      if (pilaModales[pilaModales.length - 1] !== marca) return;
       if (e.key === "Escape") {
         if (e.defaultPrevented || e.target?.tagName === "SELECT") return;
         e.preventDefault();
@@ -224,6 +252,8 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
 
     document.addEventListener("keydown", onKey);
     return () => {
+      const i = pilaModales.indexOf(marca);
+      if (i !== -1) pilaModales.splice(i, 1);
       window.clearTimeout(temporizador);
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
@@ -242,11 +272,12 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
         ref={panel}
         className={cx(
           "relative z-10 max-h-[90vh] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900",
-          wide ? "max-w-3xl" : "max-w-xl",
+          wide ? "max-w-3xl" : compact ? "max-w-md" : "max-w-xl",
         )}
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-labelledby={tituloId}
+        aria-describedby={describedBy}
         tabIndex={-1}
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
@@ -276,6 +307,160 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
       </div>
     </div>
   );
+}
+
+// --- Resultados de la búsqueda en internet (Open Food Facts) ---
+
+const fmtValor = (v, decimales = 1) =>
+  v === null || v === undefined ? "—" : Number(v).toFixed(decimales).replace(/\.0$/, "");
+
+/**
+ * Opciones encontradas en internet. Cada una muestra sus valores por 100 g/ml
+ * y su fuente; el usuario elige cuál usar.
+ */
+export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hechos = [], ocupado = null }) {
+  return (
+    <ul className="space-y-2">
+      {candidatos.map((c, i) => {
+        const clave = `${c.codigo || c.nombre}-${i}`;
+        const hecho = hechos.includes(clave);
+        return (
+          <li
+            key={clave}
+            className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                {c.nombre}
+                {c.marca ? (
+                  <span className="font-normal text-slate-500 dark:text-slate-400"> · {c.marca}</span>
+                ) : null}
+              </p>
+              <p className="mt-0.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  {fmtValor(c.kcal_por_100, 0)} kcal
+                </span>{" "}
+                · P {fmtValor(c.proteina_g_por_100)} · G {fmtValor(c.grasa_g_por_100)} · C{" "}
+                {fmtValor(c.carbo_g_por_100)} — por 100 {c.unidad_base === "ml" ? "ml" : "g"}
+              </p>
+            </div>
+            {c.url ? (
+              <a
+                href={c.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-semibold text-slate-500 underline-offset-2 hover:text-brand-700 hover:underline dark:text-slate-400 dark:hover:text-brand-300"
+              >
+                Ver fuente
+              </a>
+            ) : null}
+            <button
+              type="button"
+              className={hecho ? "btn-ghost" : "btn-primary"}
+              onClick={() => onElegir(c, clave)}
+              disabled={hecho || ocupado === clave}
+              aria-label={`${accion} ${c.nombre}${c.marca ? ` de ${c.marca}` : ""}`}
+            >
+              {ocupado === clave ? <Spinner /> : <Icon name="check" size={15} />}
+              {hecho ? "Guardado" : accion}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// --- Confirmaciones con el estilo de la app (reemplazan window.confirm) ---
+
+const ConfirmarContexto = createContext(null);
+
+/**
+ * Proveedor de confirmaciones. Envuelve la app una sola vez.
+ *
+ * Uso: const confirmar = useConfirmar();
+ *      if (!(await confirmar({ titulo, mensaje, detalle, accion, peligro }))) return;
+ */
+export function ConfirmarProvider({ children }) {
+  const [peticion, setPeticion] = useState(null);
+  const mensajeId = useId();
+
+  const confirmar = useCallback(
+    (opciones) =>
+      new Promise((resolver) => {
+        setPeticion({ ...opciones, resolver });
+      }),
+    [],
+  );
+
+  const responder = (valor) => {
+    peticion?.resolver(valor);
+    setPeticion(null);
+  };
+
+  const peligro = peticion?.peligro ?? false;
+
+  return (
+    <ConfirmarContexto.Provider value={confirmar}>
+      {children}
+      <Modal
+        open={Boolean(peticion)}
+        title={peticion?.titulo || "¿Confirmas?"}
+        onClose={() => responder(false)}
+        compact
+        role="alertdialog"
+        describedBy={mensajeId}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => responder(false)}
+              data-autofocus={peligro ? "" : undefined}
+            >
+              {peticion?.cancelar || "Cancelar"}
+            </button>
+            <button
+              type="button"
+              className={peligro ? "btn-danger" : "btn-primary"}
+              onClick={() => responder(true)}
+              data-autofocus={peligro ? undefined : ""}
+            >
+              {peligro ? <Icon name="trash" size={16} /> : <Icon name="check" size={16} />}
+              {peticion?.accion || "Confirmar"}
+            </button>
+          </>
+        }
+      >
+        <div id={mensajeId} className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+          {peticion?.mensaje ? (
+            <p className="whitespace-pre-line">{peticion.mensaje}</p>
+          ) : null}
+          {peticion?.detalle?.length ? (
+            <ul className="max-h-48 space-y-1 overflow-y-auto rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+              {peticion.detalle.map((linea, i) => (
+                <li key={i}>{linea}</li>
+              ))}
+            </ul>
+          ) : null}
+          {peticion?.aviso ? (
+            <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
+              <Icon name="alerta" size={15} className="mt-0.5 shrink-0" />
+              {peticion.aviso}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+    </ConfirmarContexto.Provider>
+  );
+}
+
+export function useConfirmar() {
+  const confirmar = useContext(ConfirmarContexto);
+  if (!confirmar) {
+    throw new Error("useConfirmar debe usarse dentro de <ConfirmarProvider>.");
+  }
+  return confirmar;
 }
 
 export function Toast({ toast, onClose }) {
