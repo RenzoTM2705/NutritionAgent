@@ -10,6 +10,7 @@ import {
   Pill,
   SectionHeader,
   Spinner,
+  useConfirmar,
 } from "../ui.jsx";
 
 // Marca, fuente y datos extra ya no se piden ni se muestran: si un alimento
@@ -62,6 +63,7 @@ export default function Alimentos({ refreshKey, notify }) {
   const [form, setForm] = useState(VACIO);
   const [seleccion, setSeleccion] = useState([]);
   const [guardando, setGuardando] = useState(false);
+  const confirmar = useConfirmar();
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -144,9 +146,11 @@ export default function Alimentos({ refreshKey, notify }) {
         const repetido = alimentos.find((a) => slug(a.nombre) === slug(nombre));
         if (
           repetido &&
-          !window.confirm(
-            `Ya tienes «${repetido.nombre}». ¿Crear otro alimento con el mismo nombre?`,
-          )
+          !(await confirmar({
+            titulo: "Nombre repetido",
+            mensaje: `Ya tienes «${repetido.nombre}». ¿Crear otro alimento con el mismo nombre?`,
+            accion: "Crear otro",
+          }))
         ) {
           return;
         }
@@ -187,18 +191,21 @@ export default function Alimentos({ refreshKey, notify }) {
   const eliminar = async (a) => {
     try {
       const refs = (await call("referencias_alimento", a.id)) || [];
-      let mensaje = `¿Eliminar el alimento "${a.nombre}"?`;
-      if (refs.length) {
-        const muestra = refs.slice(0, 6).map(describirReferencia).join("\n");
-        const resto =
-          refs.length > 6 ? `\n… y ${refs.length - 6} más.` : "";
-        mensaje =
-          `El alimento "${a.nombre}" se usa en ${refs.length} lugar(es):\n` +
-          `${muestra}${resto}\n\n` +
-          "Si lo eliminas, esos items quedarán sin poder calcularse. " +
-          "¿Eliminar de todos modos?";
-      }
-      if (!window.confirm(mensaje)) return;
+      const detalle = refs.slice(0, 6).map(describirReferencia);
+      if (refs.length > 6) detalle.push(`… y ${refs.length - 6} más.`);
+      const ok = await confirmar({
+        titulo: "Eliminar alimento",
+        mensaje: refs.length
+          ? `«${a.nombre}» se usa en ${refs.length} lugar(es):`
+          : `¿Eliminar «${a.nombre}»? Esta acción no se puede deshacer.`,
+        detalle,
+        aviso: refs.length
+          ? "Si lo eliminas, esos items quedarán sin poder calcularse."
+          : undefined,
+        accion: refs.length ? "Eliminar de todos modos" : "Eliminar",
+        peligro: true,
+      });
+      if (!ok) return;
       const res = await call("eliminar_alimento", a.id, refs.length > 0);
       if (res && res.eliminado === false) {
         notify("No se eliminó el alimento", "error");

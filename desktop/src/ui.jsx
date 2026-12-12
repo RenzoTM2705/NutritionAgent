@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { cx } from "./utils.js";
 
 const PATHS = {
@@ -175,7 +183,22 @@ export function Field({ label, hint, children, className = "" }) {
 const FOCALIZABLES =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function Modal({ open, title, children, footer, onClose, wide = false }) {
+// Modales abiertos, del más antiguo al más reciente. Solo el último responde
+// a Escape y a Tab, para que una confirmación abierta sobre un formulario no
+// cierre los dos a la vez.
+const pilaModales = [];
+
+export function Modal({
+  open,
+  title,
+  children,
+  footer,
+  onClose,
+  wide = false,
+  compact = false,
+  role = "dialog",
+  describedBy,
+}) {
   const tituloId = useId();
   const panel = useRef(null);
   const cerrar = useRef(onClose);
@@ -183,20 +206,25 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
 
   useEffect(() => {
     if (!open) return undefined;
+    const marca = {};
+    pilaModales.push(marca);
     const anterior = document.activeElement;
     const overflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
-    // Enfocar el primer control para que el teclado no se quede detrás.
+    // Enfocar el control marcado con data-autofocus o, si no hay, el primer
+    // campo, para que el teclado no se quede detrás.
     const temporizador = window.setTimeout(() => {
+      const marcado = panel.current?.querySelector("[data-autofocus]");
       const campo = panel.current?.querySelector(
         'input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled])',
       );
       const primero = panel.current?.querySelector(FOCALIZABLES);
-      (campo || primero || panel.current)?.focus();
+      (marcado || campo || primero || panel.current)?.focus();
     }, 0);
 
     const onKey = (e) => {
+      if (pilaModales[pilaModales.length - 1] !== marca) return;
       if (e.key === "Escape") {
         if (e.defaultPrevented || e.target?.tagName === "SELECT") return;
         e.preventDefault();
@@ -224,6 +252,8 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
 
     document.addEventListener("keydown", onKey);
     return () => {
+      const i = pilaModales.indexOf(marca);
+      if (i !== -1) pilaModales.splice(i, 1);
       window.clearTimeout(temporizador);
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = overflow;
@@ -242,11 +272,12 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
         ref={panel}
         className={cx(
           "relative z-10 max-h-[90vh] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900",
-          wide ? "max-w-3xl" : "max-w-xl",
+          wide ? "max-w-3xl" : compact ? "max-w-md" : "max-w-xl",
         )}
-        role="dialog"
+        role={role}
         aria-modal="true"
         aria-labelledby={tituloId}
+        aria-describedby={describedBy}
         tabIndex={-1}
       >
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
@@ -276,6 +307,98 @@ export function Modal({ open, title, children, footer, onClose, wide = false }) 
       </div>
     </div>
   );
+}
+
+// --- Confirmaciones con el estilo de la app (reemplazan window.confirm) ---
+
+const ConfirmarContexto = createContext(null);
+
+/**
+ * Proveedor de confirmaciones. Envuelve la app una sola vez.
+ *
+ * Uso: const confirmar = useConfirmar();
+ *      if (!(await confirmar({ titulo, mensaje, detalle, accion, peligro }))) return;
+ */
+export function ConfirmarProvider({ children }) {
+  const [peticion, setPeticion] = useState(null);
+  const mensajeId = useId();
+
+  const confirmar = useCallback(
+    (opciones) =>
+      new Promise((resolver) => {
+        setPeticion({ ...opciones, resolver });
+      }),
+    [],
+  );
+
+  const responder = (valor) => {
+    peticion?.resolver(valor);
+    setPeticion(null);
+  };
+
+  const peligro = peticion?.peligro ?? false;
+
+  return (
+    <ConfirmarContexto.Provider value={confirmar}>
+      {children}
+      <Modal
+        open={Boolean(peticion)}
+        title={peticion?.titulo || "¿Confirmas?"}
+        onClose={() => responder(false)}
+        compact
+        role="alertdialog"
+        describedBy={mensajeId}
+        footer={
+          <>
+            <button
+              type="button"
+              className="btn-ghost"
+              onClick={() => responder(false)}
+              data-autofocus={peligro ? "" : undefined}
+            >
+              {peticion?.cancelar || "Cancelar"}
+            </button>
+            <button
+              type="button"
+              className={peligro ? "btn-danger" : "btn-primary"}
+              onClick={() => responder(true)}
+              data-autofocus={peligro ? undefined : ""}
+            >
+              {peligro ? <Icon name="trash" size={16} /> : <Icon name="check" size={16} />}
+              {peticion?.accion || "Confirmar"}
+            </button>
+          </>
+        }
+      >
+        <div id={mensajeId} className="space-y-3 text-sm text-slate-600 dark:text-slate-300">
+          {peticion?.mensaje ? (
+            <p className="whitespace-pre-line">{peticion.mensaje}</p>
+          ) : null}
+          {peticion?.detalle?.length ? (
+            <ul className="max-h-48 space-y-1 overflow-y-auto rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800/60 dark:text-slate-300">
+              {peticion.detalle.map((linea, i) => (
+                <li key={i}>{linea}</li>
+              ))}
+            </ul>
+          ) : null}
+          {peticion?.aviso ? (
+            <p className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
+              <Icon name="alerta" size={15} className="mt-0.5 shrink-0" />
+              {peticion.aviso}
+            </p>
+          ) : null}
+        </div>
+      </Modal>
+    </ConfirmarContexto.Provider>
+  );
+}
+
+export function useConfirmar() {
+  const confirmar = useContext(ConfirmarContexto);
+  if (!confirmar) {
+    throw new Error("useConfirmar debe usarse dentro de <ConfirmarProvider>.");
+  }
+  return confirmar;
 }
 
 export function Toast({ toast, onClose }) {
