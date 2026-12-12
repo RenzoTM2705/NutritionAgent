@@ -123,6 +123,13 @@ export default function AjustesBusqueda({ notify }) {
             {estado.motivo_web}
           </p>
         ) : null}
+        {estado.web_disponible && !estado.web_con_ia ? (
+          <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            Sin proveedor de IA, la búsqueda web lee solo las páginas con el formato
+            habitual («350 kcal, 18 g de proteína… por 200 g»). Con IA se leen
+            también las demás.
+          </p>
+        ) : null}
       </div>
 
       {["usda", "tavily"].map((servicio) => (
@@ -147,8 +154,10 @@ export default function AjustesBusqueda({ notify }) {
         </p>
         <p className="mt-1">
           USDA y Open Food Facts son bases de datos: sus valores se muestran tal
-          cual. En la web, la IA lee las páginas y la app comprueba que cada
-          número aparezca en el texto; aun así, revisa la cita antes de guardar.
+          cual. En la web, la app lee primero las páginas sin IA y, si tienes un
+          proveedor, la IA lee las que no entendió; en ambos casos se comprueba
+          que cada número aparezca en el texto. Aun así, revisa la cita antes de
+          guardar.
         </p>
       </div>
     </div>

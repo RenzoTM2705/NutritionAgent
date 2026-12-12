@@ -363,6 +363,7 @@ class DesktopApi:
                 "usda_clave": api_key_configurada("usda"),
                 "tavily_clave": api_key_configurada("tavily"),
                 "web_disponible": buscador.web_disponible(),
+                "web_con_ia": buscador.web_con_ia(),
                 "motivo_web": buscador.motivo_web_no_disponible(),
                 "keyring_disponible": keyring_disponible(),
             }

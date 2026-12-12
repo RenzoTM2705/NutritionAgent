@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import re
 from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, Optional
 
@@ -64,6 +66,29 @@ class CandidatoAlimento:
         datos = asdict(self)
         datos["notas"] = self.notas()
         return datos
+
+
+def json_de_respuesta(crudo: str, clave: Optional[str] = None) -> Optional[dict[str, Any]]:
+    """Objeto JSON de la respuesta de un modelo, aunque venga con adornos.
+
+    Los modelos de razonamiento escriben a veces su razonamiento antes del
+    JSON (o dentro de <think>…</think>), y otros lo envuelven en ```json```.
+    Se devuelve el último objeto válido; si se indica ``clave``, el último que
+    la contenga. None si no hay ninguno.
+    """
+    texto = re.sub(r"<think>.*?</think>", "", crudo or "", flags=re.S)
+    decodificador = json.JSONDecoder()
+    encontrados: list[dict[str, Any]] = []
+    for m in re.finditer(r"\{", texto):
+        try:
+            obj, _ = decodificador.raw_decode(texto, m.start())
+        except ValueError:
+            continue
+        if isinstance(obj, dict):
+            encontrados.append(obj)
+    if clave is not None:
+        encontrados = [o for o in encontrados if clave in o]
+    return encontrados[-1] if encontrados else None
 
 
 def numero(valor: Any, maximo: float) -> Optional[float]:

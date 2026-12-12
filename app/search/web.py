@@ -1,24 +1,28 @@
-"""Búsqueda general en la web (Tavily) y extracción de valores con IA.
+"""Búsqueda general en la web (Tavily) y lectura de los valores.
 
 Para alimentos que no están en Open Food Facts ni en USDA (platos caseros,
 preparaciones locales, productos de restaurante). Tavily devuelve fragmentos
-de páginas; el proveedor de IA los lee y propone valores, pero la app los
-verifica antes de mostrarlos:
+de páginas y la app los lee en dos pasos:
 
-1. Cada número debe aparecer literalmente en el fragmento de la página. Si
-   el modelo devuelve un valor que no está en el texto, se descarta.
-2. Si los valores no son por 100 g/ml, la cantidad también debe estar en el
-   texto; la conversión a 100 la hace la app, no el modelo.
-3. Si las kcal no cuadran con 4·P + 4·C + 9·G, la opción lleva un aviso.
+1. Un lector sin IA (lector.py) que reconoce los formatos habituales.
+2. Si hay proveedor de IA, el modelo lee los fragmentos que el lector no
+   entendió.
+
+Venga de donde venga, cada opción se verifica antes de mostrarla:
+
+- Cada número debe aparecer literalmente en el fragmento de la página.
+- Si los valores no son por 100 g/ml, la cantidad también debe estar en el
+  texto; la conversión a 100 la hace la app, no el modelo.
+- Si las kcal no cuadran con 4·P + 4·C + 9·G, la opción lleva un aviso.
 
 Las opciones web se muestran siempre con la cita y el enlace, y nada se
-guarda sin que el usuario lo elija. Requiere una API Key de Tavily (gratis
-hasta 1000 consultas al mes) y un proveedor de IA activo.
+guarda sin que el usuario lo elija. Solo requiere una API Key de Tavily
+(gratis hasta 1000 consultas al mes); la IA es opcional y amplía lo que se
+puede leer.
 """
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 from typing import Any, Optional
@@ -33,14 +37,17 @@ from app.search.base import (
     USER_AGENT,
     BusquedaError,
     CandidatoAlimento,
+    json_de_respuesta,
     numero,
 )
+from app.search.lector import es_relevante, leer_valores
 
 logger = logging.getLogger(__name__)
 
 URL_TAVILY = "https://api.tavily.com/search"
 _MAX_FRAGMENTO = 1500
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
+_INVISIBLES = re.compile("[​‌‍⁠﻿]")
 
 _PROMPT = """Eres un extractor de datos. Debajo hay fragmentos de páginas web \
 numerados. Extrae los valores nutricionales de "{consulta}".
@@ -55,6 +62,7 @@ texto no la indica, usa null.
 - "cita" es la frase literal del fragmento que contiene los valores.
 - Solo incluye fragmentos que hablen de "{consulta}" (o un equivalente muy \
 cercano). Como máximo una opción por fragmento.
+- Responde directamente con el JSON. No expliques tu razonamiento.
 
 Responde SOLO con JSON:
 {{"opciones": [{{"fuente": <número del fragmento>, "nombre": "<nombre del \
@@ -70,11 +78,12 @@ def buscar_en_web(
     consulta: str,
     *,
     api_key: Optional[str],
-    proveedor: Any,
+    proveedor: Any = None,
     limite: int = 4,
     timeout_s: float = 20.0,
     session: requests.Session | None = None,
-) -> list[CandidatoAlimento]:
+) -> ListaWeb:
+    """Busca en la web y lee los valores. La IA es opcional."""
     texto = " ".join((consulta or "").split())
     if not texto:
         raise BusquedaError("Escribe qué alimento quieres buscar.")
@@ -83,15 +92,13 @@ def buscar_en_web(
             "Para buscar en la web pega tu API Key gratuita de Tavily en "
             "Ajustes → Búsqueda."
         )
-    if proveedor is None:
-        raise BusquedaError(
-            "Para leer páginas web hace falta un proveedor de IA activo "
-            "(Ajustes → Inteligencia artificial)."
-        )
     resultados = consultar_tavily(texto, api_key.strip(), timeout_s=timeout_s, session=session)
     if not resultados:
-        return []
-    return extraer_valores(texto, resultados, proveedor)[:limite]
+        return ListaWeb()
+    leidos = extraer_valores(texto, resultados, proveedor)
+    recortados = ListaWeb(leidos[:limite])
+    recortados.avisos = leidos.avisos
+    return recortados
 
 
 def consultar_tavily(
@@ -142,7 +149,9 @@ def consultar_tavily(
     for r in datos.get("results") or []:
         if not isinstance(r, dict):
             continue
-        contenido = str(r.get("content") or "").strip()
+        # Sin caracteres invisibles (espacios de ancho cero, BOM): ensucian la
+        # cita y pueden partir un número en dos.
+        contenido = _INVISIBLES.sub("", str(r.get("content") or "")).strip()
         url = str(r.get("url") or "").strip()
         if contenido and url:
             salida.append(
@@ -155,30 +164,112 @@ def consultar_tavily(
     return salida
 
 
+class ListaWeb(list):
+    """Lista de candidatos con avisos de la lectura (p. ej., la IA falló)."""
+
+    def __init__(self, *args: Any) -> None:
+        super().__init__(*args)
+        self.avisos: list[str] = []
+
+
 def extraer_valores(
-    consulta: str, resultados: list[dict[str, str]], proveedor: Any
-) -> list[CandidatoAlimento]:
-    """Pide al modelo los valores de cada fragmento y verifica cada número."""
-    fragmentos = "\n\n".join(
-        f"[{i}] {r['titulo']}\n{r['contenido']}" for i, r in enumerate(resultados, 1)
-    )
+    consulta: str, resultados: list[dict[str, str]], proveedor: Any = None
+) -> ListaWeb:
+    """Lee los valores de cada fragmento y verifica cada número.
+
+    1. El lector determinista (lector.py) prueba con cada fragmento. No usa
+       IA, así que funciona con cualquier modelo o sin ninguno.
+    2. Si hay proveedor de IA, se le pasan solo los fragmentos que el lector
+       no entendió, recortados a las frases con números para que la
+       respuesta sea corta: los modelos de razonamiento agotan el límite de
+       tokens pensando y no llegan a escribir el JSON.
+    3. Si la IA falla, se devuelve lo que leyó el lector con un aviso.
+    """
+    salida = ListaWeb()
+    relevantes = [
+        (i, r)
+        for i, r in enumerate(resultados, 1)
+        if es_relevante(consulta, f"{r['titulo']} {r['contenido']}")
+    ]
+    por_indice: dict[int, CandidatoAlimento] = {}
+    pendientes: list[tuple[int, dict[str, str]]] = []
+    for i, r in relevantes:
+        opcion = leer_valores(consulta, r["contenido"])
+        candidato = _verificar(consulta, opcion, r) if opcion else None
+        if candidato is not None:
+            por_indice[i] = candidato
+        else:
+            pendientes.append((i, r))
+
+    error_ia: Optional[str] = None
+    if proveedor is not None and pendientes:
+        try:
+            por_indice.update(_extraer_con_ia(consulta, pendientes, proveedor))
+        except BusquedaError as exc:
+            error_ia = str(exc)
+
+    # Un mismo sitio suele aparecer varias veces (p. ej., su página en español
+    # y en inglés) con los mismos valores: se muestra una sola vez.
+    vistos: set[tuple[Any, ...]] = set()
+    for i in sorted(por_indice):
+        c = por_indice[i]
+        clave = (
+            c.fuente,
+            *(None if v is None else round(v, 1) for v in (
+                c.kcal_por_100, c.proteina_g_por_100, c.grasa_g_por_100, c.carbo_g_por_100,
+            )),
+        )
+        if clave not in vistos:
+            vistos.add(clave)
+            salida.append(c)
+    if error_ia:
+        if salida:
+            salida.avisos.append(
+                "Algunas páginas solo se podían leer con IA y el modelo no respondió "
+                f"bien ({error_ia}); se muestran las que se leyeron sin IA."
+            )
+        else:
+            raise BusquedaError(error_ia)
+    return salida
+
+
+def _resumir(texto: str, limite: int = 700) -> str:
+    """Solo las frases con números: es donde están los valores."""
+    frases = re.split(r"(?<=[.;!?])\s+|\s*\[\s*\.\.\.\s*\]\s*|\n+", texto)
+    utiles = [f.strip() for f in frases if re.search(r"\d", f)]
+    return " … ".join(utiles)[:limite]
+
+
+def _extraer_con_ia(
+    consulta: str, pendientes: list[tuple[int, dict[str, str]]], proveedor: Any
+) -> dict[int, CandidatoAlimento]:
+    resumidos = [(i, r, _resumir(r["contenido"])) for i, r in pendientes]
+    resumidos = [(i, r, t) for i, r, t in resumidos if t]
+    if not resumidos:
+        return {}
+    fragmentos = "\n\n".join(f"[{i}] {r['titulo']}\n{t}" for i, r, t in resumidos)
     try:
         crudo = proveedor.generate(
             _PROMPT.format(consulta=consulta, fragmentos=fragmentos),
             format_json=True,
-            options={"temperature": 0},
+            # num_predict lo entienden Ollama y el cliente compatible con OpenAI.
+            options={"temperature": 0, "num_predict": 4096},
             timeout=120,
         )
-        opciones = json.loads(crudo).get("opciones") or []
     except Exception as exc:
-        logger.warning("No se pudieron extraer valores de la web: %s", exc)
+        logger.warning("La IA no respondió al leer la web: %s", exc)
+        raise BusquedaError(f"la IA no respondió: {exc}") from exc
+    datos = json_de_respuesta(crudo, "opciones")
+    if datos is None:
+        logger.warning("La IA no devolvió JSON al leer la web: %r…", (crudo or "")[:300])
         raise BusquedaError(
-            "El modelo de IA no pudo leer las páginas encontradas. Prueba otra vez "
-            "o usa otro modelo."
-        ) from exc
-
-    candidatos: list[CandidatoAlimento] = []
-    usados: set[int] = set()
+            "el modelo no devolvió los datos en JSON. Pasa con los modelos de "
+            "razonamiento, que gastan el límite de tokens pensando; para leer "
+            "más páginas, elige otro modelo en Ajustes → Inteligencia artificial"
+        )
+    originales = {i: r for i, r, _ in resumidos}
+    encontrados: dict[int, CandidatoAlimento] = {}
+    opciones = datos.get("opciones")
     for opcion in opciones if isinstance(opciones, list) else []:
         if not isinstance(opcion, dict):
             continue
@@ -186,13 +277,13 @@ def extraer_valores(
             indice = int(opcion.get("fuente"))
         except (TypeError, ValueError):
             continue
-        if not 1 <= indice <= len(resultados) or indice in usados:
+        if indice not in originales or indice in encontrados:
             continue
-        candidato = _verificar(consulta, opcion, resultados[indice - 1])
+        # Se verifica contra el texto completo, no contra el resumen.
+        candidato = _verificar(consulta, opcion, originales[indice])
         if candidato is not None:
-            usados.add(indice)
-            candidatos.append(candidato)
-    return candidatos
+            encontrados[indice] = candidato
+    return encontrados
 
 
 def aparece(valor: float, texto: str) -> bool:

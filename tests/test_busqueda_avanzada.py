@@ -239,34 +239,58 @@ _FRAGMENTO = {
 }
 
 
-def test_extraer_convierte_la_cantidad_a_100_y_guarda_la_cita():
-    modelo = _Modelo(
-        {
-            "opciones": [
-                {
-                    "fuente": 1, "nombre": "Causa limeña", "cantidad": 250, "unidad": "g",
-                    "kcal": 400, "proteina": 10, "grasa": 15, "carbohidratos": 55,
-                    "cita": "Una porción de 250 g de causa limeña aporta 400 kcal",
-                }
-            ]
-        }
-    )
+# Texto que el lector sin IA no entiende (no dice «kcal» ni «calorías»):
+# solo la IA puede leerlo, y sus números se siguen verificando contra el texto.
+_LIBRE = {
+    "url": "https://www.recetas.pe/causa",
+    "titulo": "Causa limeña casera",
+    "contenido": "Según la receta, una porción de causa limeña (250 g) ronda 400 de "
+    "energía, con 10 gramos de proteína, 15 de grasa y 55 de carbohidratos.",
+}
+
+
+def _opcion_ia(**kw):
+    base = {"fuente": 1, "nombre": "Causa limeña", "cantidad": 250, "unidad": "g", "kcal": 400}
+    base.update(kw)
+    return {"opciones": [base]}
+
+
+def test_lector_sin_ia_lee_el_fragmento_y_no_llama_al_modelo():
+    modelo = _Modelo()  # sin respuestas: fallaría si se le llamara
     [c] = extraer_valores("causa limeña", [_FRAGMENTO], modelo)
-    assert c.kcal_por_100 == pytest.approx(160)
+    assert modelo.prompts == []
+    assert c.kcal_por_100 == pytest.approx(160)  # 400 kcal / 250 g
     assert c.proteina_g_por_100 == pytest.approx(4)
-    assert c.confianza == "web"
-    assert c.fuente == "ejemplo.pe"
+    assert c.grasa_g_por_100 == pytest.approx(6)
+    assert c.carbo_g_por_100 == pytest.approx(22)
+    assert c.confianza == "web" and c.fuente == "ejemplo.pe"
     assert "400 kcal" in c.evidencia
     assert c.avisos == []  # 4·4 + 4·22 + 9·6 = 158 ≈ 160
 
 
-def test_extraer_descarta_lo_que_no_esta_en_la_pagina():
+def test_lector_sin_ia_funciona_sin_proveedor():
+    [c] = extraer_valores("causa limeña", [_FRAGMENTO], None)
+    assert c.kcal_por_100 == pytest.approx(160)
+
+
+def test_lector_ignora_paginas_que_no_hablan_del_alimento():
+    otro = dict(_FRAGMENTO, titulo="Ceviche", contenido="El ceviche aporta 150 kcal por 100 g.")
+    assert extraer_valores("causa limeña", [otro], None) == []
+
+
+def test_ia_solo_recibe_lo_que_el_lector_no_entendio():
+    modelo = _Modelo(_opcion_ia(fuente=2, proteina=10, grasa=15, carbohidratos=55))
+    res = extraer_valores("causa limeña", [_FRAGMENTO, _LIBRE], modelo)
+    assert [c.fuente for c in res] == ["ejemplo.pe", "recetas.pe"]
+    assert "[2]" in modelo.prompts[0] and "[1]" not in modelo.prompts[0]
+    assert res[1].kcal_por_100 == pytest.approx(160)
+
+
+def test_ia_descarta_lo_que_no_esta_en_la_pagina():
     # kcal inventadas (380 no está en el texto): la opción entera se descarta.
-    inventada = _Modelo({"opciones": [{"fuente": 1, "cantidad": 250, "kcal": 380}]})
-    assert extraer_valores("causa", [_FRAGMENTO], inventada) == []
+    assert extraer_valores("causa", [_LIBRE], _Modelo(_opcion_ia(kcal=380))) == []
     # Cantidad inventada: sin ella no se puede convertir a 100 g.
-    sin_cantidad = _Modelo({"opciones": [{"fuente": 1, "cantidad": 300, "kcal": 400}]})
-    assert extraer_valores("causa", [_FRAGMENTO], sin_cantidad) == []
+    assert extraer_valores("causa", [_LIBRE], _Modelo(_opcion_ia(cantidad=300))) == []
     # Una opción inventada no impide aceptar otra correcta del mismo fragmento,
     # pero solo se acepta una por fragmento.
     mezcla = _Modelo(
@@ -279,44 +303,65 @@ def test_extraer_descarta_lo_que_no_esta_en_la_pagina():
             ]
         }
     )
-    [c] = extraer_valores("causa", [_FRAGMENTO], mezcla)
+    [c] = extraer_valores("causa", [_LIBRE], mezcla)
     assert c.kcal_por_100 == pytest.approx(160)
 
 
-def test_extraer_quita_macros_inventados_y_avisa():
-    modelo = _Modelo(
-        {"opciones": [{"fuente": 1, "cantidad": 250, "kcal": 400, "proteina": 12, "grasa": 15}]}
-    )
-    [c] = extraer_valores("causa", [_FRAGMENTO], modelo)
+def test_ia_quita_macros_inventados_y_avisa():
+    [c] = extraer_valores("causa", [_LIBRE], _Modelo(_opcion_ia(proteina=12, grasa=15)))
     assert c.proteina_g_por_100 is None  # 12 no aparece: desconocido, no 0
     assert c.grasa_g_por_100 == pytest.approx(6)
     assert any("proteína" in a for a in c.avisos)
 
 
-def test_extraer_sin_cantidad_asume_100_y_avisa_y_detecta_kcal_incoherentes():
-    fragmento = dict(_FRAGMENTO, contenido="Chicha morada: 400 kcal, 10 g proteína, 15 g grasa, 55 g carbohidratos.")
-    modelo = _Modelo(
-        {"opciones": [{"fuente": 1, "kcal": 400, "proteina": 10, "grasa": 15, "carbohidratos": 55}]}
+def test_ia_de_razonamiento_con_texto_antes_del_json():
+    # Lo que hacía el modelo del usuario: razona en texto y luego da el JSON.
+    crudo = (
+        "The user wants me to extract nutritional values... Option {fuente: 1}.\n"
+        "<think>pensando…</think>\n```json\n" + json.dumps(_opcion_ia()) + "\n```"
     )
-    [c] = extraer_valores("chicha morada", [fragmento], modelo)
+    [c] = extraer_valores("causa", [_LIBRE], _Modelo(crudo))
+    assert c.kcal_por_100 == pytest.approx(160)
+
+
+def test_ia_sin_json_explica_el_problema():
+    # Respuesta cortada por el límite de tokens, sin JSON (el fallo reportado).
+    cortada = "The user wants me to extract nutritional values for causa. Option from fragment 2: fuente: 2"
+    with pytest.raises(BusquedaError, match="razonamiento"):
+        extraer_valores("causa", [_LIBRE], _Modelo(cortada))
+
+
+def test_si_la_ia_falla_se_muestra_lo_del_lector_con_aviso():
+    res = extraer_valores("causa limeña", [_FRAGMENTO, _LIBRE], _Modelo("sin json"))
+    assert [c.fuente for c in res] == ["ejemplo.pe"]
+    assert "sin IA" in res.avisos[0]
+
+
+def test_ia_pide_respuesta_corta_y_mas_tokens():
+    class _Espia(_Modelo):
+        def generate(self, prompt, **kw):
+            self.kw = kw
+            return super().generate(prompt, **kw)
+
+    modelo = _Espia(_opcion_ia())
+    extraer_valores("causa", [_LIBRE], modelo)
+    assert modelo.kw["options"]["num_predict"] >= 4096
+    assert "No expliques tu razonamiento" in modelo.prompts[0]
+
+
+def test_sin_cantidad_asume_100_y_avisa():
+    fragmento = dict(_FRAGMENTO, contenido="Chicha morada: 400 kcal, 10 g proteína, 15 g grasa, 55 g carbohidratos.")
+    [c] = extraer_valores("chicha morada", [fragmento], None)
     assert c.kcal_por_100 == 400
     textos = " ".join(c.avisos)
     assert "100 g" in textos  # cantidad asumida
     assert "no cuadran" not in textos  # 40 + 220 + 135 = 395 ≈ 400
 
 
-def test_extraer_avisa_si_las_kcal_no_cuadran():
-    fragmento = dict(_FRAGMENTO, contenido="Por 100 g: 900 kcal, 10 g proteína, 1 g grasa, 5 g carbohidratos.")
-    modelo = _Modelo(
-        {"opciones": [{"fuente": 1, "cantidad": 100, "kcal": 900, "proteina": 10, "grasa": 1, "carbohidratos": 5}]}
-    )
-    [c] = extraer_valores("x", [fragmento], modelo)
+def test_avisa_si_las_kcal_no_cuadran():
+    fragmento = dict(_FRAGMENTO, contenido="Por 100 g de causa: 900 kcal, 10 g proteína, 1 g grasa, 5 g carbohidratos.")
+    [c] = extraer_valores("causa", [fragmento], None)
     assert any("no cuadran" in a for a in c.avisos)
-
-
-def test_extraer_modelo_que_no_responde_json():
-    with pytest.raises(BusquedaError):
-        extraer_valores("x", [_FRAGMENTO], _Modelo("esto no es json"))
 
 
 # --- web: Tavily --------------------------------------------------------
@@ -341,11 +386,89 @@ def test_tavily_errores_legibles(estado, texto):
         consultar_tavily("x", "k", session=_Sesion(_Resp(status=estado)))
 
 
-def test_web_sin_clave_o_sin_ia():
+def test_web_sin_clave_no_busca():
     with pytest.raises(BusquedaError, match="Tavily"):
         buscar_en_web("x", api_key=None, proveedor=_Modelo())
-    with pytest.raises(BusquedaError, match="proveedor de IA"):
-        buscar_en_web("x", api_key="k", proveedor=None)
+
+
+def test_web_sin_ia_funciona_con_el_lector():
+    sesion = _Sesion(
+        _Resp(
+            {
+                "results": [
+                    {
+                        "title": "Causa Limeña",
+                        "url": "https://nutriscan.app/es/causa-limena",
+                        # Formato real devuelto por Tavily en la prueba con el usuario.
+                        "content": "Causa Limeña: 350 calories, 40 g carbs, 18 g protein "
+                        "and 12 g fat per 1 Serving (~200g).",
+                    }
+                ]
+            }
+        )
+    )
+    [c] = buscar_en_web("causa limeña", api_key="k", proveedor=None, session=sesion)
+    assert c.kcal_por_100 == pytest.approx(175)  # 350 kcal / 200 g
+    assert c.proteina_g_por_100 == pytest.approx(9)
+    assert c.carbo_g_por_100 == pytest.approx(20)
+    assert c.grasa_g_por_100 == pytest.approx(6)
+
+
+@pytest.mark.parametrize(
+    ("texto", "esperado"),
+    [
+        ("Causa Limeña: 350 calories, 40 g carbs, 18 g protein and 12 g fat per 1 Serving (~200g).",
+         (350, 200, "g", 18, 12, 40)),
+        ("Por cada 100 g: 165 kcal; proteínas 4,2 g; grasas 6,1 g; carbohidratos 23 g.",
+         (165, 100, "g", 4.2, 6.1, 23)),
+        ("Por 100 g. Calorías: 120 · Proteína: 4,4 g · Grasa total: 1,9 g · Grasas saturadas: 0,2 g · Carbohidratos: 21,3 g",
+         (120, 100, "g", 4.4, 1.9, 21.3)),
+        # Etiqueta antes del valor: el «2 g» es de la proteína, no «2 g Total Fat».
+        ("Energy (kcal) 160 Protein 2 g Total Fat 14.7g Carbohydrates 8.5 g per 100g",
+         (160, 100, "g", 2, 14.7, 8.5)),
+        ("La chicha morada tiene 46 kcal por 100 ml y 11 g de carbohidratos.",
+         (46, 100, "ml", None, None, 11)),
+        ("Energía 1540 kJ / 368 kcal por 100 g", (368, 100, "g", None, None, None)),
+    ],
+)
+def test_lector_formatos_habituales(texto, esperado):
+    from app.search.lector import leer_valores
+
+    o = leer_valores("x", texto)
+    assert (o["kcal"], o["cantidad"], o["unidad"], o["proteina"], o["grasa"], o["carbohidratos"]) == esperado
+
+
+def test_web_quita_duplicados_del_mismo_sitio_e_invisibles():
+    contenido = "Causa Limeña: 350​ calories, 40 g carbs, 18 g protein and 12 g fat per 1 Serving (~200g)."
+    sesion = _Sesion(
+        _Resp(
+            {
+                "results": [
+                    {"title": "Causa", "url": "https://nutriscan.app/es/causa", "content": contenido},
+                    {"title": "Causa", "url": "https://nutriscan.app/en/causa", "content": contenido},
+                ]
+            }
+        )
+    )
+    res = buscar_en_web("causa limeña", api_key="k", proveedor=None, session=sesion)
+    assert len(res) == 1
+    assert "​" not in res[0].evidencia
+
+
+def test_lector_cita_corta_sin_menus_de_la_pagina():
+    from app.search.lector import leer_valores
+
+    menu = "Deutsch Français Italiano Русский Svenska Polski Português " * 4
+    o = leer_valores("causa", menu + "Causa Limeña: 350 calories, 40 g carbs, 18 g protein and 12 g fat.")
+    assert "350 calories" in o["cita"]
+    assert len(o["cita"]) < 280
+    assert o["cita"].count("Deutsch") <= 1  # no arrastra el menú entero
+
+
+def test_lector_sin_kcal_no_devuelve_nada():
+    from app.search.lector import leer_valores
+
+    assert leer_valores("causa", "Tiempo de preparación 40 minutos. Rinde 6 porciones.") is None
 
 
 # --- agregador -----------------------------------------------------------
@@ -399,7 +522,7 @@ def test_agregador_usa_consulta_en_del_modelo():
 
 def test_agregador_web_solo_si_se_pide_y_hay_clave_e_ia():
     claves = {"tavily": "tvly-1"}
-    buscador = _buscador(proveedor=_Modelo(), clave=claves.get)
+    buscador = _buscador(proveedor=None, clave=claves.get)  # sin IA también vale
     assert buscador.web_disponible() is True
     assert buscador.buscar("causa").web_usada is False  # no se pidió
     res = buscador.buscar("causa", web=True)
@@ -424,6 +547,18 @@ def test_agregador_web_reutiliza_la_busqueda_anterior():
     res = buscador.buscar("causa", web=True)
     assert sorted(llamadas) == ["off", "usda", "web"]  # USDA y OFF una sola vez
     assert [c.nombre for c in res.candidatos] == ["Web 1", "USDA 1", "OFF 1"]
+
+
+def test_agregador_muestra_los_avisos_de_la_web():
+    from app.search.web import ListaWeb
+
+    def web(t, **k):
+        lista = ListaWeb([_cand("Web 1", "ejemplo.pe")])
+        lista.avisos = ["La IA no pudo leer algunas páginas."]
+        return lista
+
+    res = _buscador(clave={"tavily": "k"}.get, web=web).buscar("causa", web=True)
+    assert "La IA no pudo leer algunas páginas." in res.avisos
 
 
 def test_agregador_respeta_fuentes_desactivadas():
@@ -512,9 +647,10 @@ def test_api_opciones_y_claves_de_busqueda(api, llavero):
     assert ("NutricionAgent", "api_key:tavily") in llavero.datos
     estado = _ok(api.estado_busqueda())
     assert estado["tavily_clave"] is True
-    # Con clave pero sin proveedor de IA («ninguno») la web sigue sin estar disponible.
-    assert estado["web_disponible"] is False
-    assert "proveedor de IA" in estado["motivo_web"]
+    # Sin proveedor de IA («ninguno») la web funciona igual con el lector sin IA.
+    assert estado["web_disponible"] is True
+    assert estado["web_con_ia"] is False
+    assert estado["motivo_web"] is None
 
     _ok(api.borrar_clave_busqueda("tavily"))
     assert _ok(api.estado_busqueda())["tavily_clave"] is False

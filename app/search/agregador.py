@@ -3,8 +3,9 @@
 Orden de confianza:
 1. USDA FoodData Central (genéricos) y Open Food Facts (productos), en
    paralelo. Son bases de datos estructuradas: los valores no pasan por la IA.
-2. La web (Tavily + extracción verificada con IA), solo si el usuario la pide
-   expresamente y hay clave y proveedor de IA. Consume la cuota del usuario,
+2. La web (Tavily + lector sin IA y, si hay proveedor, la IA para lo que el
+   lector no entienda; todo verificado), solo si el usuario la pide
+   expresamente y tiene su clave de Tavily. Consume la cuota del usuario,
    así que nunca se lanza sola.
 
 Si una fuente falla, las demás siguen y el fallo se informa como aviso.
@@ -83,11 +84,12 @@ class BuscadorAlimentos:
         self._cache: dict[tuple[str, bool], tuple[float, ResultadoBusqueda]] = {}
 
     def web_disponible(self) -> bool:
-        return bool(
-            self._opciones().web
-            and self._clave("tavily")
-            and self._proveedor is not None
-        )
+        # La IA no es obligatoria: el lector sin IA entiende los formatos
+        # habituales; con IA se leen además las páginas menos estructuradas.
+        return bool(self._opciones().web and self._clave("tavily"))
+
+    def web_con_ia(self) -> bool:
+        return self._proveedor is not None
 
     def motivo_web_no_disponible(self) -> Optional[str]:
         if not self._opciones().web:
@@ -96,11 +98,6 @@ class BuscadorAlimentos:
             return (
                 "Para buscar en la web pega tu API Key gratuita de Tavily en "
                 "Ajustes → Búsqueda."
-            )
-        if self._proveedor is None:
-            return (
-                "La búsqueda web necesita un proveedor de IA activo para leer "
-                "las páginas (Ajustes → Inteligencia artificial)."
             )
         return None
 
@@ -174,6 +171,8 @@ class BuscadorAlimentos:
             for nombre, futuro in futuros.items():
                 try:
                     por_fuente[nombre] = futuro.result()
+                    # La web avisa, p. ej., si la IA no pudo leer algunas páginas.
+                    resultado.avisos.extend(getattr(por_fuente[nombre], "avisos", []))
                 except BusquedaError as exc:
                     fallos += 1
                     resultado.avisos.append(str(exc))

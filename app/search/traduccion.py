@@ -9,11 +9,12 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import re
 import unicodedata
 from typing import Any, Optional
+
+from app.search.base import json_de_respuesta
 
 logger = logging.getLogger(__name__)
 
@@ -156,7 +157,8 @@ def traducir_a_ingles(texto: str, proveedor: Any = None) -> Optional[str]:
                 options={"temperature": 0},
                 timeout=30,
             )
-            en = str(json.loads(crudo).get("en") or "").strip()
+            datos = json_de_respuesta(crudo, "en") or {}
+            en = str(datos.get("en") or "").strip()
             # Debe parecer un nombre corto en inglés, no una frase con números.
             if en and len(en) <= 80 and re.fullmatch(r"[A-Za-z ,'()\-]+", en):
                 return en
