@@ -1,6 +1,6 @@
 # Estado de NutricionAgent
 
-Última actualización: 2026-12-11. `v0.1.0` publicada; `0.2.0` (app de escritorio) en `develop`, con la auditoría corregida y el logo integrado. 417 pruebas pasan.
+Última actualización: 2026-12-12. `v0.2.0` (app de escritorio) publicada en GitHub Releases, etiquetada sobre `develop`; `main` sigue en `v0.1.0`. 508 pruebas pasan.
 
 ## Entorno
 
@@ -115,7 +115,13 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
 
 - **10.6** — Prueba en máquina limpia (ver `docs/DISTRIBUCION.md`).
 
-## Versión 0.2.0 — App de escritorio (en `develop`)
+## Versión 0.2.0 — App de escritorio (publicada el 2026-12-12)
+
+Tag `v0.2.0` sobre `develop`, release en GitHub con
+`NutricionAgent-Setup-0.2.0.exe` (SHA256 en `docs/RELEASE.md`). Además de
+lo de abajo incluye: formularios simples con id automático, búsqueda en
+USDA, Open Food Facts y web (Tavily), conversación persistente y memoria
+del asistente (últimos 6 turnos y botón «Registrar … hoy»).
 
 - `app/desktop.py`: ventana nativa con pywebview que carga la SPA de
   `app/web/dist`. `app/desktop_api.py` expone el backend a la interfaz.
@@ -184,7 +190,9 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 
 ## Git
 
-- `main`: versiones publicadas (`v0.1.0`).
+- `main`: `v0.1.0`. La `v0.2.0` se etiquetó sobre `develop`; falta
+  fusionar `develop` en `main` (por pull request) si se quiere que `main`
+  refleje la última versión.
 - `develop`: integración. Las ramas `feat/*`, `fix/*` y `docs/*` salen de
   `develop` y vuelven con `--no-ff` (o por pull request).
 - Commits en español, con un título corto (`tipo(ámbito): resumen`) y una
@@ -210,6 +218,16 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
   `actividad_dia`. Restaurado. Ambos coexisten en el frontmatter.
 - **`test_balance_calculado` y `test_flujo_completo`** esperaban
   `CALCULADO` con actividad habitual. Actualizados a `PARCIAL`.
+
+## Ideas para la 0.3.0 (sin empezar)
+
+- Hoy: un solo selector de alimentos con búsqueda al escribir.
+- Ofrecer unidades (unidad, porción) solo si el alimento tiene
+  `peso_referencia_g`.
+- Quitar el botón «Columnas» y unir pestañas de Ajustes.
+- Botones de sugerencia en el asistente.
+- Tablas peruanas del INS/CENAN como fuente (revisar antes la licencia).
+- Lint pendiente: `B905` en `app/core/reports.py:44`.
 
 ## Próximos pasos tras Fase 10
 

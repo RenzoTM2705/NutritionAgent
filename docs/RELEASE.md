@@ -1,104 +1,72 @@
 
-# NutricionAgent v0.1.0
+# NutricionAgent v0.2.0
 
-Primera versión pública de **NutricionAgent**, un asistente nutricional local con inteligencia artificial, memoria basada en Markdown y cálculos deterministas.
+NutricionAgent pasa a ser una **app de escritorio** con interfaz propia, proveedores de IA intercambiables, búsqueda de valores nutricionales en internet y un asistente que recuerda la conversación.
 
-## Cambios
+## Novedades
 
-- Asistente de configuración inicial guiado (perfil, objetivos y actividad).
-- Agente conversacional local con Ollama (modelo intercambiable).
-- Registro diario de comidas con cálculo de kcal y macronutrientes.
-- Alta de alimentos y edición de ítems mediante conversación.
-- Registro de actividad diaria y balance energético utilizando actividad real.
-- Generación de reportes diarios, semanales y mensuales en Markdown.
-- Bóveda Markdown compatible con Obsidian (opcional).
-- Ejecutable para Windows mediante PyInstaller e instalador mediante Inno Setup.
-- Datos del usuario almacenados en `%LOCALAPPDATA%\NutricionAgent\`, independientes del ejecutable.
+- **App de escritorio** (React sobre pywebview) con las vistas Hoy, Registro, Alimentos, Recetas, Asistente y Ajustes, en tema claro y oscuro. Se abre sin ventana de consola.
+- **IA a elegir desde Ajustes:** Ollama (local), cualquier API compatible con OpenAI (basta con pegar la API Key; la app detecta el proveedor) o **Solo memoria**, sin IA.
+- **API Key segura:** se guarda en el Administrador de credenciales de Windows, no en archivos.
+- **Buscar alimentos en internet**, desde el formulario o pidiéndoselo al asistente:
+  - **USDA FoodData Central** para alimentos genéricos (funciona sin clave).
+  - **Open Food Facts** para productos envasados.
+  - **Web con Tavily** (clave gratuita, 1000 búsquedas al mes), solo cuando lo pides. Cada número debe aparecer literalmente en la página y cada opción muestra la cita y el enlace.
+- **Memoria del asistente:** entiende «agrégalos», «eso» o «lo mismo». Si al buscar dices cuánto comiste («188 g de huevos revueltos»), tras guardar el alimento aparece el botón **Registrar 188 g … hoy**.
+- **Formularios más simples:** el ID se genera solo y los valores pueden escribirse para cualquier cantidad, tal como vienen en la etiqueta («30 g: 150 kcal»); la app los convierte a 100 g.
+- La conversación con el asistente se mantiene al cambiar de pestaña.
+- Confirmaciones con el estilo de la app y avisos legibles en modo oscuro.
+
+La lista completa está en [`docs/CHANGELOG.md`](https://github.com/RenzoTM2705/NutricionAgent/blob/v0.2.0/docs/CHANGELOG.md).
 
 ## Instalación
 
-1. Descarga `NutricionAgent-Setup-0.1.0.exe` desde los assets de esta release.
-2. Ejecuta el instalador.
-3. Por defecto, se instala en `%LOCALAPPDATA%\Programs\NutricionAgent\`, aunque puedes cambiar la carpeta.
-4. Si no tienes Ollama, instálalo desde: https://ollama.com/download/windows
-5. Descarga el modelo recomendado ejecutando el siguiente comando en PowerShell:
+1. Descarga `NutricionAgent-Setup-0.2.0.exe` desde los assets de esta release.
+2. Ejecútalo. Por defecto se instala en `%LOCALAPPDATA%\Programs\NutricionAgent\` (sin permisos de administrador); puedes elegir otra carpeta.
+3. Abre NutricionAgent desde el Menú Inicio y completa tu perfil en **Ajustes**.
+4. En **Ajustes → Inteligencia artificial** elige el proveedor: Ollama (`https://ollama.com/download/windows`), una API remota o Solo memoria.
 
-   ollama pull qwen3:4b-instruct-2507-q4_K_M
-
-6. Abre NutricionAgent desde el Menú Inicio o el escritorio y completa el asistente de configuración inicial.
+**Actualizar desde la 0.1.0:** ejecuta el instalador nuevo; usa la misma carpeta y **conserva tus datos**.
 
 ## Dónde están tus datos
 
-- **Datos del usuario:** `%LOCALAPPDATA%\NutricionAgent\data\vault\` (bóveda Markdown).
-- **Configuración:** `%LOCALAPPDATA%\NutricionAgent\.env`.
+- **Bóveda Markdown:** `%LOCALAPPDATA%\NutricionAgent\data\vault\`.
 - **Backups:** `%LOCALAPPDATA%\NutricionAgent\data\backups\`.
+- **Ajustes:** `%LOCALAPPDATA%\NutricionAgent\settings.json` y `.env`.
+- **Claves** (IA, USDA, Tavily): Administrador de credenciales de Windows.
 
-Al desinstalar la aplicación, el instalador preguntará si deseas eliminar también tus datos. Por defecto, se conservan.
-
-## Modo «Solo memoria»
-
-Si Ollama no está instalado o no responde, la aplicación ofrece continuar sin IA.
-
-En este modo puedes:
-
-- Registrar comidas.
-- Registrar actividad física.
-- Consultar cálculos de calorías y macronutrientes.
-- Mantener tus registros y datos locales.
-
-Los cálculos nutricionales y energéticos funcionan independientemente de la IA. Cuando instales Ollama, podrás habilitar nuevamente el agente conversacional.
+Al desinstalar, el instalador pregunta si borrar los datos. Por defecto se conservan.
 
 ## Requisitos
 
-- Windows 10/11 (x64).
-- Ollama 0.40 o superior.
-- Un modelo compatible con Ollama.
-- Modelo recomendado: `qwen3:4b-instruct-2507-q4_K_M`.
-- 4 GB de VRAM recomendados para el modelo predeterminado.
-
-**Nota:** El modo «Solo memoria» está disponible si Ollama no está instalado o no se encuentra operativo.
+- Windows 10/11 (x64), con Microsoft Edge WebView2 (viene de serie).
+- Para la IA local: Ollama 0.40 o superior y un modelo compatible (recomendado: `qwen3:4b-instruct-2507-q4_K_M`, unos 4 GB de VRAM).
+- Para la búsqueda: conexión a internet. Sin conexión, la app sigue funcionando y los valores se escriben a mano.
 
 ## SHA256
 
-Para verificar la integridad del instalador, utiliza el siguiente hash:
+`NutricionAgent-Setup-0.2.0.exe`:
 
-`7C0017885C746D2882D2570AC5139DFDA398C9358162748B15466FB42BCA99BC`
+`AFABDA99A561F1C387D97D382EE4E8CD21C3A755FD2C0D02E0C40C645200C7CE`
+
+En PowerShell: `(Get-FileHash .\NutricionAgent-Setup-0.2.0.exe -Algorithm SHA256).Hash`
 
 ## Pendiente para futuras versiones
 
-- Firma de código mediante certificado comercial.
-- Sistema de actualización automática (Auto-update).
+- Firma de código con certificado comercial.
+- Actualización automática.
 - Distribución para Linux y macOS.
 
 ---
 
-# Flujo completo para publicar la versión 0.1.0
+# Cómo se publica una versión
 
-1. **Commit de Fase 10:** confirmar los cambios finales y realizar push de `feat/distribucion`.
+1. Alinear la versión en `app/__init__.py`, `desktop/package.json` e `installer.iss` (`MyAppVersion`), y poner la fecha en `docs/CHANGELOG.md`.
+2. Compilar la interfaz: `npm run build` en `desktop/`.
+3. Generar el ejecutable: `.\.venv\Scripts\pyinstaller.exe --noconfirm --clean nutricionagent.spec`.
+4. Generar el instalador: `ISCC.exe installer.iss` → `dist\NutricionAgent-Setup-X.Y.Z.exe`.
+5. Calcular el SHA256 con `Get-FileHash` y copiarlo en este documento.
+6. Crear el tag anotado `vX.Y.Z` y subirlo (`git push origin vX.Y.Z`).
+7. Crear la release en GitHub con el tag, el título `NutricionAgent vX.Y.Z`, la primera parte de este documento como descripción y el instalador como asset.
 
-2. **Merge a develop y main:** integrar los cambios en ambas ramas y realizar sus respectivos push.
-
-3. **Crear el tag de versión:** crear el tag `v0.1.0` sobre `main` y subirlo al repositorio remoto.
-
-   Comandos:
-   
-   - `git checkout main`
-   - `git pull origin main`
-   - `git tag v0.1.0`
-   - `git push origin v0.1.0`
-
-4. **Generar el instalador:** si todavía no existe, generar el ejecutable en `dist\NutricionAgent-Setup-0.1.0.exe`.
-
-5. **Calcular el SHA256:** ejecutar en PowerShell:
-
-   `(Get-FileHash "dist\NutricionAgent-Setup-0.1.0.exe" -Algorithm SHA256).Hash`
-
-6. **Actualizar la release:** reemplazar `<hash>` por el SHA256 obtenido.
-
-7. **Preparar la release en GitHub:**
-   - Etiqueta: `v0.1.0`.
-   - Título: `NutricionAgent v0.1.0`.
-   - Descripción: utilizar el contenido de esta documentación.
-   - Asset: adjuntar `NutricionAgent-Setup-0.1.0.exe`.
-
-8. **Publicar la release:** verificar que el instalador esté adjunto, que el hash sea correcto y publicar la primera versión pública de NutricionAgent.
+La `v0.1.0` se etiquetó sobre `main`. La `v0.2.0` se etiquetó sobre `develop` (`main` sigue en la 0.1.0 hasta que se fusione `develop` en `main`).

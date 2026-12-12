@@ -2,7 +2,7 @@
 
 Todas las versiones notables de NutricionAgent.
 
-## [0.2.0] - Sin publicar (rama `develop`)
+## [0.2.0] - 2026-12-12
 
 ### Añadido
 
