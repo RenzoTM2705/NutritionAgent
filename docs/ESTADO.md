@@ -1,6 +1,6 @@
 # Estado de NutricionAgent
 
-Última actualización: 2026-12-12. `v0.2.0` (app de escritorio) publicada en GitHub Releases, etiquetada sobre `develop`; `main` sigue en `v0.1.0`. 508 pruebas pasan.
+Última actualización: 2026-12-12. `v0.2.0` (app de escritorio) publicada en GitHub Releases y fusionada en `main`. 508 pruebas pasan.
 
 ## Entorno
 
@@ -190,9 +190,8 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 
 ## Git
 
-- `main`: `v0.1.0`. La `v0.2.0` se etiquetó sobre `develop`; falta
-  fusionar `develop` en `main` (por pull request) si se quiere que `main`
-  refleje la última versión.
+- `main`: versiones publicadas (`v0.1.0`, `v0.2.0`). Se actualiza
+  fusionando `develop` por pull request al publicar.
 - `develop`: integración. Las ramas `feat/*`, `fix/*` y `docs/*` salen de
   `develop` y vuelven con `--no-ff` (o por pull request).
 - Commits en español, con un título corto (`tipo(ámbito): resumen`) y una
