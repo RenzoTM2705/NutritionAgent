@@ -330,12 +330,25 @@ export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hech
             className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900"
           >
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
-                {c.nombre}
-                {c.marca ? (
-                  <span className="font-normal text-slate-500 dark:text-slate-400"> · {c.marca}</span>
-                ) : null}
+              <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
+                <span className="truncate">
+                  {c.nombre}
+                  {c.marca ? (
+                    <span className="font-normal text-slate-500 dark:text-slate-400"> · {c.marca}</span>
+                  ) : null}
+                </span>
+                <Pill
+                  tone={c.confianza === "web" ? "amber" : c.fuente?.startsWith("USDA") ? "brand" : "slate"}
+                  className="shrink-0 !px-2 !py-0.5 text-[10px]"
+                >
+                  {c.confianza === "web" ? `Web · ${c.fuente}` : c.fuente?.startsWith("USDA") ? "USDA" : c.fuente}
+                </Pill>
               </p>
+              {c.nombre_es && c.nombre_es !== c.nombre ? (
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Se guardará como «{c.nombre_es}»
+                </p>
+              ) : null}
               <p className="mt-0.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
                 <span className="font-semibold text-slate-700 dark:text-slate-200">
                   {fmtValor(c.kcal_por_100, 0)} kcal
@@ -343,6 +356,21 @@ export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hech
                 · P {fmtValor(c.proteina_g_por_100)} · G {fmtValor(c.grasa_g_por_100)} · C{" "}
                 {fmtValor(c.carbo_g_por_100)} — por 100 {c.unidad_base === "ml" ? "ml" : "g"}
               </p>
+              {c.evidencia ? (
+                <blockquote className="mt-1.5 border-l-2 border-amber-400 pl-2 text-[11px] italic text-slate-600 dark:border-amber-500 dark:text-slate-300">
+                  “{c.evidencia}”
+                </blockquote>
+              ) : null}
+              {c.avisos?.length ? (
+                <ul className="mt-1 space-y-0.5 text-[11px] text-amber-800 dark:text-amber-200">
+                  {c.avisos.map((a) => (
+                    <li key={a} className="flex items-start gap-1">
+                      <Icon name="alerta" size={12} className="mt-0.5 shrink-0" />
+                      {a}
+                    </li>
+                  ))}
+                </ul>
+              ) : null}
             </div>
             {c.url ? (
               <a
@@ -368,6 +396,42 @@ export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hech
         );
       })}
     </ul>
+  );
+}
+
+/**
+ * Avisos por fuente (USDA sin traducción, una fuente caída…) y el botón para
+ * ampliar la búsqueda a la web, que solo se ofrece si está configurada.
+ */
+export function PieBusqueda({ resultado, onBuscarWeb, buscandoWeb = false }) {
+  if (!resultado) return null;
+  const { avisos = [], web_disponible: webDisponible, web_usada: webUsada } = resultado;
+  return (
+    <div className="space-y-2">
+      {avisos.length ? (
+        <ul className="space-y-1 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-100">
+          {avisos.map((a) => (
+            <li key={a} className="flex items-start gap-1.5">
+              <Icon name="alerta" size={13} className="mt-0.5 shrink-0" />
+              {a}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {!webUsada && onBuscarWeb ? (
+        webDisponible ? (
+          <button type="button" className="btn-ghost" onClick={onBuscarWeb} disabled={buscandoWeb}>
+            {buscandoWeb ? <Spinner /> : <Icon name="search" size={15} />}
+            Buscar también en la web
+          </button>
+        ) : (
+          <p className="text-[11px] text-slate-500 dark:text-slate-400">
+            ¿No está? Para buscar en la web configura tu clave gratuita de Tavily
+            en Ajustes → Búsqueda.
+          </p>
+        )
+      ) : null}
+    </div>
   );
 }
 

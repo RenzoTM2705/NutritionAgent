@@ -5,6 +5,7 @@ import {
   ErrorBox,
   Icon,
   ListaCandidatos,
+  PieBusqueda,
   SectionHeader,
   Spinner,
   useConfirmar,
@@ -34,6 +35,7 @@ export default function Chat({ conversacion }) {
     confirmar,
     cancelar,
     guardarCandidato,
+    buscarEnWeb,
     limpiar,
   } = conversacion;
   const confirmarModal = useConfirmar();
@@ -102,6 +104,8 @@ export default function Chat({ conversacion }) {
                 onGuardar={guardarCandidato}
                 guardados={guardados}
                 guardando={guardandoClave}
+                onBuscarWeb={buscarEnWeb}
+                ocupado={enviando}
               />
             ))
           )}
@@ -189,7 +193,7 @@ export default function Chat({ conversacion }) {
   );
 }
 
-function Burbuja({ mensaje, onGuardar, guardados, guardando }) {
+function Burbuja({ mensaje, onGuardar, guardados, guardando, onBuscarWeb, ocupado }) {
   if (mensaje.rol === "sistema") {
     return (
       <p className="text-center text-xs text-slate-400 dark:text-slate-500">
@@ -232,8 +236,18 @@ function Burbuja({ mensaje, onGuardar, guardados, guardando }) {
               }
             />
             <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-              Datos de Open Food Facts. Revisa que coincidan con tu producto.
+              Valores por 100 g o 100 ml. Revisa que coincidan con tu alimento.
             </p>
+          </div>
+        ) : null}
+        {mensaje.busqueda ? (
+          <div className="mt-2.5">
+            <PieBusqueda
+              resultado={mensaje.busqueda}
+              onBuscarWeb={
+                ocupado ? undefined : () => onBuscarWeb(mensaje.busqueda.consulta)
+              }
+            />
           </div>
         ) : null}
       </div>

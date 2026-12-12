@@ -53,6 +53,9 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
         candidatos: resultado.datos?.candidatos?.length
           ? resultado.datos.candidatos
           : null,
+        // Avisos por fuente y si se puede ampliar a la web.
+        busqueda:
+          resultado.operacion?.tipo === "buscar_alimento" ? resultado.datos : null,
       });
       if (resultado.requiere_confirmacion && resultado.operacion) {
         setPendiente(resultado);
@@ -112,6 +115,37 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     }
   }, [diaHoy, notify, pendiente, recibirResultado]);
 
+  // «Buscar también en la web» desde una respuesta del asistente. No pasa por
+  // el modelo: llama directamente a la búsqueda (USDA y OFF salen de caché).
+  const buscarEnWeb = useCallback(
+    async (consulta) => {
+      if (enviando || !consulta) return;
+      const actual = sesion.current;
+      setEnviando(true);
+      try {
+        const datos = await call("buscar_alimento_internet", consulta, true);
+        if (actual !== sesion.current) return;
+        // Solo lo nuevo: USDA y Open Food Facts ya están en el mensaje anterior.
+        const web = (datos.candidatos || []).filter((c) => c.confianza === "web");
+        agregar({
+          rol: "bot",
+          texto: web.length
+            ? `Encontré ${web.length} opción(es) en la web para «${consulta}». Revisa la cita de cada una antes de guardarla.`
+            : `No encontré valores fiables de «${consulta}» en la web.`,
+          candidatos: web.length ? web : null,
+          busqueda: datos,
+        });
+        avisarSiFuera("El asistente respondió.");
+      } catch (e) {
+        if (actual !== sesion.current) return;
+        agregar({ rol: "bot", texto: e.message, error: true });
+      } finally {
+        if (actual === sesion.current) setEnviando(false);
+      }
+    },
+    [agregar, avisarSiFuera, enviando],
+  );
+
   const cancelar = useCallback(() => {
     setPendiente(null);
     agregar({ rol: "sistema", texto: "Acción cancelada." });
@@ -123,7 +157,8 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
       setGuardandoClave(clave);
       try {
         const alimento = await call("guardar_alimento", {
-          nombre: c.nombre,
+          // USDA viene en inglés: se guarda con el nombre en español.
+          nombre: c.nombre_es || c.nombre,
           unidad_base: c.unidad_base,
           kcal_por_100: c.kcal_por_100,
           proteina_g_por_100: c.proteina_g_por_100,
@@ -175,6 +210,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     confirmar,
     cancelar,
     guardarCandidato,
+    buscarEnWeb,
     limpiar,
   };
 }

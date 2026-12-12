@@ -411,6 +411,21 @@ def test_agregador_web_solo_si_se_pide_y_hay_clave_e_ia():
     assert "Tavily" in " ".join(sin_clave.avisos)
 
 
+def test_agregador_web_reutiliza_la_busqueda_anterior():
+    llamadas = []
+    buscador = _buscador(
+        proveedor=_Modelo(),
+        clave={"tavily": "k"}.get,
+        off=lambda t: llamadas.append("off") or [_cand("OFF 1")],
+        usda=lambda en, **k: llamadas.append("usda") or [_cand("USDA 1", "USDA")],
+        web=lambda t, **k: llamadas.append("web") or [_cand("Web 1", "ejemplo.pe")],
+    )
+    buscador.buscar("causa")
+    res = buscador.buscar("causa", web=True)
+    assert sorted(llamadas) == ["off", "usda", "web"]  # USDA y OFF una sola vez
+    assert [c.nombre for c in res.candidatos] == ["Web 1", "USDA 1", "OFF 1"]
+
+
 def test_agregador_respeta_fuentes_desactivadas():
     opciones = OpcionesBusqueda(open_food_facts=False, usda=True, web=False)
     res = _buscador(opciones=lambda: opciones).buscar("arroz")

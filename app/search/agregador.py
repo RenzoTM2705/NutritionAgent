@@ -123,7 +123,18 @@ class BuscadorAlimentos:
         resultado = ResultadoBusqueda(consulta=texto, web_disponible=self.web_disponible())
         tareas: dict[str, Callable[[], list[CandidatoAlimento]]] = {}
 
-        if opciones.usda:
+        # «Buscar también en la web» tras una búsqueda normal: se reutilizan
+        # los resultados de USDA y Open Food Facts y solo se consulta la web.
+        previo = self._cache.get((texto.casefold(), False)) if web else None
+        if previo and time.monotonic() - previo[0] < _TTL_CACHE_S:
+            por_fuente_previa: dict[str, list[CandidatoAlimento]] = {}
+            for c in previo[1].candidatos:
+                fuente = "USDA" if c.fuente.startswith("USDA") else "Open Food Facts"
+                por_fuente_previa.setdefault(fuente, []).append(c)
+        else:
+            por_fuente_previa = {}
+
+        if opciones.usda and not por_fuente_previa:
             en = (consulta_en or "").strip() or self._traducir(texto, self._proveedor)
             if en:
                 nombre_es = texto[:1].upper() + texto[1:]
@@ -135,7 +146,7 @@ class BuscadorAlimentos:
                     f"USDA se omitió: no se pudo traducir «{texto}» al inglés. "
                     "Escríbelo en inglés o activa un proveedor de IA."
                 )
-        if opciones.open_food_facts:
+        if opciones.open_food_facts and not por_fuente_previa:
             tareas["Open Food Facts"] = lambda: self._off(texto)
         if web:
             motivo = self.motivo_web_no_disponible()
@@ -147,11 +158,16 @@ class BuscadorAlimentos:
                     texto, api_key=self._clave("tavily"), proveedor=self._proveedor
                 )
         if not tareas:
+            if por_fuente_previa:  # web pedida pero no disponible
+                resultado.candidatos = _intercalar(
+                    [por_fuente_previa.get(n, []) for n in ("USDA", "Open Food Facts")]
+                )
+                return resultado
             if resultado.avisos:
                 raise BusquedaError(" ".join(resultado.avisos))
             raise BusquedaError("Activa al menos una fuente en Ajustes → Búsqueda.")
 
-        por_fuente: dict[str, list[CandidatoAlimento]] = {}
+        por_fuente: dict[str, list[CandidatoAlimento]] = dict(por_fuente_previa)
         fallos = 0
         with ThreadPoolExecutor(max_workers=len(tareas)) as pool:
             futuros = {nombre: pool.submit(fn) for nombre, fn in tareas.items()}
