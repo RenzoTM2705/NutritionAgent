@@ -134,6 +134,9 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
     clásico como respaldo.
   - `traduccion.py`: traducción con la IA o con el diccionario.
   - `web.py`: Tavily más la extracción verificada.
+  - `lector.py`: lector sin IA de los formatos habituales de las fichas
+    nutricionales. Va antes que la IA, que solo lee lo que el lector no
+    entendió.
   - `agregador.py` (`BuscadorAlimentos`): consulta las fuentes en
     paralelo, da avisos por fuente y guarda una caché de 10 minutos.
   - `base.py`: tipos comunes.
@@ -164,7 +167,7 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - Todo vive en la bóveda. Desde 0.2.0, la única consulta externa es la
   búsqueda de alimentos, y solo cuando el usuario la pide. Va primero a
   USDA FoodData Central y Open Food Facts; la web (Tavily) solo con petición
-  expresa, clave propia y proveedor de IA. El resultado no se guarda hasta
+  expresa y clave propia (la IA es opcional). El resultado no se guarda hasta
   que el usuario elige una opción.
 - El modelo nunca escribe valores nutricionales de memoria. En la web los
   extrae de páginas reales, pero cada número tiene que aparecer en el texto

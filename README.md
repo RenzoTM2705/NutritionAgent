@@ -37,7 +37,7 @@ Pendiente: probar la instalación completa en una máquina limpia. El historial 
 | Permisos | Ninguno especial: el instalador funciona sin administrador. |
 | Asistente de IA (opcional) | Una de estas opciones:<br>• **Ollama** 0.40 o superior con un modelo descargado. Recomendado: `qwen3:4b-instruct-2507-q4_K_M` (unos 2.5 GB de disco y 4 GB de VRAM recomendados).<br>• Una **API compatible con OpenAI** (OpenAI, OpenRouter, Groq, NVIDIA, Gemini…) con tu API Key.<br>• Ninguna: el modo **Solo memoria** registra y calcula igual, sin asistente. |
 | Internet (opcional) | Solo para una API remota y para **buscar alimentos** (USDA, Open Food Facts y, si la activas, la web). El resto funciona sin conexión. |
-| Claves de búsqueda (opcionales, gratuitas) | **USDA**: sin clave funciona con un límite bajo. **Tavily**: necesaria solo para buscar en la web, y además requiere un proveedor de IA. Ver [Buscar alimentos en internet](#buscar-alimentos-en-internet). |
+| Claves de búsqueda (opcionales, gratuitas) | **USDA**: sin clave funciona con un límite bajo. **Tavily**: necesaria solo para buscar en la web; un proveedor de IA es opcional y amplía lo que se puede leer. Ver [Buscar alimentos en internet](#buscar-alimentos-en-internet). |
 
 ### Para desarrollar
 
@@ -146,8 +146,14 @@ USDA y Open Food Facts se consultan **a la vez**. La web solo se usa cuando la p
 **Por qué la IA no busca por su cuenta.** Un modelo, sobre todo uno pequeño y local, puede inventar números. Por eso:
 
 - Con USDA y Open Food Facts la IA no interviene: los valores salen tal cual de la base de datos.
-- En la web, la IA lee los fragmentos de las páginas, pero la app **comprueba que cada número aparezca literalmente en el texto**. También comprueba que la cantidad de referencia (por ejemplo, 250 g) esté en la página y hace ella misma la conversión a 100 g. Si las kcal no cuadran con 4·proteína + 4·carbohidratos + 9·grasa, la opción lleva un aviso. Cada opción web muestra la cita y el enlace.
-- La búsqueda web necesita la clave de Tavily **y** un proveedor de IA activo.
+- En la web, la lectura tiene dos pasos:
+  1. **Un lector sin IA** reconoce los formatos habituales de las fichas nutricionales, en español e inglés. Por ejemplo, «350 calories, 40 g carbs, 18 g protein and 12 g fat per 1 Serving (~200g)» o «Por cada 100 g: 165 kcal; proteínas 4,2 g…».
+  2. **Si tienes un proveedor de IA**, el modelo lee solo las páginas que el lector no entendió, recortadas a las frases con números.
+
+  Venga de donde venga cada valor, la app **comprueba que cada número aparezca literalmente en el texto** y que la cantidad de referencia (por ejemplo, 250 g) esté en la página, y hace ella misma la conversión a 100 g. Si las kcal no cuadran con 4·proteína + 4·carbohidratos + 9·grasa, la opción lleva un aviso. Cada opción web muestra la cita y el enlace, y se quitan los duplicados de un mismo sitio.
+- La búsqueda web solo necesita la clave de Tavily. Sin proveedor de IA (modo Solo memoria) funciona con el lector; con IA encuentra más.
+
+**Si aparece «el modelo no devolvió los datos en JSON».** Pasa con los modelos de *razonamiento* (por ejemplo, `nvidia/nemotron-3-ultra` en OpenRouter): escriben su razonamiento antes de responder y pueden agotar el límite de tokens sin llegar a dar el JSON. La app ya les pide una respuesta directa y les da más margen. Si aun así pasa, sigues viendo lo que leyó el lector sin IA, con un aviso. Para leer más páginas, elige en **Ajustes → Inteligencia artificial** un modelo que no sea de razonamiento.
 
 **¿Y Google?** Su API de búsqueda está cerrada a clientes nuevos y deja de funcionar el 1 de enero de 2027, y extraer sus resultados de otra forma incumple sus condiciones. Por eso la app usa Tavily.
 
