@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { call } from "../api.js";
+import { useEffect, useRef } from "react";
 import { cx } from "../utils.js";
 import {
   Empty,
@@ -8,6 +7,7 @@ import {
   ListaCandidatos,
   SectionHeader,
   Spinner,
+  useConfirmar,
 } from "../ui.jsx";
 
 const SUGERENCIAS = [
@@ -18,127 +18,63 @@ const SUGERENCIAS = [
   "Borré el último item",
 ];
 
-export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
-  const [mensajes, setMensajes] = useState([]);
-  const [texto, setTexto] = useState("");
-  const [enviando, setEnviando] = useState(false);
-  const [pendiente, setPendiente] = useState(null);
-  const [error, setError] = useState("");
+// La conversación vive en App (useConversacion): esta vista solo la pinta.
+// Así, cambiar de pestaña no corta la petición en curso ni borra el chat.
+export default function Chat({ conversacion }) {
+  const {
+    mensajes,
+    texto,
+    setTexto,
+    enviando,
+    pendiente,
+    error,
+    guardados,
+    guardandoClave,
+    enviar,
+    confirmar,
+    cancelar,
+    guardarCandidato,
+    limpiar,
+  } = conversacion;
+  const confirmarModal = useConfirmar();
   const fin = useRef(null);
 
   useEffect(() => {
     fin.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [mensajes, pendiente, enviando]);
 
-  const agregar = useCallback((mensaje) => {
-    setMensajes((m) => [...m, { id: Date.now() + Math.random(), ...mensaje }]);
-  }, []);
-
-  const recibirResultado = useCallback(
-    (resultado) => {
-      agregar({
-        rol: "bot",
-        texto: resultado.mensaje || "(sin mensaje)",
-        cambio: resultado.cambio,
-        error: resultado.error === "busqueda",
-        candidatos: resultado.datos?.candidatos?.length
-          ? resultado.datos.candidatos
-          : null,
-      });
-      if (resultado.requiere_confirmacion && resultado.operacion) {
-        setPendiente(resultado);
-      }
-      if (resultado.cambio) onRefresh?.();
-    },
-    [agregar, onRefresh],
-  );
-
-  const enviar = useCallback(
-    async (mensaje) => {
-      const limpio = (mensaje ?? texto).trim();
-      if (!limpio || enviando) return;
-      setError("");
-      setTexto("");
-      setPendiente(null);
-      agregar({ rol: "user", texto: limpio });
-      setEnviando(true);
-      try {
-        const data = await call("responder", limpio, diaHoy);
-        recibirResultado(data.resultado);
-      } catch (e) {
-        setError(e.message);
-        agregar({
-          rol: "bot",
-          texto: e.message,
-          error: true,
-        });
-      } finally {
-        setEnviando(false);
-      }
-    },
-    [agregar, diaHoy, enviando, recibirResultado, texto],
-  );
-
-  const confirmar = useCallback(async () => {
-    if (!pendiente) return;
-    setEnviando(true);
-    setError("");
-    try {
-      const data = await call("confirmar", pendiente.operacion, diaHoy);
-      setPendiente(null);
-      recibirResultado(data.resultado);
-    } catch (e) {
-      setError(e.message);
-      notify(e.message, "error");
-    } finally {
-      setEnviando(false);
-    }
-  }, [diaHoy, notify, pendiente, recibirResultado]);
-
-  const cancelar = useCallback(() => {
-    setPendiente(null);
-    agregar({ rol: "sistema", texto: "Acción cancelada." });
-  }, [agregar]);
-
-  // Guarda una opción de la búsqueda en internet como alimento nuevo.
-  const [guardados, setGuardados] = useState([]);
-  const [guardandoClave, setGuardandoClave] = useState(null);
-  const guardarCandidato = useCallback(
-    async (c, clave) => {
-      setGuardandoClave(clave);
-      try {
-        const alimento = await call("guardar_alimento", {
-          nombre: c.nombre,
-          unidad_base: c.unidad_base,
-          kcal_por_100: c.kcal_por_100,
-          proteina_g_por_100: c.proteina_g_por_100,
-          grasa_g_por_100: c.grasa_g_por_100,
-          carbo_g_por_100: c.carbo_g_por_100,
-          notas: c.notas,
-        });
-        setGuardados((g) => [...g, clave]);
-        agregar({
-          rol: "sistema",
-          texto: `«${alimento.nombre}» guardado en tus alimentos. Ya puedes registrarlo, por ejemplo: “comí 100 g de ${alimento.nombre.toLowerCase()}”.`,
-        });
-        // onRefresh avisa «Datos actualizados»; el aviso concreto va después
-        // para que sea el que se vea.
-        onRefresh?.();
-        notify(`«${alimento.nombre}» guardado`);
-      } catch (e) {
-        notify(e.message, "error");
-      } finally {
-        setGuardandoClave(null);
-      }
-    },
-    [agregar, notify, onRefresh],
-  );
+  const pedirLimpieza = async () => {
+    if (enviando) return;
+    const ok = await confirmarModal({
+      titulo: "Limpiar conversación",
+      mensaje:
+        "Se borrarán los mensajes de esta conversación. Tus registros y alimentos no cambian.",
+      accion: "Limpiar",
+      peligro: true,
+    });
+    if (ok) limpiar();
+  };
 
   return (
     <div className="flex h-[calc(100vh-10.5rem)] min-h-[360px] flex-col space-y-3">
       <SectionHeader
         title="Asistente"
-        subtitle="Habla en lenguaje natural. Las acciones sensibles piden confirmación."
+        subtitle="Habla en lenguaje natural. La conversación se mantiene aunque cambies de pestaña."
+        actions={
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={pedirLimpieza}
+            disabled={enviando || mensajes.length === 0}
+            title={
+              enviando
+                ? "Espera a que el asistente termine de responder"
+                : "Borrar los mensajes de esta conversación"
+            }
+          >
+            <Icon name="trash" size={16} /> Limpiar conversación
+          </button>
+        }
       />
 
       {error ? <ErrorBox>{error}</ErrorBox> : null}
@@ -172,7 +108,8 @@ export default function Chat({ refreshKey, notify, onRefresh, diaHoy }) {
 
           {enviando ? (
             <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-              <Spinner className="text-brand-500" /> Pensando…
+              <Spinner className="text-brand-500" /> Pensando… puedes cambiar de
+              pestaña, la respuesta te esperará aquí.
             </div>
           ) : null}
 

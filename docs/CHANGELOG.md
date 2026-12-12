@@ -19,6 +19,8 @@ Todas las versiones notables de NutricionAgent.
 
 - Formularios de alimentos y recetas más simples: ya no se pide un ID (se genera a partir del nombre) y el de alimentos deja de pedir marca, fuente y datos extra; esa información puede ir en notas. Los alimentos que ya tenían esos datos los conservan.
 - Antes de crear un alimento o una receta con un nombre repetido, la app pregunta.
+- La conversación con el asistente se mantiene al cambiar de pestaña, incluido el borrador y la respuesta en curso. En el menú lateral, «Asistente» muestra un indicador mientras responde y un punto cuando hay una respuesta nueva. Para borrarla hay un botón «Limpiar conversación», que no se puede usar mientras el asistente responde.
+- Al pulsar «Hoy» en el menú lateral siempre se abre el día actual. Abrir un día desde Registro sigue llevando a esa fecha.
 
 - El ejecutable se abre sin ventana de consola.
 - Versión alineada a 0.2.0 en `app/__init__.py`, `desktop/package.json` e `installer.iss`. El instalador apunta a la URL real del repositorio.
