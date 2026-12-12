@@ -95,13 +95,25 @@ export default function Recetas({ refreshKey, notify }) {
     e?.preventDefault?.();
     setGuardando(true);
     try {
-      if (!form.id.trim()) throw new Error("El id es obligatorio.");
-      if (!form.nombre.trim()) throw new Error("El nombre es obligatorio.");
+      const nombre = form.nombre.trim();
+      if (!nombre) throw new Error("Escribe el nombre de la receta.");
       if (!form.ingredientes.length)
         throw new Error("Añade al menos un ingrediente.");
+      if (!editando) {
+        const repetida = recetas.find((r) => slug(r.nombre) === slug(nombre));
+        if (
+          repetida &&
+          !window.confirm(
+            `Ya tienes «${repetida.nombre}». ¿Crear otra receta con el mismo nombre?`,
+          )
+        ) {
+          return;
+        }
+      }
+      // Sin id, el backend lo genera a partir del nombre.
       const payload = {
-        id: form.id.trim(),
-        nombre: form.nombre.trim(),
+        ...(editando ? { id: form.id } : {}),
+        nombre,
         rendimiento_porciones: Number(form.rendimiento_porciones) || 1,
         notas: form.notas.trim() || null,
         ingredientes: form.ingredientes.map((i) => ({
@@ -305,37 +317,15 @@ export default function Recetas({ refreshKey, notify }) {
         }
       >
         <form className="space-y-4" onSubmit={guardar}>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="ID" hint="Se usa para registrar la receta en el chat.">
-              <input
-                className="input"
-                value={form.id}
-                onChange={(e) => setForm({ ...form, id: e.target.value })}
-                onBlur={() => {
-                  if (!editando && !form.id && form.nombre)
-                    setForm({ ...form, id: slug(form.nombre) });
-                }}
-                disabled={editando}
-                placeholder="avena-con-frutas"
-                required
-              />
-            </Field>
-            <Field label="Nombre">
-              <input
-                className="input"
-                value={form.nombre}
-                onChange={(e) => {
-                  const nombre = e.target.value;
-                  setForm({
-                    ...form,
-                    nombre,
-                    id: editando || form.id ? form.id : slug(nombre),
-                  });
-                }}
-                required
-              />
-            </Field>
-          </div>
+          <Field label="Nombre">
+            <input
+              className="input"
+              value={form.nombre}
+              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+              placeholder="Avena con frutas"
+              required
+            />
+          </Field>
 
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Rendimiento (porciones)">

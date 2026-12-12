@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "../api.js";
-import { UNIDADES, cx, fechaCorta, kcal, num, sumarDias, hoyISO } from "../utils.js";
+import { UNIDADES, cx, fechaCorta, kcal, num, slug, sumarDias, hoyISO } from "../utils.js";
 import {
   Empty,
   ErrorBox,
@@ -158,12 +158,10 @@ export default function Hoy({
   const esHoy = diaHoy === hoyISO();
 
   const alimentosFiltrados = useMemo(() => {
-    const q = (form.busqueda || "").trim().toLowerCase();
+    // Sin distinguir tildes ni mayúsculas: "platano" encuentra "Plátano".
+    const q = slug(form.busqueda || "");
     if (!q) return alimentos;
-    return alimentos.filter(
-      (a) =>
-        a.nombre.toLowerCase().includes(q) || a.id.toLowerCase().includes(q),
-    );
+    return alimentos.filter((a) => slug(a.nombre).includes(q));
   }, [alimentos, form.busqueda]);
 
   return (
@@ -457,7 +455,7 @@ export default function Hoy({
                     className="input pl-9"
                     value={form.busqueda || ""}
                     onChange={(e) => setForm({ ...form, busqueda: e.target.value })}
-                    placeholder="Nombre o id…"
+                    placeholder="Escribe parte del nombre…"
                   />
                 </div>
               </Field>
