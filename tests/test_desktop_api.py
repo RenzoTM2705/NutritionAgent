@@ -89,6 +89,71 @@ def test_alimento_con_extras_y_columnas(api: DesktopApi):
     assert "nombre" in columnas["base"]
 
 
+def test_alimento_sin_id_genera_id_y_no_sobrescribe(api: DesktopApi):
+    primero = _ok(api.guardar_alimento({"nombre": "Arroz", "kcal_por_100": 130}))
+    segundo = _ok(api.guardar_alimento({"nombre": "Arroz", "kcal_por_100": 360}))
+    assert primero["id"] == "arroz"
+    assert segundo["id"] == "arroz-2"
+    kcal = {a["id"]: a["kcal_por_100"] for a in _ok(api.alimentos())}
+    assert kcal == {"arroz": 130, "arroz-2": 360}
+
+
+def test_alimento_con_cantidad_de_referencia_se_guarda_por_100(api: DesktopApi):
+    guardado = _ok(
+        api.guardar_alimento(
+            {
+                "nombre": "Galleta",
+                "cantidad_referencia": 30,
+                "kcal_por_100": 150,
+                "proteina_g_por_100": 1.5,
+                "grasa_g_por_100": None,
+                "carbo_g_por_100": 21,
+            }
+        )
+    )
+    assert guardado["kcal_por_100"] == pytest.approx(500)
+    assert guardado["proteina_g_por_100"] == pytest.approx(5)
+    assert guardado["grasa_g_por_100"] is None
+    assert guardado["carbo_g_por_100"] == pytest.approx(70)
+    assert "cantidad_referencia" not in guardado
+
+
+def test_editar_alimento_conserva_campos_que_no_envia_el_formulario(api: DesktopApi):
+    _ok(
+        api.guardar_alimento(
+            {
+                "id": "yogur",
+                "nombre": "Yogur",
+                "marca": "Gloria",
+                "fuente": "etiqueta",
+                "kcal_por_100": 60,
+                "extras": {"codigo_barras": "775"},
+            }
+        )
+    )
+    editado = _ok(
+        api.guardar_alimento(
+            {"id": "yogur", "nombre": "Yogur natural", "kcal_por_100": 62, "notas": "sin azúcar"}
+        )
+    )
+    assert editado["id"] == "yogur"
+    assert editado["nombre"] == "Yogur natural"
+    assert editado["marca"] == "Gloria"
+    assert editado["fuente"] == "etiqueta"
+    assert editado["extras"] == {"codigo_barras": "775"}
+    assert len(_ok(api.alimentos())) == 1
+
+
+def test_receta_sin_id_genera_id(api: DesktopApi):
+    _ok(api.guardar_alimento({"id": "arroz", "nombre": "Arroz", "kcal_por_100": 130}))
+    receta = {
+        "nombre": "Bowl de arroz",
+        "ingredientes": [{"alimento_id": "arroz", "cantidad": 100, "unidad": "g"}],
+    }
+    assert _ok(api.guardar_receta(receta))["id"] == "bowl-de-arroz"
+    assert _ok(api.guardar_receta(receta))["id"] == "bowl-de-arroz-2"
+
+
 def test_agregar_editar_eliminar_item(api: DesktopApi):
     _ok(
         api.guardar_alimento(

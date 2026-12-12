@@ -11,8 +11,12 @@ Todas las versiones notables de NutricionAgent.
 - Conexión a una API remota con solo la API Key: la app detecta el proveedor por el prefijo de la clave. También admite servidores locales sin clave.
 - API Key guardada en el Administrador de credenciales de Windows (`keyring`).
 - Logo de la app en la barra lateral, la pantalla de carga, el favicon y el instalador.
+- Los valores nutricionales de un alimento pueden darse para cualquier cantidad (por ejemplo, «30 g: 150 kcal», tal como vienen en la etiqueta); la app los guarda por 100 g o 100 ml. El asistente admite lo mismo, así que el modelo no hace cuentas.
 
 ### Cambiado
+
+- Formularios de alimentos y recetas más simples: ya no se pide un ID (se genera a partir del nombre) y el de alimentos deja de pedir marca, fuente y datos extra; esa información puede ir en notas. Los alimentos que ya tenían esos datos los conservan.
+- Antes de crear un alimento o una receta con un nombre repetido, la app pregunta.
 
 - El ejecutable se abre sin ventana de consola.
 - Versión alineada a 0.2.0 en `app/__init__.py`, `desktop/package.json` e `installer.iss`. El instalador apunta a la URL real del repositorio.
@@ -20,6 +24,7 @@ Todas las versiones notables de NutricionAgent.
 ### Corregido
 
 - Validación de datos, tolerancia a días con archivos dañados y cambio de día.
+- Crear un alimento o una receta con el mismo id que otro ya no lo sobrescribe sin aviso.
 - Auditoría de `develop` (2026-12-11):
   - Los modales enfocan el primer campo habilitado y no dejan escapar el foco. Escape sobre un `select` ya no los cierra.
   - Las kcal de las recetas usan las mismas reglas de unidades que el backend.

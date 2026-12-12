@@ -12,47 +12,43 @@ import {
   Spinner,
 } from "../ui.jsx";
 
+// Marca, fuente y datos extra ya no se piden ni se muestran: si un alimento
+// antiguo los tiene, el backend los conserva al editar.
 const COLS = {
   nombre: { label: "Nombre", cls: "font-medium" },
-  marca: { label: "Marca" },
   unidad_base: { label: "Unidad" },
   kcal_por_100: { label: "Kcal/100", fmt: (v) => kcal(v), right: true },
   proteina_g_por_100: { label: "Prot.", fmt: (v) => num(v), right: true },
   grasa_g_por_100: { label: "Grasa", fmt: (v) => num(v), right: true },
   carbo_g_por_100: { label: "Carbo.", fmt: (v) => num(v), right: true },
-  peso_referencia_g: { label: "Peso ref.", fmt: (v) => num(v), right: true },
-  fuente: { label: "Fuente" },
+  peso_referencia_g: { label: "Peso/unidad", fmt: (v) => num(v), right: true },
   notas: { label: "Notas" },
 };
 
 const VACIO = {
   id: "",
   nombre: "",
-  marca: "",
   unidad_base: "g",
-  peso_referencia_g: "",
-  kcal_por_100: "",
-  proteina_g_por_100: "",
-  grasa_g_por_100: "",
-  carbo_g_por_100: "",
-  fuente: "",
+  cantidad: 100,
+  kcal: "",
+  proteina: "",
+  grasa: "",
+  carbo: "",
+  peso_unidad: "",
   notas: "",
-  extras: [],
 };
+
+const NUTRIENTES = [
+  { campo: "kcal", label: "Kcal" },
+  { campo: "proteina", label: "Proteína (g)" },
+  { campo: "grasa", label: "Grasa (g)" },
+  { campo: "carbo", label: "Carbohidratos (g)" },
+];
 
 function numOrNull(v) {
   if (v === "" || v === null || v === undefined) return null;
   const n = Number(String(v).replace(",", "."));
   return Number.isFinite(n) ? n : null;
-}
-
-function valorExtra(texto) {
-  const t = String(texto).trim();
-  if (t === "") return "";
-  if (/^-?\d+(?:[.,]\d+)?$/.test(t)) return Number(t.replace(",", "."));
-  if (t.toLowerCase() === "true") return true;
-  if (t.toLowerCase() === "false") return false;
-  return t;
 }
 
 export default function Alimentos({ refreshKey, notify }) {
@@ -108,10 +104,7 @@ export default function Alimentos({ refreshKey, notify }) {
     });
   }, [alimentos, busqueda]);
 
-  const extrasDisponibles = columnas?.extras || [];
-  const columnasVisibles = seleccion.filter(
-    (c) => COLS[c] || extrasDisponibles.includes(c),
-  );
+  const columnasVisibles = seleccion.filter((c) => COLS[c]);
 
   const abrirNuevo = () => {
     setForm({ ...VACIO });
@@ -119,23 +112,20 @@ export default function Alimentos({ refreshKey, notify }) {
     setModal("form");
   };
 
+  // Al editar se muestran los valores guardados (por 100); el usuario puede
+  // cambiar la cantidad si prefiere copiar los de una etiqueta.
   const abrirEditar = (a) => {
     setForm({
       id: a.id,
       nombre: a.nombre || "",
-      marca: a.marca || "",
       unidad_base: a.unidad_base || "g",
-      peso_referencia_g: a.peso_referencia_g ?? "",
-      kcal_por_100: a.kcal_por_100 ?? "",
-      proteina_g_por_100: a.proteina_g_por_100 ?? "",
-      grasa_g_por_100: a.grasa_g_por_100 ?? "",
-      carbo_g_por_100: a.carbo_g_por_100 ?? "",
-      fuente: a.fuente || "",
+      cantidad: 100,
+      kcal: a.kcal_por_100 ?? "",
+      proteina: a.proteina_g_por_100 ?? "",
+      grasa: a.grasa_g_por_100 ?? "",
+      carbo: a.carbo_g_por_100 ?? "",
+      peso_unidad: a.peso_referencia_g ?? "",
       notas: a.notas || "",
-      extras: Object.entries(a.extras || {}).map(([clave, valor]) => ({
-        clave,
-        valor: String(valor),
-      })),
     });
     setEditando(true);
     setModal("form");
@@ -145,26 +135,36 @@ export default function Alimentos({ refreshKey, notify }) {
     e?.preventDefault?.();
     setGuardando(true);
     try {
-      const extras = {};
-      for (const { clave, valor } of form.extras) {
-        if (clave.trim()) extras[clave.trim()] = valorExtra(valor);
+      const nombre = form.nombre.trim();
+      if (!nombre) throw new Error("Escribe el nombre del alimento.");
+      const cantidad = numOrNull(form.cantidad);
+      if (!cantidad || cantidad <= 0)
+        throw new Error("La cantidad debe ser mayor que 0.");
+      if (!editando) {
+        const repetido = alimentos.find((a) => slug(a.nombre) === slug(nombre));
+        if (
+          repetido &&
+          !window.confirm(
+            `Ya tienes «${repetido.nombre}». ¿Crear otro alimento con el mismo nombre?`,
+          )
+        ) {
+          return;
+        }
       }
+      // El backend convierte a 100 g/ml con cantidad_referencia y genera el
+      // id si es nuevo; marca, fuente y extras antiguos se conservan.
       const payload = {
-        id: form.id.trim(),
-        nombre: form.nombre.trim(),
-        marca: form.marca.trim() || null,
+        nombre,
         unidad_base: form.unidad_base,
-        peso_referencia_g: numOrNull(form.peso_referencia_g),
-        kcal_por_100: numOrNull(form.kcal_por_100),
-        proteina_g_por_100: numOrNull(form.proteina_g_por_100),
-        grasa_g_por_100: numOrNull(form.grasa_g_por_100),
-        carbo_g_por_100: numOrNull(form.carbo_g_por_100),
-        fuente: form.fuente.trim() || null,
+        cantidad_referencia: cantidad,
+        kcal_por_100: numOrNull(form.kcal),
+        proteina_g_por_100: numOrNull(form.proteina),
+        grasa_g_por_100: numOrNull(form.grasa),
+        carbo_g_por_100: numOrNull(form.carbo),
+        peso_referencia_g: numOrNull(form.peso_unidad),
         notas: form.notas.trim() || null,
-        extras,
       };
-      if (!payload.id) throw new Error("El id es obligatorio.");
-      if (!payload.nombre) throw new Error("El nombre es obligatorio.");
+      if (editando) payload.id = form.id;
       await call("guardar_alimento", payload);
       notify(editando ? "Alimento actualizado" : "Alimento creado");
       setModal(null);
@@ -232,14 +232,10 @@ export default function Alimentos({ refreshKey, notify }) {
     setSeleccion((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]));
 
   const celda = (a, col) => {
-    if (COLS[col]) {
-      const cfg = COLS[col];
-      const valor = a[col];
-      if (valor === null || valor === undefined || valor === "") return "—";
-      return cfg.fmt ? cfg.fmt(valor) : valor;
-    }
-    const v = a.extras?.[col];
-    return v === undefined || v === null || v === "" ? "—" : String(v);
+    const cfg = COLS[col];
+    const valor = a[col];
+    if (valor === null || valor === undefined || valor === "") return "—";
+    return cfg.fmt ? cfg.fmt(valor) : valor;
   };
 
   return (
@@ -271,7 +267,7 @@ export default function Alimentos({ refreshKey, notify }) {
             />
             <input
               className="input pl-9"
-              placeholder="Buscar por nombre, marca, extra…"
+              placeholder="Buscar por nombre o notas…"
               aria-label="Buscar alimentos"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
@@ -381,219 +377,93 @@ export default function Alimentos({ refreshKey, notify }) {
         }
       >
         <form className="space-y-4" onSubmit={guardar}>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field
-              label="ID"
-              hint="Sin espacios. Se usa en la bóveda y en el chat."
-            >
-              <input
-                className="input"
-                value={form.id}
-                onChange={(e) => setForm({ ...form, id: e.target.value })}
-                onBlur={() => {
-                  if (!editando && !form.id && form.nombre) {
-                    setForm({ ...form, id: slug(form.nombre) });
-                  }
-                }}
-                placeholder="arroz-blanco"
-                disabled={editando}
-                required
-              />
-            </Field>
-            <Field label="Nombre">
-              <input
-                className="input"
-                value={form.nombre}
-                onChange={(e) => {
-                  const nombre = e.target.value;
-                  setForm({
-                    ...form,
-                    nombre,
-                    id: editando || form.id ? form.id : slug(nombre),
-                  });
-                }}
-                placeholder="Arroz blanco cocido"
-                required
-              />
-            </Field>
-            <Field label="Marca">
-              <input
-                className="input"
-                value={form.marca}
-                onChange={(e) => setForm({ ...form, marca: e.target.value })}
-              />
-            </Field>
-            <Field
-              label="Unidad base"
-              hint="Los valores se guardan por 100 g o 100 ml."
-            >
-              <select
-                className="input"
-                value={form.unidad_base}
-                onChange={(e) => setForm({ ...form, unidad_base: e.target.value })}
-              >
-                {UNIDADES_BASE.map((u) => (
-                  <option key={u.value} value={u.value}>
-                    {u.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-          </div>
+          <Field label="Nombre">
+            <input
+              className="input"
+              value={form.nombre}
+              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+              placeholder="Arroz blanco cocido"
+              required
+            />
+          </Field>
 
-          <div className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
-            <p className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-              Valores por 100 {form.unidad_base === "ml" ? "ml" : "g"}
-            </p>
-            <div className="grid gap-3 sm:grid-cols-4">
-              <Field label="Kcal">
+          <fieldset className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
+            <legend className="px-1 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Valores nutricionales
+            </legend>
+            <div className="mb-3 flex flex-wrap items-end gap-2">
+              <Field label="Para">
                 <input
                   type="number"
-                  min="0"
+                  min="0.1"
                   step="0.1"
-                  className="input"
-                  value={form.kcal_por_100}
-                  onChange={(e) => setForm({ ...form, kcal_por_100: e.target.value })}
+                  className="input w-28"
+                  value={form.cantidad}
+                  onChange={(e) => setForm({ ...form, cantidad: e.target.value })}
+                  required
                 />
               </Field>
-              <Field label="Proteína (g)">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  className="input"
-                  value={form.proteina_g_por_100}
-                  onChange={(e) =>
-                    setForm({ ...form, proteina_g_por_100: e.target.value })
-                  }
-                />
+              <Field label="Unidad">
+                <select
+                  className="input w-32"
+                  value={form.unidad_base}
+                  onChange={(e) => setForm({ ...form, unidad_base: e.target.value })}
+                >
+                  {UNIDADES_BASE.map((u) => (
+                    <option key={u.value} value={u.value}>
+                      {u.label}
+                    </option>
+                  ))}
+                </select>
               </Field>
-              <Field label="Grasa (g)">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  className="input"
-                  value={form.grasa_g_por_100}
-                  onChange={(e) =>
-                    setForm({ ...form, grasa_g_por_100: e.target.value })
-                  }
-                />
-              </Field>
-              <Field label="Carbohidratos (g)">
-                <input
-                  type="number"
-                  min="0"
-                  step="0.1"
-                  className="input"
-                  value={form.carbo_g_por_100}
-                  onChange={(e) =>
-                    setForm({ ...form, carbo_g_por_100: e.target.value })
-                  }
-                />
-              </Field>
+              <p className="pb-2.5 text-xs text-slate-500 dark:text-slate-400">
+                Copia los de la etiqueta tal cual; la app los pasa a 100{" "}
+                {form.unidad_base === "ml" ? "ml" : "g"}.
+              </p>
             </div>
-          </div>
+            <div className="grid gap-3 sm:grid-cols-4">
+              {NUTRIENTES.map(({ campo, label }) => (
+                <Field key={campo} label={label}>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    className="input"
+                    value={form[campo]}
+                    onChange={(e) => setForm({ ...form, [campo]: e.target.value })}
+                    placeholder="—"
+                  />
+                </Field>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              Deja vacío lo que no sepas: no se cuenta como 0.
+            </p>
+          </fieldset>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Peso de referencia (g)" hint="Opcional. Sirve para 'porción'.">
-              <input
-                type="number"
-                min="0"
-                step="0.1"
-                className="input"
-                value={form.peso_referencia_g}
-                onChange={(e) =>
-                  setForm({ ...form, peso_referencia_g: e.target.value })
-                }
-              />
-            </Field>
-            <Field label="Fuente">
-              <input
-                className="input"
-                value={form.fuente}
-                onChange={(e) => setForm({ ...form, fuente: e.target.value })}
-                placeholder="USDA, etiqueta, estimación…"
-              />
-            </Field>
-          </div>
+          <Field
+            label="Peso de una unidad (g)"
+            hint="Opcional. Permite registrar «2 unidades» en lugar de gramos."
+          >
+            <input
+              type="number"
+              min="0"
+              step="0.1"
+              className="input sm:w-48"
+              value={form.peso_unidad}
+              onChange={(e) => setForm({ ...form, peso_unidad: e.target.value })}
+              placeholder="Ej.: 50 para un huevo"
+            />
+          </Field>
 
           <Field label="Notas">
             <textarea
               className="input min-h-[70px] resize-y"
               value={form.notas}
               onChange={(e) => setForm({ ...form, notas: e.target.value })}
-              placeholder="Alérgenos, preparación, observaciones…"
+              placeholder="Marca, preparación, alérgenos, de dónde sacaste los valores…"
             />
           </Field>
-
-          <div className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
-            <div className="mb-2 flex items-center justify-between">
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                Datos extra (opcionales)
-              </p>
-              <button
-                type="button"
-                className="text-xs font-semibold text-brand-700 hover:underline dark:text-brand-300"
-                onClick={() =>
-                  setForm({
-                    ...form,
-                    extras: [...form.extras, { clave: "", valor: "" }],
-                  })
-                }
-              >
-                + Añadir campo
-              </button>
-            </div>
-            {form.extras.length === 0 ? (
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Código de barras, precio, tienda, alérgenos… lo que necesites.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {form.extras.map((extra, i) => (
-                  <div key={i} className="flex gap-2">
-                    <input
-                      className="input"
-                      placeholder="clave"
-                      aria-label={`Clave del campo extra ${i + 1}`}
-                      value={extra.clave}
-                      onChange={(e) => {
-                        const extras = [...form.extras];
-                        extras[i] = { ...extra, clave: e.target.value };
-                        setForm({ ...form, extras });
-                      }}
-                    />
-                    <input
-                      className="input"
-                      placeholder="valor"
-                      aria-label={`Valor del campo extra ${i + 1}`}
-                      value={extra.valor}
-                      onChange={(e) => {
-                        const extras = [...form.extras];
-                        extras[i] = { ...extra, valor: e.target.value };
-                        setForm({ ...form, extras });
-                      }}
-                    />
-                    <button
-                      type="button"
-                      className="btn-icon-danger"
-                      onClick={() =>
-                        setForm({
-                          ...form,
-                          extras: form.extras.filter((_, j) => j !== i),
-                        })
-                      }
-                      title="Quitar"
-                      aria-label={`Quitar el campo extra ${i + 1}`}
-                    >
-                      <Icon name="x" size={16} />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
         </form>
       </Modal>
 
@@ -632,27 +502,6 @@ export default function Alimentos({ refreshKey, notify }) {
               ))}
             </div>
           </div>
-          {extrasDisponibles.length > 0 ? (
-            <div>
-              <p className="label">Datos extra detectados</p>
-              <div className="grid grid-cols-2 gap-2">
-                {extrasDisponibles.map((clave) => (
-                  <label
-                    key={clave}
-                    className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
-                  >
-                    <input
-                      type="checkbox"
-                      className="h-4 w-4 accent-brand-600"
-                      checked={seleccion.includes(clave)}
-                      onChange={() => alternarColumna(clave)}
-                    />
-                    {clave}
-                  </label>
-                ))}
-              </div>
-            </div>
-          ) : null}
         </div>
       </Modal>
     </div>

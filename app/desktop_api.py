@@ -23,6 +23,7 @@ from app.agent.operations import (
     validar_operacion,
 )
 from app.bootstrap import AppContext
+from app.core.catalogo import id_unico, por_100
 from app.core.reports import (
     generar_reporte_diario,
     generar_reporte_mensual,
@@ -55,6 +56,13 @@ PROVEEDORES = {
     "openai_compatible": "API remota compatible",
     "ninguno": "Solo memoria (sin IA)",
 }
+
+_NUTRIENTES_POR_100 = (
+    "kcal_por_100",
+    "proteina_g_por_100",
+    "grasa_g_por_100",
+    "carbo_g_por_100",
+)
 
 
 def _dump(obj: Any) -> Any:
@@ -276,14 +284,46 @@ class DesktopApi:
         return self._safe(accion)
 
     def guardar_alimento(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Crea o edita un alimento.
+
+        - Sin ``id``: alimento nuevo; el id se genera a partir del nombre y
+          nunca reemplaza a otro alimento.
+        - Con un ``id`` existente: edición. Los campos que el formulario no
+          envía (marca, fuente, extras…) se conservan.
+        - ``cantidad_referencia`` (opcional): los nutrientes vienen medidos
+          para esa cantidad en g/ml y se guardan convertidos a 100 g/ml.
+        """
+
         def accion():
-            alimento = Alimento.model_validate(payload)
-            validar_unidad_base(alimento.unidad_base)
+            datos = dict(payload)
             actuales = self._ctx.vault.read_alimentos()
-            for i, existente in enumerate(actuales):
-                if existente.id == alimento.id:
-                    actuales[i] = alimento
-                    break
+            id_ = str(datos.get("id") or "").strip()
+            indice = next(
+                (i for i, a in enumerate(actuales) if id_ and a.id == id_), None
+            )
+
+            cantidad = datos.pop("cantidad_referencia", None)
+            if cantidad is not None:
+                cantidad = float(cantidad)
+                for campo in _NUTRIENTES_POR_100:
+                    if campo in datos:
+                        datos[campo] = por_100(datos[campo], cantidad)
+
+            if indice is not None:
+                base = actuales[indice].model_dump(mode="json")
+                base.update(datos)
+                datos = base
+            elif not id_:
+                datos["id"] = id_unico(
+                    str(datos.get("nombre") or ""),
+                    (a.id for a in actuales),
+                    respaldo="alimento",
+                )
+
+            alimento = Alimento.model_validate(datos)
+            validar_unidad_base(alimento.unidad_base)
+            if indice is not None:
+                actuales[indice] = alimento
             else:
                 actuales.append(alimento)
             self._ctx.vault.write_alimentos(actuales)
@@ -362,9 +402,18 @@ class DesktopApi:
         return self._safe(lambda: self._ctx.servicio.recetas())
 
     def guardar_receta(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Crea o edita una receta. Sin ``id`` se genera desde el nombre."""
+
         def accion():
-            receta = Receta.model_validate(payload)
+            datos = dict(payload)
             actuales = self._ctx.vault.read_recetas()
+            if not str(datos.get("id") or "").strip():
+                datos["id"] = id_unico(
+                    str(datos.get("nombre") or ""),
+                    (r.id for r in actuales),
+                    respaldo="receta",
+                )
+            receta = Receta.model_validate(datos)
             for i, existente in enumerate(actuales):
                 if existente.id == receta.id:
                     actuales[i] = receta

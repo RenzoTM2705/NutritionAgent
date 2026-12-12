@@ -186,7 +186,7 @@ Por defecto no se envía nada a servicios externos. Si se elige un proveedor rem
 1. Al abrir la app aparece el logo con “Iniciando el backend…” y luego la vista **Hoy**. Sin perfil, Hoy muestra “Sin perfil configurado” y no puede estimar el gasto diario.
 2. En **Ajustes → Perfil** completa tus datos. Revisa también **Objetivos** y **Actividad**. Con eso la app calcula el BMR, el TDEE y el balance del día.
 3. En **Ajustes → Inteligencia artificial** elige el proveedor: **Ollama (local)**, **API remota compatible** (con tu API Key) o **Solo memoria**. Usa **Probar** para comprobar la conexión antes de guardar.
-4. La base de alimentos empieza vacía. Añade alimentos en **Alimentos**, o pídeselo al **Asistente** (por ejemplo, “almorcé 150 g de arroz con pollo”). Las acciones sensibles piden confirmación.
+4. La base de alimentos empieza vacía. En **Alimentos → Nuevo alimento** basta con el nombre y los valores de la etiqueta para la cantidad que indique (por ejemplo, 30 g); la app los guarda por 100 g. También puedes pedírselo al **Asistente** y luego registrar lo que comes (por ejemplo, “almorcé 150 g de arroz”). Las acciones sensibles piden confirmación.
 5. Crea **Recetas** para reutilizar combinaciones y revisa tu evolución en **Registro**.
 
 ### Dónde están tus datos

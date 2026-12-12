@@ -390,7 +390,7 @@ class AgentService:
             alimento = self._alimento_desde_op(op)
             return self._confirmar(
                 op,
-                f"¿Confirmas el alta del alimento {op.id!r}?",
+                f"¿Confirmas el alta del alimento {alimento.nombre!r}?",
                 datos={"alimento": alimento.model_dump(mode="json")},
                 confirmado=confirmado,
                 accion=lambda: self._alta(alimento),
@@ -558,20 +558,7 @@ class AgentService:
         )
 
     def _alimento_desde_op(self, op: AltaAlimentoOp) -> Alimento:
-        return Alimento(
-            id=op.id,
-            nombre=op.nombre,
-            marca=op.marca,
-            unidad_base=op.unidad_base,
-            peso_referencia_g=op.peso_referencia_g,
-            kcal_por_100=op.kcal_por_100,
-            proteina_g_por_100=op.proteina_g_por_100,
-            grasa_g_por_100=op.grasa_g_por_100,
-            carbo_g_por_100=op.carbo_g_por_100,
-            fuente=op.fuente,
-            notas=op.notas,
-            extras=op.extras,
-        )
+        return op.a_alimento(a.id for a in self.vault.read_alimentos())
 
     def _alta(self, alimento: Alimento) -> Resultado:
         self.vault.add_alimento(alimento)

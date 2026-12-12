@@ -7,12 +7,14 @@ La ejecución la hace el bucle conversacional en app/agent/loop.py.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 from datetime import date, timedelta
 from typing import Annotated, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
-from app.models.domain import Unidad, ValorExtra, validar_unidad_base
+from app.core.catalogo import id_unico, por_100
+from app.models.domain import Alimento, Unidad, ValorExtra, validar_unidad_base
 
 
 class _BaseOp(BaseModel):
@@ -74,10 +76,14 @@ class ConsultarAlimentosOp(_BaseOp):
 
 class AltaAlimentoOp(_BaseOp):
     tipo: Literal["alta_alimento"]
-    id: str = Field(min_length=1, max_length=80)
+    # Opcional: si el modelo no lo da, la app lo genera a partir del nombre.
+    id: Optional[str] = Field(default=None, max_length=80)
     nombre: str = Field(min_length=1, max_length=120)
     marca: Optional[str] = Field(default=None, max_length=120)
     unidad_base: Unidad = Unidad.G
+    # Si se indica, los nutrientes vienen medidos para esta cantidad (g/ml)
+    # y la app los convierte a 100; el modelo nunca hace la cuenta.
+    cantidad_referencia: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
     peso_referencia_g: Optional[float] = Field(default=None, gt=0.0, le=5000.0)
     kcal_por_100: Optional[float] = Field(default=None, ge=0.0, le=2000.0)
     proteina_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
@@ -91,6 +97,36 @@ class AltaAlimentoOp(_BaseOp):
     @classmethod
     def _check_unidad_base(cls, v: Unidad) -> Unidad:
         return validar_unidad_base(v)
+
+    def a_alimento(self, ids_existentes: Iterable[str]) -> Alimento:
+        """Construye el Alimento a guardar.
+
+        Genera el id si falta (sin pisar uno existente) y convierte los
+        nutrientes a 100 g/ml si vienen para ``cantidad_referencia``.
+        """
+        id_ = (self.id or "").strip() or id_unico(
+            self.nombre, ids_existentes, respaldo="alimento"
+        )
+        cantidad = self.cantidad_referencia
+
+        def normalizar(valor: Optional[float]) -> Optional[float]:
+            return valor if cantidad is None else por_100(valor, cantidad)
+
+        return Alimento(
+            id=id_,
+            nombre=self.nombre,
+            marca=self.marca,
+            unidad_base=self.unidad_base,
+            peso_referencia_g=self.peso_referencia_g,
+            kcal_por_100=normalizar(self.kcal_por_100),
+            proteina_g_por_100=normalizar(self.proteina_g_por_100),
+            grasa_g_por_100=normalizar(self.grasa_g_por_100),
+            carbo_g_por_100=normalizar(self.carbo_g_por_100),
+            fuente=self.fuente,
+            notas=self.notas,
+            extras=self.extras,
+        )
+
 
 class RegistrarActividadOp(_BaseOp):
     tipo: Literal["registrar_actividad"]
