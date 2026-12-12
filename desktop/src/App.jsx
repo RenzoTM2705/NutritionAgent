@@ -8,6 +8,7 @@ import Alimentos from "./views/Alimentos.jsx";
 import Recetas from "./views/Recetas.jsx";
 import Chat from "./views/Chat.jsx";
 import Ajustes from "./views/Ajustes.jsx";
+import { useConversacion } from "./useConversacion.js";
 
 // desktop/public/logo.png: misma imagen que assets/nutricionagent.ico.
 const LOGO = `${import.meta.env.BASE_URL}logo.png`;
@@ -145,6 +146,22 @@ export default function App() {
     setRefreshKey((k) => k + 1);
   }, [recargarEstado]);
 
+  // La conversación vive aquí para sobrevivir a los cambios de pestaña.
+  const conversacion = useConversacion({
+    visible: view === "chat",
+    diaHoy,
+    notify,
+    onRefresh,
+  });
+
+  // Clic en el menú lateral: «Hoy» siempre abre el día actual. Las vistas
+  // usan onNavigate (setView) y conservan la fecha; por ejemplo, Registro
+  // abre en Hoy el día elegido del historial.
+  const navegar = useCallback((destino) => {
+    if (destino === "hoy") setDiaHoy(hoyISO());
+    setView(destino);
+  }, []);
+
   const contenido = useMemo(() => {
     const props = {
       refreshKey,
@@ -162,13 +179,13 @@ export default function App() {
       case "recetas":
         return <Recetas {...props} />;
       case "chat":
-        return <Chat {...props} />;
+        return <Chat {...props} conversacion={conversacion} />;
       case "ajustes":
         return <Ajustes {...props} onSettingsSaved={onSettingsSaved} tema={tema} setTema={setTema} />;
       default:
         return <Hoy {...props} />;
     }
-  }, [view, refreshKey, notify, onRefresh, diaHoy, setDiaHoy, onSettingsSaved, tema]);
+  }, [view, refreshKey, notify, onRefresh, diaHoy, setDiaHoy, onSettingsSaved, tema, conversacion]);
 
   if (!ready) {
     return (
@@ -226,29 +243,57 @@ export default function App() {
         </div>
 
         <nav className="flex-1 space-y-1">
-          {NAV.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setView(item.id)}
-              aria-current={view === item.id ? "page" : undefined}
-              className={cx(
-                "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
-                view === item.id
-                  ? "bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
-                  : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-              )}
-            >
-              <Icon name={item.icon} size={19} />
-              {item.label}
-              {view === item.id ? (
-                <span
-                  className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-500"
-                  aria-hidden="true"
-                />
-              ) : null}
-            </button>
-          ))}
+          {NAV.map((item) => {
+            const esChat = item.id === "chat";
+            const trabajando = esChat && conversacion.enviando;
+            const avisar =
+              esChat &&
+              view !== "chat" &&
+              (conversacion.sinLeer || Boolean(conversacion.pendiente));
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => navegar(item.id)}
+                aria-current={view === item.id ? "page" : undefined}
+                title={
+                  trabajando
+                    ? "El asistente está respondiendo"
+                    : avisar
+                      ? "El asistente tiene una respuesta nueva"
+                      : undefined
+                }
+                className={cx(
+                  "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
+                  view === item.id
+                    ? "bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
+                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+                )}
+              >
+                <Icon name={item.icon} size={19} />
+                {item.label}
+                {trabajando ? (
+                  <>
+                    <Spinner className="ml-auto text-brand-500" />
+                    <span className="sr-only">(respondiendo)</span>
+                  </>
+                ) : avisar ? (
+                  <>
+                    <span
+                      className="ml-auto h-2 w-2 rounded-full bg-amber-500"
+                      aria-hidden="true"
+                    />
+                    <span className="sr-only">(respuesta nueva)</span>
+                  </>
+                ) : view === item.id ? (
+                  <span
+                    className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-500"
+                    aria-hidden="true"
+                  />
+                ) : null}
+              </button>
+            );
+          })}
         </nav>
 
         <div className="mt-4 space-y-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/50">
