@@ -41,7 +41,11 @@ from app.models.domain import (
 from app.providers.base import ProveedorError, nombre_de_modelo
 from app.providers.catalog import detectar_proveedor
 from app.providers.factory import crear_proveedor
+from app.search import BusquedaError
+from app.search.usda import buscar_en_usda
+from app.search.web import consultar_tavily
 from app.security.credentials import (
+    SERVICIOS_BUSQUEDA,
     api_key_configurada,
     borrar_api_key,
     guardar_api_key,
@@ -49,13 +53,21 @@ from app.security.credentials import (
     leer_api_key,
 )
 from app.services.agent_service import Resultado
-from app.settings_store import AjustesApp, COLUMNAS_ALIMENTOS
+from app.settings_store import AjustesApp, AjustesBusqueda, COLUMNAS_ALIMENTOS
+from app.settings_store import guardar_ajustes as guardar_ajustes_en_disco
 
 PROVEEDORES = {
     "ollama": "Ollama (local)",
     "openai_compatible": "API remota compatible",
     "ninguno": "Solo memoria (sin IA)",
 }
+
+def _servicio_busqueda(servicio: str) -> str:
+    nombre = str(servicio or "").strip().lower()
+    if nombre not in SERVICIOS_BUSQUEDA:
+        raise ValueError(f"Servicio de búsqueda desconocido: {servicio!r}.")
+    return nombre
+
 
 _NUTRIENTES_POR_100 = (
     "kcal_por_100",
@@ -331,17 +343,73 @@ class DesktopApi:
 
         return self._safe(accion)
 
-    def buscar_alimento_internet(self, consulta: str) -> dict[str, Any]:
-        """Busca valores nutricionales en Open Food Facts.
+    def buscar_alimento_internet(self, consulta: str, web: bool = False) -> dict[str, Any]:
+        """Busca valores nutricionales en USDA, Open Food Facts y, si se pide, la web.
 
-        Solo se llama cuando el usuario pulsa «Buscar en internet»; lo único
-        que se envía es el texto buscado.
+        Solo se llama cuando el usuario pulsa «Buscar en internet» o «Buscar
+        también en la web»; lo que se envía es el nombre buscado.
         """
         return self._safe(
-            lambda: [
-                c.to_dict() for c in self._ctx.servicio.buscar_en_internet(consulta)
-            ]
+            lambda: self._ctx.servicio.buscar_en_internet(consulta, web=bool(web)).to_dict()
         )
+
+    # --- ajustes de búsqueda ---
+    def estado_busqueda(self) -> dict[str, Any]:
+        def accion():
+            b = self._ctx.ajustes.busqueda
+            buscador = self._ctx.servicio.buscador
+            return {
+                "opciones": b.model_dump(mode="json"),
+                "usda_clave": api_key_configurada("usda"),
+                "tavily_clave": api_key_configurada("tavily"),
+                "web_disponible": buscador.web_disponible(),
+                "web_con_ia": buscador.web_con_ia(),
+                "motivo_web": buscador.motivo_web_no_disponible(),
+                "keyring_disponible": keyring_disponible(),
+            }
+
+        return self._safe(accion)
+
+    def guardar_ajustes_busqueda(self, payload: dict[str, Any]) -> dict[str, Any]:
+        def accion():
+            busqueda = AjustesBusqueda.model_validate(payload)
+            ajustes = self._ctx.ajustes.model_copy(update={"busqueda": busqueda})
+            guardar_ajustes_en_disco(self._ctx.settings, ajustes)
+            # Sin reconfigurar: el buscador lee las opciones en cada búsqueda.
+            self._ctx.ajustes = ajustes
+            return busqueda.model_dump(mode="json")
+
+        return self._safe(accion)
+
+    def guardar_clave_busqueda(self, servicio: str, clave: str) -> dict[str, Any]:
+        def accion():
+            guardar_api_key(_servicio_busqueda(servicio), clave)
+            return {"configurada": True}
+
+        return self._safe(accion)
+
+    def borrar_clave_busqueda(self, servicio: str) -> dict[str, Any]:
+        def accion():
+            borrar_api_key(_servicio_busqueda(servicio))
+            return {"configurada": False}
+
+        return self._safe(accion)
+
+    def probar_busqueda(self, servicio: str) -> dict[str, Any]:
+        """Prueba una fuente con una consulta mínima (gasta 1 consulta)."""
+
+        def accion():
+            nombre = _servicio_busqueda(servicio)
+            clave = leer_api_key(nombre)
+            if nombre == "usda":
+                buscar_en_usda("apple", api_key=clave, limite=1)
+                return {"ok": True, "mensaje": "USDA responde correctamente."}
+            if not clave:
+                raise BusquedaError("Primero pega tu API Key de Tavily.")
+            consultar_tavily("manzana", clave)
+            return {"ok": True, "mensaje": "Tavily responde correctamente."}
+
+        return self._safe(accion)
 
     def _referencias(self, tipo: str, id_: str) -> list[dict[str, Any]]:
         """Registros y recetas que usan un alimento o receta."""
@@ -540,7 +608,13 @@ class DesktopApi:
 
     def guardar_ajustes(self, payload: dict[str, Any]) -> dict[str, Any]:
         def accion():
-            ajustes = AjustesApp.model_validate(payload)
+            datos = dict(payload)
+            # Varias vistas envían solo los campos que conocen; sin esto, las
+            # opciones de búsqueda volverían a sus valores por defecto.
+            datos.setdefault(
+                "busqueda", self._ctx.ajustes.busqueda.model_dump(mode="json")
+            )
+            ajustes = AjustesApp.model_validate(datos)
             self._ctx.guardar_ajustes(ajustes)
             return {
                 "proveedor": self._ctx.ajustes.proveedor,

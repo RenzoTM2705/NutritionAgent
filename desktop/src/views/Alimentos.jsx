@@ -8,6 +8,7 @@ import {
   Icon,
   ListaCandidatos,
   Modal,
+  PieBusqueda,
   SectionHeader,
   Spinner,
   useConfirmar,
@@ -67,19 +68,30 @@ export default function Alimentos({ refreshKey, notify }) {
   const [internet, setInternet] = useState({
     abierta: false,
     cargando: false,
+    cargandoWeb: false,
     error: "",
-    candidatos: [],
+    resultado: null,
   });
 
-  const buscarEnInternet = async () => {
+  // web=true amplía a la web; USDA y Open Food Facts se reutilizan (caché).
+  const buscarEnInternet = async (web = false) => {
     const consulta = form.nombre.trim();
     if (!consulta) return;
-    setInternet({ abierta: true, cargando: true, error: "", candidatos: [] });
+    setInternet((b) =>
+      web
+        ? { ...b, cargandoWeb: true }
+        : { abierta: true, cargando: true, cargandoWeb: false, error: "", resultado: null },
+    );
     try {
-      const candidatos = (await call("buscar_alimento_internet", consulta)) || [];
-      setInternet({ abierta: true, cargando: false, error: "", candidatos });
+      const resultado = await call("buscar_alimento_internet", consulta, web);
+      setInternet({ abierta: true, cargando: false, cargandoWeb: false, error: "", resultado });
     } catch (e) {
-      setInternet({ abierta: true, cargando: false, error: e.message, candidatos: [] });
+      if (web) {
+        setInternet((b) => ({ ...b, cargandoWeb: false }));
+        notify(e.message, "error");
+      } else {
+        setInternet({ abierta: true, cargando: false, cargandoWeb: false, error: e.message, resultado: null });
+      }
     }
   };
 
@@ -87,7 +99,7 @@ export default function Alimentos({ refreshKey, notify }) {
   const usarCandidato = (c) => {
     setForm((f) => ({
       ...f,
-      nombre: c.nombre,
+      nombre: c.nombre_es || c.nombre,
       unidad_base: c.unidad_base === "ml" ? "ml" : "g",
       cantidad: 100,
       kcal: c.kcal_por_100 ?? "",
@@ -421,7 +433,7 @@ export default function Alimentos({ refreshKey, notify }) {
         <form className="space-y-4" onSubmit={guardar}>
           <Field
             label="Nombre"
-            hint="¿No tienes los valores? Búscalos en Open Food Facts; solo se envía el nombre."
+            hint="¿No tienes los valores? Búscalos en USDA y Open Food Facts; solo se envía el nombre."
           >
             <div className="flex gap-2">
               <input
@@ -434,7 +446,7 @@ export default function Alimentos({ refreshKey, notify }) {
               <button
                 type="button"
                 className="btn-ghost shrink-0"
-                onClick={buscarEnInternet}
+                onClick={() => buscarEnInternet(false)}
                 disabled={!form.nombre.trim() || internet.cargando}
               >
                 {internet.cargando ? <Spinner /> : <Icon name="search" size={16} />}
@@ -531,25 +543,34 @@ export default function Alimentos({ refreshKey, notify }) {
       >
         {internet.cargando ? (
           <p className="flex items-center gap-2 py-6 text-sm text-slate-500 dark:text-slate-400">
-            <Spinner className="text-brand-500" /> Consultando Open Food Facts…
+            <Spinner className="text-brand-500" /> Consultando USDA y Open Food Facts…
           </p>
         ) : internet.error ? (
-          <ErrorBox onRetry={buscarEnInternet}>{internet.error}</ErrorBox>
-        ) : internet.candidatos.length === 0 ? (
-          <Empty icon="search" title="Sin resultados">
-            Prueba con otro nombre (más corto o sin marca) o escribe los
-            valores de la etiqueta a mano.
-          </Empty>
+          <ErrorBox onRetry={() => buscarEnInternet(false)}>{internet.error}</ErrorBox>
         ) : (
-          <div className="space-y-2">
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              Valores por 100 g o 100 ml. Elige el que coincida con tu producto;
-              podrás revisarlo antes de guardar.
-            </p>
-            <ListaCandidatos
-              candidatos={internet.candidatos}
-              onElegir={usarCandidato}
-              accion="Usar"
+          <div className="space-y-3">
+            {internet.resultado?.candidatos?.length ? (
+              <>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Valores por 100 g o 100 ml. Elige el que coincida con tu
+                  alimento; podrás revisarlo antes de guardar.
+                </p>
+                <ListaCandidatos
+                  candidatos={internet.resultado.candidatos}
+                  onElegir={usarCandidato}
+                  accion="Usar"
+                />
+              </>
+            ) : (
+              <Empty icon="search" title="Sin resultados">
+                Prueba con otro nombre (más corto o sin marca) o escribe los
+                valores de la etiqueta a mano.
+              </Empty>
+            )}
+            <PieBusqueda
+              resultado={internet.resultado}
+              onBuscarWeb={() => buscarEnInternet(true)}
+              buscandoWeb={internet.cargandoWeb}
             />
           </div>
         )}

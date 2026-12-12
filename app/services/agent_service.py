@@ -54,7 +54,7 @@ from app.models.domain import (
     RegistroDiario,
 )
 from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
-from app.search import BusquedaError, CandidatoAlimento, buscar_en_open_food_facts
+from app.search import BuscadorAlimentos, BusquedaError, ResultadoBusqueda
 from app.storage.vault import Vault
 
 
@@ -81,16 +81,22 @@ class AgentService:
         proveedor: ProveedorIA | None = None,
         *,
         hoy: Callable[[], date] = date.today,
-        buscador: Callable[[str], list[CandidatoAlimento]] | None = None,
+        buscador: BuscadorAlimentos | None = None,
     ) -> None:
         self.vault = vault
         self.proveedor = proveedor
         self._hoy = hoy
-        self._buscador = buscador or buscar_en_open_food_facts
+        self.buscador = buscador or BuscadorAlimentos(proveedor=proveedor)
 
-    def buscar_en_internet(self, consulta: str) -> list[CandidatoAlimento]:
-        """Busca un alimento fuera de la bóveda. Lanza BusquedaError si falla."""
-        return self._buscador(consulta)
+    def buscar_en_internet(
+        self,
+        consulta: str,
+        *,
+        consulta_en: str | None = None,
+        web: bool = False,
+    ) -> ResultadoBusqueda:
+        """Busca un alimento fuera de la bóveda. Lanza BusquedaError si todo falla."""
+        return self.buscador.buscar(consulta, consulta_en=consulta_en, web=web)
 
     # --- consultas ---
     def fecha_hoy(self) -> date:
@@ -570,29 +576,33 @@ class AgentService:
 
     def _buscar_en_internet(self, op: BuscarAlimentoOp) -> Resultado:
         try:
-            candidatos = self.buscar_en_internet(op.consulta)
+            resultado = self.buscar_en_internet(
+                op.consulta, consulta_en=op.consulta_en, web=op.en_la_web
+            )
         except BusquedaError as exc:
             return Resultado(mensaje=str(exc), operacion=op, error="busqueda")
-        if not candidatos:
-            return Resultado(
-                mensaje=(
-                    f"No encontré datos de {op.consulta!r} en Open Food Facts. "
-                    "Prueba con otro nombre o añádelo a mano en Alimentos."
-                ),
-                operacion=op,
-                datos={"consulta": op.consulta, "candidatos": []},
+        datos = resultado.to_dict()
+        datos["consulta_en"] = op.consulta_en
+        if not resultado.candidatos:
+            sugerencia = (
+                " Prueba «Buscar también en la web»."
+                if resultado.web_disponible and not resultado.web_usada
+                else " Prueba con otro nombre o añádelo a mano en Alimentos."
             )
+            return Resultado(
+                mensaje=f"No encontré datos de {op.consulta!r}.{sugerencia}",
+                operacion=op,
+                datos=datos,
+            )
+        fuentes = sorted({c.fuente for c in resultado.candidatos})
         return Resultado(
             mensaje=(
-                f"Encontré {len(candidatos)} opción(es) para {op.consulta!r} en "
-                "Open Food Facts. Elige la que corresponda para guardarla; los "
-                "valores son por 100 g o 100 ml."
+                f"Encontré {len(resultado.candidatos)} opción(es) para "
+                f"{op.consulta!r} ({', '.join(fuentes)}). Elige la que "
+                "corresponda para guardarla; los valores son por 100 g o 100 ml."
             ),
             operacion=op,
-            datos={
-                "consulta": op.consulta,
-                "candidatos": [c.to_dict() for c in candidatos],
-            },
+            datos=datos,
         )
 
     def _alimento_desde_op(self, op: AltaAlimentoOp) -> Alimento:

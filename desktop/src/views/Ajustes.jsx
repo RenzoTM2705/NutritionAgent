@@ -2,9 +2,11 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api.js";
 import { cx } from "../utils.js";
 import { Field, Icon, SectionHeader, Spinner, useConfirmar } from "../ui.jsx";
+import AjustesBusqueda from "./AjustesBusqueda.jsx";
 
 const TABS = [
   { id: "ia", label: "Inteligencia artificial", icon: "ajustes" },
+  { id: "busqueda", label: "Búsqueda", icon: "search" },
   { id: "perfil", label: "Perfil", icon: "registro" },
   { id: "objetivos", label: "Objetivos", icon: "balanza" },
   { id: "actividad", label: "Actividad", icon: "fuego" },
@@ -905,6 +907,8 @@ export default function Ajustes({
           </div>
         </div>
       ) : null}
+
+      {tab === "busqueda" ? <AjustesBusqueda notify={notify} /> : null}
 
       {tab === "perfil" ? (
         <form className="card space-y-4 p-4" onSubmit={guardarPerfil}>

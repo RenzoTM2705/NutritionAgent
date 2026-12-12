@@ -85,9 +85,12 @@ estas formas; no añadas texto fuera del JSON):
 10. Responder sin ejecutar nada (aclaraciones, errores, saludos):
    {"tipo": "responder", "mensaje": "<texto>"}
 
-11. Buscar los valores nutricionales de un alimento en internet
-    (Open Food Facts). La app muestra opciones y el usuario elige cuál guardar:
-   {"tipo": "buscar_alimento", "consulta": "<nombre del alimento en español>"}
+11. Buscar los valores nutricionales de un alimento en internet (USDA,
+    Open Food Facts y, si se pide, la web). La app muestra opciones y el
+    usuario elige cuál guardar:
+   {"tipo": "buscar_alimento", "consulta": "<nombre del alimento en español>",
+    "consulta_en": "<el mismo nombre en inglés, término genérico>",
+    "en_la_web": <true|false>}
 
 
 Reglas:
@@ -102,6 +105,11 @@ Reglas:
   En "consulta" pon solo el nombre del alimento, sin cantidades.
 - Si el usuario pide valores de un alimento, nunca los inventes ni los
   estimes: usa "buscar_alimento".
+- En "buscar_alimento", "consulta_en" es solo la traducción del nombre al
+  inglés ("palta" -> "avocado"; "arroz blanco cocido" -> "white rice cooked").
+- "en_la_web": true solo si el usuario pide buscar en la web, en Google o en
+  páginas de internet de forma expresa, o si ya no encontró el alimento en
+  las bases de datos y pide buscar más. En cualquier otro caso, false.
 - No inventes alimentos ni cantidades.
 - Si la cantidad no está clara, usa "responder" para preguntar.
 - El contexto incluye los items del día numerados desde 1; usa ese mismo \

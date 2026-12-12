@@ -172,6 +172,10 @@ class BuscarAlimentoOp(_BaseOp):
 
     tipo: Literal["buscar_alimento"]
     consulta: str = Field(min_length=1, max_length=80)
+    # Nombre en inglés para USDA; si falta, la app lo traduce.
+    consulta_en: Optional[str] = Field(default=None, max_length=80)
+    # Solo si el usuario pide expresamente buscar en la web o en Google.
+    en_la_web: bool = False
 
 
 Operacion = Annotated[
