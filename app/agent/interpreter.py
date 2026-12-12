@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import json
 from datetime import date
-from typing import Optional
+from typing import Any, Optional
 
 from app.agent.operations import (
     Operacion,
@@ -90,11 +90,21 @@ estas formas; no añadas texto fuera del JSON):
     usuario elige cuál guardar:
    {"tipo": "buscar_alimento", "consulta": "<nombre del alimento en español>",
     "consulta_en": "<el mismo nombre en inglés, término genérico>",
-    "en_la_web": <true|false>}
+    "en_la_web": <true|false>,
+    "cantidad": <número|null>, "unidad": "g"|"ml"|"unidad"|"porcion"|null}
 
 
 Reglas:
 - Usa SOLO los ids de alimentos y recetas que aparecen en el contexto.
+- Si hay CONVERSACIÓN RECIENTE, úsala para entender referencias como \
+"agrégalo", "agrégalos", "eso", "lo mismo", "otra vez", "la mitad": se \
+refieren a lo último que se habló (el alimento buscado o guardado y su \
+cantidad). Las líneas "Sistema:" cuentan lo que el usuario hizo con botones \
+(por ejemplo, guardar un alimento). Si aun así no está claro, pregunta con \
+"responder".
+- En "buscar_alimento", si el usuario menciona cuánto comió ("188 g de huevos \
+revueltos"), pon esa cantidad en "cantidad" y "unidad", y en "consulta" solo \
+el nombre del alimento.
 - "consultar_alimentos" busca en la bóveda; "buscar_alimento", en internet.
   Si el usuario pide buscar un alimento que ya está en la lista, usa
   "consultar_alimentos". Si no está, o pide buscar o investigar en internet
@@ -259,6 +269,41 @@ def _extraer_json(raw: str) -> str:
     return texto
 
 
+# Memoria de la conversación. Pocos turnos y recortados: un modelo local
+# pequeño (4096 de contexto) se pierde si el prompt crece demasiado.
+MAX_TURNOS_HISTORIAL = 6
+MAX_CARACTERES_TURNO = 300
+_ROLES = {"usuario": "Usuario", "asistente": "Asistente", "sistema": "Sistema"}
+
+
+def formatear_historial(historial: Optional[list[Any]]) -> str:
+    """Bloque «conversación reciente» para el prompt, o "" si no hay nada.
+
+    Acepta [{"rol": "usuario"|"asistente"|"sistema", "texto": "..."}];
+    ignora lo que no tenga esa forma (viene de la interfaz).
+    """
+    if not isinstance(historial, list):
+        return ""
+    lineas: list[str] = []
+    for turno in historial[-MAX_TURNOS_HISTORIAL:]:
+        if not isinstance(turno, dict):
+            continue
+        rol = _ROLES.get(str(turno.get("rol") or "").lower())
+        texto = " ".join(str(turno.get("texto") or "").split())
+        if not rol or not texto:
+            continue
+        if len(texto) > MAX_CARACTERES_TURNO:
+            texto = texto[: MAX_CARACTERES_TURNO - 1].rstrip() + "…"
+        lineas.append(f"{rol}: {texto}")
+    if not lineas:
+        return ""
+    return (
+        "--- CONVERSACIÓN RECIENTE (de la más antigua a la más reciente) ---\n"
+        + "\n".join(lineas)
+        + "\n--- FIN CONVERSACIÓN ---\n\n"
+    )
+
+
 def interpretar(
     mensaje: str,
     *,
@@ -267,6 +312,7 @@ def interpretar(
     registro: Optional[RegistroDiario] = None,
     hoy: Optional[date] = None,
     max_reintentos: int = 1,
+    historial: Optional[list[Any]] = None,
 ) -> Operacion:
     """Convierte `mensaje` en una Operacion validada.
 
@@ -277,9 +323,11 @@ def interpretar(
     - Propaga los errores del proveedor si el servicio no responde.
     """
     contexto = construir_contexto(vault, registro=registro, hoy=hoy)
+    conversacion = formatear_historial(historial)
     prompt_base = (
         f"{_SISTEMA_PROMPT}\n\n"
         f"--- CONTEXTO ---\n{contexto}\n--- FIN CONTEXTO ---\n\n"
+        f"{conversacion}"
         f"Mensaje del usuario: {mensaje}"
     )
     # temperature, num_ctx y max_tokens los decide cada proveedor.
@@ -291,6 +339,7 @@ def interpretar(
             prompt = (
                 f"{_SISTEMA_PROMPT}\n\n"
                 f"--- CONTEXTO ---\n{contexto}\n--- FIN CONTEXTO ---\n\n"
+                f"{conversacion}"
                 f"Mensaje del usuario: {mensaje}\n\n"
                 f"Tu respuesta anterior no fue válida: {ultimo_error}\n"
                 f"Responde SOLO con un objeto JSON que tenga uno de los campos "

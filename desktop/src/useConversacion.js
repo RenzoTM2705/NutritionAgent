@@ -1,6 +1,19 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "./api.js";
 
+// Turnos que se envían al modelo como memoria. El backend vuelve a recortar;
+// pocos turnos porque un modelo local pequeño se pierde con prompts largos.
+const TURNOS_MEMORIA = 6;
+const ROLES = { user: "usuario", bot: "asistente", sistema: "sistema" };
+
+/** Últimos turnos en el formato que espera el backend. */
+function historialPara(mensajes) {
+  return mensajes
+    .filter((m) => ROLES[m.rol] && (m.paraModelo || m.texto))
+    .slice(-TURNOS_MEMORIA)
+    .map((m) => ({ rol: ROLES[m.rol], texto: m.paraModelo || m.texto }));
+}
+
 /**
  * Estado de la conversación con el asistente.
  *
@@ -25,6 +38,9 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
   visibleRef.current = visible;
   // Cada limpieza invalida las respuestas que aún estén en camino.
   const sesion = useRef(0);
+  // Mensajes actuales, para armar el historial sin depender de un cierre viejo.
+  const mensajesRef = useRef(mensajes);
+  mensajesRef.current = mensajes;
 
   useEffect(() => {
     if (visible) setSinLeer(false);
@@ -75,13 +91,15 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
       const limpio = (mensaje ?? texto).trim();
       if (!limpio || enviando) return;
       const actual = sesion.current;
+      // Memoria: lo hablado antes de este mensaje (sin incluirlo).
+      const historial = historialPara(mensajesRef.current);
       setError("");
       setTexto("");
       setPendiente(null);
       agregar({ rol: "user", texto: limpio });
       setEnviando(true);
       try {
-        const data = await call("responder", limpio, diaHoy);
+        const data = await call("responder", limpio, diaHoy, historial);
         if (actual !== sesion.current) return;
         recibirResultado(data.resultado);
       } catch (e) {
@@ -118,12 +136,14 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
   // «Buscar también en la web» desde una respuesta del asistente. No pasa por
   // el modelo: llama directamente a la búsqueda (USDA y OFF salen de caché).
   const buscarEnWeb = useCallback(
-    async (consulta) => {
+    async (consulta, origen = null) => {
       if (enviando || !consulta) return;
       const actual = sesion.current;
       setEnviando(true);
       try {
-        const datos = await call("buscar_alimento_internet", consulta, true);
+        const respuesta = await call("buscar_alimento_internet", consulta, true);
+        // Se conserva la cantidad que el usuario dijo en la búsqueda original.
+        const datos = { ...respuesta, cantidad: origen?.cantidad ?? null, unidad: origen?.unidad ?? null };
         if (actual !== sesion.current) return;
         // Solo lo nuevo: USDA y Open Food Facts ya están en el mensaje anterior.
         const web = (datos.candidatos || []).filter((c) => c.confianza === "web");
@@ -152,8 +172,10 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
   }, [agregar]);
 
   // Guarda una opción de la búsqueda en internet como alimento nuevo.
+  // `busqueda` es la del mensaje de origen: si el usuario dijo cuánto comió
+  // («188 g de huevos revueltos»), se ofrece registrarlo con un botón.
   const guardarCandidato = useCallback(
-    async (c, clave) => {
+    async (c, clave, busqueda) => {
       setGuardandoClave(clave);
       try {
         const alimento = await call("guardar_alimento", {
@@ -167,9 +189,29 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
           notas: c.notas,
         });
         setGuardados((g) => [...g, clave]);
+        const unidad = busqueda?.unidad || "g";
+        // Solo g/ml coinciden con un alimento recién guardado (sin peso por
+        // unidad); si no, el usuario puede pedirlo en el chat.
+        const accion =
+          busqueda?.cantidad && unidad === alimento.unidad_base
+            ? {
+                alimento_id: alimento.id,
+                nombre: alimento.nombre,
+                cantidad: busqueda.cantidad,
+                unidad,
+                hecho: false,
+              }
+            : null;
         agregar({
           rol: "sistema",
-          texto: `«${alimento.nombre}» guardado en tus alimentos. Ya puedes registrarlo, por ejemplo: “comí 100 g de ${alimento.nombre.toLowerCase()}”.`,
+          texto: accion
+            ? `«${alimento.nombre}» guardado en tus alimentos.`
+            : `«${alimento.nombre}» guardado en tus alimentos. Ya puedes registrarlo, por ejemplo: “comí 100 g de ${alimento.nombre.toLowerCase()}”.`,
+          // Lo que verá el modelo en la memoria: nombre e id exactos.
+          paraModelo: `El usuario guardó el alimento «${alimento.nombre}» (id: ${alimento.id})${
+            busqueda?.cantidad ? `; había dicho que comió ${busqueda.cantidad} ${unidad}` : ""
+          }.`,
+          accion,
         });
         // onRefresh avisa «Datos actualizados»; el aviso concreto va después
         // para que sea el que se vea.
@@ -182,6 +224,42 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
       }
     },
     [agregar, notify, onRefresh],
+  );
+
+  // Botón «Registrar 188 g hoy»: registra la cantidad que el usuario ya dijo,
+  // sin volver a preguntarle ni pasar por el modelo.
+  const registrarCantidad = useCallback(
+    async (mensajeId, accion) => {
+      if (!accion || accion.hecho || enviando) return;
+      setEnviando(true);
+      try {
+        const data = await call(
+          "agregar_item",
+          accion.alimento_id,
+          accion.cantidad,
+          accion.unidad,
+          null,
+          diaHoy,
+        );
+        setMensajes((ms) =>
+          ms.map((m) =>
+            m.id === mensajeId ? { ...m, accion: { ...m.accion, hecho: true } } : m,
+          ),
+        );
+        agregar({
+          rol: "sistema",
+          texto: data?.resultado?.mensaje || `Registrado: ${accion.cantidad} ${accion.unidad} de ${accion.nombre}.`,
+          paraModelo: `Se registró ${accion.cantidad} ${accion.unidad} de «${accion.nombre}» en el día ${diaHoy}.`,
+        });
+        onRefresh?.();
+        notify(`Registrado: ${accion.cantidad} ${accion.unidad} de ${accion.nombre}`);
+      } catch (e) {
+        notify(e.message, "error");
+      } finally {
+        setEnviando(false);
+      }
+    },
+    [agregar, diaHoy, enviando, notify, onRefresh],
   );
 
   // Solo se permite con la conversación en reposo, para no cortar nada.
@@ -210,6 +288,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     confirmar,
     cancelar,
     guardarCandidato,
+    registrarCantidad,
     buscarEnWeb,
     limpiar,
   };

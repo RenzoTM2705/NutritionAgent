@@ -176,6 +176,10 @@ class BuscarAlimentoOp(_BaseOp):
     consulta_en: Optional[str] = Field(default=None, max_length=80)
     # Solo si el usuario pide expresamente buscar en la web o en Google.
     en_la_web: bool = False
+    # Cuánto dijo que comió ("188 g de huevos revueltos"): tras guardar el
+    # alimento, la app ofrece registrar esa cantidad sin volver a preguntar.
+    cantidad: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
+    unidad: Optional[Unidad] = None
 
 
 Operacion = Annotated[

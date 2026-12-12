@@ -35,6 +35,7 @@ export default function Chat({ conversacion }) {
     confirmar,
     cancelar,
     guardarCandidato,
+    registrarCantidad,
     buscarEnWeb,
     limpiar,
   } = conversacion;
@@ -105,6 +106,7 @@ export default function Chat({ conversacion }) {
                 guardados={guardados}
                 guardando={guardandoClave}
                 onBuscarWeb={buscarEnWeb}
+                onRegistrar={registrarCantidad}
                 ocupado={enviando}
               />
             ))
@@ -193,12 +195,28 @@ export default function Chat({ conversacion }) {
   );
 }
 
-function Burbuja({ mensaje, onGuardar, guardados, guardando, onBuscarWeb, ocupado }) {
+function Burbuja({ mensaje, onGuardar, guardados, guardando, onBuscarWeb, onRegistrar, ocupado }) {
   if (mensaje.rol === "sistema") {
+    const accion = mensaje.accion;
     return (
-      <p className="text-center text-xs text-slate-400 dark:text-slate-500">
-        {mensaje.texto}
-      </p>
+      <div className="flex flex-col items-center gap-1.5">
+        <p className="text-center text-xs text-slate-400 dark:text-slate-500">
+          {mensaje.texto}
+        </p>
+        {accion ? (
+          <button
+            type="button"
+            className={accion.hecho ? "btn-ghost" : "btn-primary"}
+            onClick={() => onRegistrar(mensaje.id, accion)}
+            disabled={accion.hecho || ocupado}
+          >
+            <Icon name={accion.hecho ? "check" : "plus"} size={15} />
+            {accion.hecho
+              ? `Registrado: ${accion.cantidad} ${accion.unidad}`
+              : `Registrar ${accion.cantidad} ${accion.unidad} de ${accion.nombre} hoy`}
+          </button>
+        ) : null}
+      </div>
     );
   }
   const esUsuario = mensaje.rol === "user";
@@ -225,7 +243,7 @@ function Burbuja({ mensaje, onGuardar, guardados, guardando, onBuscarWeb, ocupad
           <div className="mt-2.5">
             <ListaCandidatos
               candidatos={mensaje.candidatos}
-              onElegir={(c, clave) => onGuardar(c, `${mensaje.id}-${clave}`)}
+              onElegir={(c, clave) => onGuardar(c, `${mensaje.id}-${clave}`, mensaje.busqueda)}
               hechos={guardados
                 .filter((g) => g.startsWith(`${mensaje.id}-`))
                 .map((g) => g.slice(`${mensaje.id}-`.length))}
@@ -245,7 +263,9 @@ function Burbuja({ mensaje, onGuardar, guardados, guardando, onBuscarWeb, ocupad
             <PieBusqueda
               resultado={mensaje.busqueda}
               onBuscarWeb={
-                ocupado ? undefined : () => onBuscarWeb(mensaje.busqueda.consulta)
+                ocupado
+                  ? undefined
+                  : () => onBuscarWeb(mensaje.busqueda.consulta, mensaje.busqueda)
               }
             />
           </div>
