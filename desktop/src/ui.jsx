@@ -309,6 +309,68 @@ export function Modal({
   );
 }
 
+// --- Resultados de la búsqueda en internet (Open Food Facts) ---
+
+const fmtValor = (v, decimales = 1) =>
+  v === null || v === undefined ? "—" : Number(v).toFixed(decimales).replace(/\.0$/, "");
+
+/**
+ * Opciones encontradas en internet. Cada una muestra sus valores por 100 g/ml
+ * y su fuente; el usuario elige cuál usar.
+ */
+export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hechos = [], ocupado = null }) {
+  return (
+    <ul className="space-y-2">
+      {candidatos.map((c, i) => {
+        const clave = `${c.codigo || c.nombre}-${i}`;
+        const hecho = hechos.includes(clave);
+        return (
+          <li
+            key={clave}
+            className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900"
+          >
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                {c.nombre}
+                {c.marca ? (
+                  <span className="font-normal text-slate-500 dark:text-slate-400"> · {c.marca}</span>
+                ) : null}
+              </p>
+              <p className="mt-0.5 text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                <span className="font-semibold text-slate-700 dark:text-slate-200">
+                  {fmtValor(c.kcal_por_100, 0)} kcal
+                </span>{" "}
+                · P {fmtValor(c.proteina_g_por_100)} · G {fmtValor(c.grasa_g_por_100)} · C{" "}
+                {fmtValor(c.carbo_g_por_100)} — por 100 {c.unidad_base === "ml" ? "ml" : "g"}
+              </p>
+            </div>
+            {c.url ? (
+              <a
+                href={c.url}
+                target="_blank"
+                rel="noreferrer"
+                className="text-xs font-semibold text-slate-500 underline-offset-2 hover:text-brand-700 hover:underline dark:text-slate-400 dark:hover:text-brand-300"
+              >
+                Ver fuente
+              </a>
+            ) : null}
+            <button
+              type="button"
+              className={hecho ? "btn-ghost" : "btn-primary"}
+              onClick={() => onElegir(c, clave)}
+              disabled={hecho || ocupado === clave}
+              aria-label={`${accion} ${c.nombre}${c.marca ? ` de ${c.marca}` : ""}`}
+            >
+              {ocupado === clave ? <Spinner /> : <Icon name="check" size={15} />}
+              {hecho ? "Guardado" : accion}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 // --- Confirmaciones con el estilo de la app (reemplazan window.confirm) ---
 
 const ConfirmarContexto = createContext(null);

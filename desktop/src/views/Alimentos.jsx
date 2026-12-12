@@ -6,8 +6,8 @@ import {
   ErrorBox,
   Field,
   Icon,
+  ListaCandidatos,
   Modal,
-  Pill,
   SectionHeader,
   Spinner,
   useConfirmar,
@@ -64,6 +64,41 @@ export default function Alimentos({ refreshKey, notify }) {
   const [seleccion, setSeleccion] = useState([]);
   const [guardando, setGuardando] = useState(false);
   const confirmar = useConfirmar();
+  const [internet, setInternet] = useState({
+    abierta: false,
+    cargando: false,
+    error: "",
+    candidatos: [],
+  });
+
+  const buscarEnInternet = async () => {
+    const consulta = form.nombre.trim();
+    if (!consulta) return;
+    setInternet({ abierta: true, cargando: true, error: "", candidatos: [] });
+    try {
+      const candidatos = (await call("buscar_alimento_internet", consulta)) || [];
+      setInternet({ abierta: true, cargando: false, error: "", candidatos });
+    } catch (e) {
+      setInternet({ abierta: true, cargando: false, error: e.message, candidatos: [] });
+    }
+  };
+
+  // Rellena el formulario con la opción elegida; el usuario aún revisa y guarda.
+  const usarCandidato = (c) => {
+    setForm((f) => ({
+      ...f,
+      nombre: c.nombre,
+      unidad_base: c.unidad_base === "ml" ? "ml" : "g",
+      cantidad: 100,
+      kcal: c.kcal_por_100 ?? "",
+      proteina: c.proteina_g_por_100 ?? "",
+      grasa: c.grasa_g_por_100 ?? "",
+      carbo: c.carbo_g_por_100 ?? "",
+      notas: f.notas.trim() ? `${f.notas.trim()}\n${c.notas}` : c.notas,
+    }));
+    setInternet((b) => ({ ...b, abierta: false }));
+    notify("Valores copiados. Revísalos y pulsa Guardar.", "info");
+  };
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -384,14 +419,28 @@ export default function Alimentos({ refreshKey, notify }) {
         }
       >
         <form className="space-y-4" onSubmit={guardar}>
-          <Field label="Nombre">
-            <input
-              className="input"
-              value={form.nombre}
-              onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-              placeholder="Arroz blanco cocido"
-              required
-            />
+          <Field
+            label="Nombre"
+            hint="¿No tienes los valores? Búscalos en Open Food Facts; solo se envía el nombre."
+          >
+            <div className="flex gap-2">
+              <input
+                className="input"
+                value={form.nombre}
+                onChange={(e) => setForm({ ...form, nombre: e.target.value })}
+                placeholder="Arroz blanco cocido"
+                required
+              />
+              <button
+                type="button"
+                className="btn-ghost shrink-0"
+                onClick={buscarEnInternet}
+                disabled={!form.nombre.trim() || internet.cargando}
+              >
+                {internet.cargando ? <Spinner /> : <Icon name="search" size={16} />}
+                Buscar en internet
+              </button>
+            </div>
           </Field>
 
           <fieldset className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
@@ -472,6 +521,38 @@ export default function Alimentos({ refreshKey, notify }) {
             />
           </Field>
         </form>
+      </Modal>
+
+      <Modal
+        open={internet.abierta}
+        onClose={() => setInternet((b) => ({ ...b, abierta: false }))}
+        title={`Buscar «${form.nombre.trim()}» en internet`}
+        wide
+      >
+        {internet.cargando ? (
+          <p className="flex items-center gap-2 py-6 text-sm text-slate-500 dark:text-slate-400">
+            <Spinner className="text-brand-500" /> Consultando Open Food Facts…
+          </p>
+        ) : internet.error ? (
+          <ErrorBox onRetry={buscarEnInternet}>{internet.error}</ErrorBox>
+        ) : internet.candidatos.length === 0 ? (
+          <Empty icon="search" title="Sin resultados">
+            Prueba con otro nombre (más corto o sin marca) o escribe los
+            valores de la etiqueta a mano.
+          </Empty>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-xs text-slate-500 dark:text-slate-400">
+              Valores por 100 g o 100 ml. Elige el que coincida con tu producto;
+              podrás revisarlo antes de guardar.
+            </p>
+            <ListaCandidatos
+              candidatos={internet.candidatos}
+              onElegir={usarCandidato}
+              accion="Usar"
+            />
+          </div>
+        )}
       </Modal>
 
       <Modal
