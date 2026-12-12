@@ -159,6 +159,19 @@ USDA y Open Food Facts se consultan **a la vez**. La web solo se usa cuando la p
 
 Si no hay conexión o una fuente no responde, la app lo indica por fuente, muestra lo que sí encontró y puedes escribir los valores a mano.
 
+## Memoria del asistente
+
+El asistente recuerda lo último que hablaste. Por eso entiende mensajes como «agrégalos», «eso» o «lo mismo» que se refieren a algo anterior:
+
+> **Tú:** busca la tabla nutricional de 188 g de huevos revueltos
+> *(guardas una opción con el botón **Guardar**)*
+> **Tú:** agrégalos → registra 188 g de Huevos revueltos
+
+- Con cada mensaje se envían al modelo los **últimos 6 turnos**, recortados a unos 300 caracteres cada uno. Son pocos a propósito: un modelo local pequeño se pierde si el texto crece demasiado.
+- La memoria incluye lo que haces con los botones (guardar un alimento, registrar una cantidad), aunque eso no pase por el modelo.
+- Si al buscar dices cuánto comiste («188 g de…»), después de guardar el alimento aparece el botón **«Registrar 188 g de … hoy»**. Registra directamente, sin depender de que el modelo entienda la referencia.
+- La memoria dura lo que dura la conversación: **Limpiar conversación** la borra, y al cerrar la app se pierde.
+
 ## Bóveda Markdown
 
 La bóveda por defecto está en data/vault/. Puede abrirse en Obsidian como bóveda independiente. Si el usuario prefiere otra ubicación, se configura con NUTRICIONAGENT_DATA_DIR en .env. La bóveda personal del usuario nunca se toca.
