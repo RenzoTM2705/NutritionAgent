@@ -27,6 +27,24 @@ Documento de decisiones para el empaquetado y la distribución en Windows.
 - `settings.json`: `%LOCALAPPDATA%\NutricionAgent\settings.json`.
 - Ollama: instalación aparte, `https://ollama.com/download/windows`.
 - Modelos de IA: gestionados por Ollama (`OLLAMA_MODELS`).
+- Claves (Administrador de credenciales de Windows, servicio `NutricionAgent`):
+  `api_key:openai_compatible` (IA remota), `api_key:usda` y `api_key:tavily`
+  (búsqueda de alimentos).
+
+## Servicios externos de la búsqueda de alimentos
+
+No añaden dependencias: se usan con `requests`, que ya va en el ejecutable.
+Para que la búsqueda funcione en un equipo con cortafuegos, hacen falta
+estos destinos HTTPS:
+
+| Servicio | Dominio | Uso |
+|---|---|---|
+| USDA FoodData Central | `api.nal.usda.gov` | Genéricos; sin clave usa `DEMO_KEY` |
+| Open Food Facts | `search.openfoodfacts.org`, `world.openfoodfacts.org` | Productos envasados |
+| Tavily | `api.tavily.com` | Web, solo con la clave del usuario |
+
+La ausencia de cualquiera de ellos no impide usar la app: la búsqueda informa
+de qué fuente falló y el resto sigue funcionando.
 
 Si existe un `settings.json` antiguo junto a la carpeta de datos, la app lo
 copia a la nueva ubicación la primera vez que arranca.
@@ -99,10 +117,12 @@ VM o usuario de Windows sin Python ni VS Code:
 2. Abrir NutricionAgent desde el Menú Inicio.
 3. Comprobar que el logo aparece en el instalador, en el acceso directo, en la ventana y en la barra lateral.
 4. Completar el perfil en Ajustes y elegir un proveedor de IA (Ollama, API remota o solo memoria).
-5. Registrar un item.
-6. Salir.
-7. Reabrir y verificar que los datos persisten.
-8. Desinstalar y verificar que los datos no se borran por defecto.
+5. Buscar un alimento en internet (por ejemplo, «palta») y guardar una opción
+   de USDA.
+6. Registrar un item.
+7. Salir.
+8. Reabrir y verificar que los datos persisten.
+9. Desinstalar y verificar que los datos no se borran por defecto.
 
 ## Pendiente (futuras fases)
 

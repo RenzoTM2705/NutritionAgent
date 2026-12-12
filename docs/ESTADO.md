@@ -127,6 +127,17 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
 - `app/settings_store.py`: ajustes en `%LOCALAPPDATA%\NutricionAgent\settings.json`.
 - Logo de `assets/nutricionagent.ico` en el `.exe`, el instalador, el
   favicon, la barra lateral y la pantalla de carga (`desktop/public/`).
+- `app/search/`: búsqueda de alimentos.
+  - `usda.py`: USDA FoodData Central, con `DEMO_KEY` o la clave del
+    usuario y un reintento ante errores pasajeros.
+  - `openfoodfacts.py`: Open Food Facts, con el buscador nuevo y el
+    clásico como respaldo.
+  - `traduccion.py`: traducción con la IA o con el diccionario.
+  - `web.py`: Tavily más la extracción verificada.
+  - `agregador.py` (`BuscadorAlimentos`): consulta las fuentes en
+    paralelo, da avisos por fuente y guarda una caché de 10 minutos.
+  - `base.py`: tipos comunes.
+- Ajustes → Búsqueda (`desktop/src/views/AjustesBusqueda.jsx`).
 
 ### Auditoría de `develop` (2026-12-11)
 
@@ -151,10 +162,15 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - Actividad del día > actividad habitual > nada. Si se usa la habitual,
   el balance es `PARCIAL` y se nota.
 - Todo vive en la bóveda. Desde 0.2.0, la única consulta externa es la
-  búsqueda de alimentos en Open Food Facts, solo cuando el usuario la pide.
-  Se envía únicamente el texto buscado y el resultado no se guarda hasta
-  que el usuario elige una opción. El modelo nunca escribe valores
-  nutricionales.
+  búsqueda de alimentos, y solo cuando el usuario la pide. Va primero a
+  USDA FoodData Central y Open Food Facts; la web (Tavily) solo con petición
+  expresa, clave propia y proveedor de IA. El resultado no se guarda hasta
+  que el usuario elige una opción.
+- El modelo nunca escribe valores nutricionales de memoria. En la web los
+  extrae de páginas reales, pero cada número tiene que aparecer en el texto
+  de la página; la conversión a 100 g la hace la app.
+- Las claves de USDA y Tavily nunca caen a `NUTRICIONAGENT_API_KEY`, que es
+  la clave de la IA.
 - El modelo nunca decide la fecha “porque sí”: si la incluye, es porque
   el usuario la mencionó; el bucle la valida con `parsear_fecha`.
 - `.env` y `data/` excluidos de Git. Nunca commitear datos personales.

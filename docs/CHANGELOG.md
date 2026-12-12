@@ -11,7 +11,11 @@ Todas las versiones notables de NutricionAgent.
 - Conexión a una API remota con solo la API Key: la app detecta el proveedor por el prefijo de la clave. También admite servidores locales sin clave.
 - API Key guardada en el Administrador de credenciales de Windows (`keyring`).
 - Logo de la app en la barra lateral, la pantalla de carga, el favicon y el instalador.
-- Búsqueda de valores nutricionales en Open Food Facts (sin API Key), desde el botón **Buscar en internet** del formulario de alimentos o pidiéndosela al asistente (operación `buscar_alimento`). El modelo solo pide la búsqueda; la app la hace y muestra la fuente de cada opción.
+- Búsqueda de valores nutricionales desde el botón **Buscar en internet** del formulario de alimentos o pidiéndosela al asistente (operación `buscar_alimento`). El modelo solo pide la búsqueda; la app la hace y muestra la fuente de cada opción. Fuentes gratuitas:
+  - **USDA FoodData Central**, para alimentos genéricos. Funciona sin clave (`DEMO_KEY`) o con una clave gratuita. La app traduce el nombre al inglés con la IA o, si no hay IA, con un diccionario de alimentos comunes, y lo guarda en español.
+  - **Open Food Facts**, para productos envasados.
+  - **Web con Tavily** (1000 búsquedas al mes gratis), solo cuando se pide con «Buscar también en la web». La IA lee las páginas, pero cada número debe aparecer literalmente en el texto y la conversión a 100 g la hace la app. Si las kcal no cuadran con los macronutrientes, la opción lleva un aviso, y cada opción muestra la cita y el enlace.
+- Ajustes → Búsqueda: activar o desactivar cada fuente y guardar, probar o borrar las claves de USDA y Tavily, que van al llavero de Windows.
 - Modal de confirmación propio, con el estilo de la app, en lugar de los cuadros nativos del navegador.
 - Los valores nutricionales de un alimento pueden darse para cualquier cantidad (por ejemplo, «30 g: 150 kcal», tal como vienen en la etiqueta); la app los guarda por 100 g o 100 ml. El asistente admite lo mismo, así que el modelo no hace cuentas.
 
@@ -21,7 +25,6 @@ Todas las versiones notables de NutricionAgent.
 - Antes de crear un alimento o una receta con un nombre repetido, la app pregunta.
 - La conversación con el asistente se mantiene al cambiar de pestaña, incluido el borrador y la respuesta en curso. En el menú lateral, «Asistente» muestra un indicador mientras responde y un punto cuando hay una respuesta nueva. Para borrarla hay un botón «Limpiar conversación», que no se puede usar mientras el asistente responde.
 - Al pulsar «Hoy» en el menú lateral siempre se abre el día actual. Abrir un día desde Registro sigue llevando a esa fecha.
-
 - El ejecutable se abre sin ventana de consola.
 - Versión alineada a 0.2.0 en `app/__init__.py`, `desktop/package.json` e `installer.iss`. El instalador apunta a la URL real del repositorio.
 

@@ -21,7 +21,7 @@ La versión 0.2.0 incluye:
 - Agente conversacional que propone operaciones validadas y pide confirmación en las acciones sensibles.
 - Proveedores de IA intercambiables (Ollama, API compatible con OpenAI o solo memoria) y API Key guardada en el llavero del sistema.
 - App de escritorio con las vistas Hoy, Registro, Alimentos, Recetas, Asistente y Ajustes, en tema claro y oscuro, con el logo de la app.
-- Búsqueda de valores nutricionales en Open Food Facts, desde el formulario de alimentos o pidiéndoselo al asistente.
+- Búsqueda de valores nutricionales en USDA FoodData Central y Open Food Facts y, si se pide, en la web (Tavily, con verificación de cada número), desde el formulario de alimentos o pidiéndoselo al asistente.
 - Ejecutable sin consola (PyInstaller) e instalador (Inno Setup) con el icono de la app.
 
 Pendiente: probar la instalación completa en una máquina limpia. El historial por fases está en [`docs/ESTADO.md`](docs/ESTADO.md) y los cambios por versión en [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
@@ -36,7 +36,8 @@ Pendiente: probar la instalación completa en una máquina limpia. El historial 
 | Componentes | Microsoft Edge WebView2, que Windows 10 y 11 ya incluyen. No hace falta instalar Python ni Node. |
 | Permisos | Ninguno especial: el instalador funciona sin administrador. |
 | Asistente de IA (opcional) | Una de estas opciones:<br>• **Ollama** 0.40 o superior con un modelo descargado. Recomendado: `qwen3:4b-instruct-2507-q4_K_M` (unos 2.5 GB de disco y 4 GB de VRAM recomendados).<br>• Una **API compatible con OpenAI** (OpenAI, OpenRouter, Groq, NVIDIA, Gemini…) con tu API Key.<br>• Ninguna: el modo **Solo memoria** registra y calcula igual, sin asistente. |
-| Internet (opcional) | Solo para una API remota y para **buscar alimentos** en Open Food Facts. El resto funciona sin conexión. |
+| Internet (opcional) | Solo para una API remota y para **buscar alimentos** (USDA, Open Food Facts y, si la activas, la web). El resto funciona sin conexión. |
+| Claves de búsqueda (opcionales, gratuitas) | **USDA**: sin clave funciona con un límite bajo. **Tavily**: necesaria solo para buscar en la web, y además requiere un proveedor de IA. Ver [Buscar alimentos en internet](#buscar-alimentos-en-internet). |
 
 ### Para desarrollar
 
@@ -124,12 +125,33 @@ Con Ollama también puedes seguir usando el modo **Ollama (local)**, que es el r
 
 ## Buscar alimentos en internet
 
-Un alimento sin kcal ni macros no se puede calcular. Para completarlo, la app consulta [Open Food Facts](https://world.openfoodfacts.org), una base de datos abierta, sin API Key, con productos envasados y alimentos genéricos:
+Un alimento sin kcal ni macros no se puede calcular. Para completarlo, la app consulta fuentes gratuitas, de la más fiable a la menos:
 
-- **Desde el formulario:** escribe el nombre, pulsa **Buscar en internet** y elige **Usar** en la opción que coincida. El formulario se rellena (valores por 100 g o 100 ml, y la marca y el código en notas) y tú revisas antes de guardar.
-- **Desde el asistente:** “busca las calorías de la Inca Kola”, o registra un alimento que no tengas. El asistente muestra las opciones y cada una tiene un botón **Guardar**.
+| Fuente | Para qué sirve | Clave | Límite gratuito |
+|---|---|---|---|
+| [USDA FoodData Central](https://fdc.nal.usda.gov) | Alimentos genéricos (arroz, palta, pollo, quinua…). Base oficial de dominio público. | Opcional ([conseguirla](https://fdc.nal.usda.gov/api-key-signup)) | 30 consultas/hora sin clave (`DEMO_KEY`); 1000/hora con tu clave |
+| [Open Food Facts](https://world.openfoodfacts.org) | Productos envasados con marca y código de barras. | No | Uso razonable |
+| Web con [Tavily](https://www.tavily.com) | Platos caseros, preparaciones locales, productos de restaurante. | Sí ([crear cuenta](https://app.tavily.com/home)) | 1000 búsquedas al mes, sin tarjeta |
 
-El modelo de IA no navega ni escribe valores nutricionales: solo pide la búsqueda. La app hace la consulta y muestra la fuente de cada opción, porque un modelo, sobre todo uno pequeño y local, puede inventar números. Si no hay conexión o el servicio no responde, la app lo avisa y puedes escribir los valores a mano.
+USDA y Open Food Facts se consultan **a la vez**. La web solo se usa cuando la pides con **Buscar también en la web**, porque consume tu cuota.
+
+**Cómo se usa:**
+
+- **Desde el formulario:** escribe el nombre, pulsa **Buscar en internet** y elige **Usar** en la opción que coincida. El formulario se rellena (valores por 100 g o 100 ml, y la fuente en notas) y tú revisas antes de guardar. Si no aparece, pulsa **Buscar también en la web**.
+- **Desde el asistente:** “busca las calorías de la quinua”, o registra un alimento que no tengas. Para la web, pídelo expresamente (“búscalo en la web”) o usa el botón bajo los resultados. Cada opción tiene un botón **Guardar**.
+- **Claves y fuentes:** en **Ajustes → Búsqueda** activas o desactivas cada fuente y guardas, pruebas o borras las claves. Se guardan en el Administrador de credenciales de Windows. También se pueden definir por entorno con `NUTRICIONAGENT_API_KEY_USDA` y `NUTRICIONAGENT_API_KEY_TAVILY`; la clave de la IA nunca se envía a estas fuentes.
+
+**USDA está en inglés.** La app traduce el nombre con el proveedor de IA, o con un diccionario de alimentos comunes (incluidos varios peruanos) si estás en modo Solo memoria. El alimento se guarda con tu nombre en español.
+
+**Por qué la IA no busca por su cuenta.** Un modelo, sobre todo uno pequeño y local, puede inventar números. Por eso:
+
+- Con USDA y Open Food Facts la IA no interviene: los valores salen tal cual de la base de datos.
+- En la web, la IA lee los fragmentos de las páginas, pero la app **comprueba que cada número aparezca literalmente en el texto**. También comprueba que la cantidad de referencia (por ejemplo, 250 g) esté en la página y hace ella misma la conversión a 100 g. Si las kcal no cuadran con 4·proteína + 4·carbohidratos + 9·grasa, la opción lleva un aviso. Cada opción web muestra la cita y el enlace.
+- La búsqueda web necesita la clave de Tavily **y** un proveedor de IA activo.
+
+**¿Y Google?** Su API de búsqueda está cerrada a clientes nuevos y deja de funcionar el 1 de enero de 2027, y extraer sus resultados de otra forma incumple sus condiciones. Por eso la app usa Tavily.
+
+Si no hay conexión o una fuente no responde, la app lo indica por fuente, muestra lo que sí encontró y puedes escribir los valores a mano.
 
 ## Bóveda Markdown
 
@@ -189,7 +211,10 @@ viven en `%LOCALAPPDATA%\NutricionAgent`.
 
 Por defecto no se envía nada a servicios externos. Si se elige un proveedor remoto, la app avisa y pide aceptación: el texto necesario para interpretar la petición (perfil, alimentos y registros) se envía a ese proveedor. La API Key vive en el llavero del sistema.
 
-La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar en internet** o al pedírsela al asistente. A [Open Food Facts](https://world.openfoodfacts.org) solo se envía el nombre buscado, sin datos personales ni registros.
+La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar en internet** o al pedírsela al asistente:
+
+- A USDA FoodData Central y a Open Food Facts solo se envía el nombre buscado (a USDA, traducido al inglés), sin datos personales ni registros. Si traduce la IA, el nombre también pasa por tu proveedor de IA.
+- La búsqueda web, que solo se hace si la pides, envía el nombre a Tavily. Después, los fragmentos de las páginas encontradas se envían a tu proveedor de IA para leerlos: si es Ollama, todo queda en tu equipo; si es una API remota, salen hacia ella.
 
 ## Instalación para usuarios finales (Windows)
 
@@ -209,7 +234,7 @@ La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar e
 1. Al abrir la app aparece el logo con “Iniciando el backend…” y luego la vista **Hoy**. Sin perfil, Hoy muestra “Sin perfil configurado” y no puede estimar el gasto diario.
 2. En **Ajustes → Perfil** completa tus datos. Revisa también **Objetivos** y **Actividad**. Con eso la app calcula el BMR, el TDEE y el balance del día.
 3. En **Ajustes → Inteligencia artificial** elige el proveedor: **Ollama (local)**, **API remota compatible** (con tu API Key) o **Solo memoria**. Usa **Probar** para comprobar la conexión antes de guardar.
-4. La base de alimentos empieza vacía. En **Alimentos → Nuevo alimento** basta con el nombre y los valores de la etiqueta para la cantidad que indique (por ejemplo, 30 g); la app los guarda por 100 g. Si no tienes los valores, pulsa **Buscar en internet** y elige una de las opciones de Open Food Facts. También puedes pedírselo al **Asistente** (“busca las calorías de la quinua”) y luego registrar lo que comes (“almorcé 150 g de quinua”). Las acciones sensibles piden confirmación.
+4. La base de alimentos empieza vacía. En **Alimentos → Nuevo alimento** basta con el nombre y los valores de la etiqueta para la cantidad que indique (por ejemplo, 30 g); la app los guarda por 100 g. Si no tienes los valores, pulsa **Buscar en internet** y elige una de las opciones de USDA u Open Food Facts. Para platos caseros, configura antes tu clave gratuita de Tavily en **Ajustes → Búsqueda** y usa **Buscar también en la web**. También puedes pedírselo al **Asistente** (“busca las calorías de la quinua”) y luego registrar lo que comes (“almorcé 150 g de quinua”). Las acciones sensibles piden confirmación.
 5. Crea **Recetas** para reutilizar combinaciones y revisa tu evolución en **Registro**.
 
 ### Dónde están tus datos
