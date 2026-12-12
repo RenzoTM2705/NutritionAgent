@@ -6,12 +6,15 @@ La ejecución la hace el bucle conversacional en app/agent/loop.py.
 
 from __future__ import annotations
 
-from datetime import date
+import re
+from collections.abc import Iterable
+from datetime import date, timedelta
 from typing import Annotated, Literal, Optional, Union
 
-from pydantic import BaseModel, Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
-from app.models.domain import Unidad
+from app.core.catalogo import id_unico, por_100
+from app.models.domain import Alimento, Unidad, ValorExtra, validar_unidad_base
 
 
 class _BaseOp(BaseModel):
@@ -73,10 +76,14 @@ class ConsultarAlimentosOp(_BaseOp):
 
 class AltaAlimentoOp(_BaseOp):
     tipo: Literal["alta_alimento"]
-    id: str = Field(min_length=1, max_length=80)
+    # Opcional: si el modelo no lo da, la app lo genera a partir del nombre.
+    id: Optional[str] = Field(default=None, max_length=80)
     nombre: str = Field(min_length=1, max_length=120)
     marca: Optional[str] = Field(default=None, max_length=120)
     unidad_base: Unidad = Unidad.G
+    # Si se indica, los nutrientes vienen medidos para esta cantidad (g/ml)
+    # y la app los convierte a 100; el modelo nunca hace la cuenta.
+    cantidad_referencia: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
     peso_referencia_g: Optional[float] = Field(default=None, gt=0.0, le=5000.0)
     kcal_por_100: Optional[float] = Field(default=None, ge=0.0, le=2000.0)
     proteina_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
@@ -84,6 +91,42 @@ class AltaAlimentoOp(_BaseOp):
     carbo_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
     fuente: Optional[str] = Field(default=None, max_length=200)
     notas: Optional[str] = Field(default=None, max_length=1000)
+    extras: dict[str, ValorExtra] = Field(default_factory=dict)
+
+    @field_validator("unidad_base")
+    @classmethod
+    def _check_unidad_base(cls, v: Unidad) -> Unidad:
+        return validar_unidad_base(v)
+
+    def a_alimento(self, ids_existentes: Iterable[str]) -> Alimento:
+        """Construye el Alimento a guardar.
+
+        Genera el id si falta (sin pisar uno existente) y convierte los
+        nutrientes a 100 g/ml si vienen para ``cantidad_referencia``.
+        """
+        id_ = (self.id or "").strip() or id_unico(
+            self.nombre, ids_existentes, respaldo="alimento"
+        )
+        cantidad = self.cantidad_referencia
+
+        def normalizar(valor: Optional[float]) -> Optional[float]:
+            return valor if cantidad is None else por_100(valor, cantidad)
+
+        return Alimento(
+            id=id_,
+            nombre=self.nombre,
+            marca=self.marca,
+            unidad_base=self.unidad_base,
+            peso_referencia_g=self.peso_referencia_g,
+            kcal_por_100=normalizar(self.kcal_por_100),
+            proteina_g_por_100=normalizar(self.proteina_g_por_100),
+            grasa_g_por_100=normalizar(self.grasa_g_por_100),
+            carbo_g_por_100=normalizar(self.carbo_g_por_100),
+            fuente=self.fuente,
+            notas=self.notas,
+            extras=self.extras,
+        )
+
 
 class RegistrarActividadOp(_BaseOp):
     tipo: Literal["registrar_actividad"]
@@ -120,6 +163,25 @@ class ResponderOp(_BaseOp):
     mensaje: str = Field(min_length=1, max_length=2000)
 
 
+class BuscarAlimentoOp(_BaseOp):
+    """Busca un alimento en internet (Open Food Facts).
+
+    La app hace la consulta y muestra opciones con su fuente; el usuario
+    elige cuál guardar. El modelo nunca escribe los valores nutricionales.
+    """
+
+    tipo: Literal["buscar_alimento"]
+    consulta: str = Field(min_length=1, max_length=80)
+    # Nombre en inglés para USDA; si falta, la app lo traduce.
+    consulta_en: Optional[str] = Field(default=None, max_length=80)
+    # Solo si el usuario pide expresamente buscar en la web o en Google.
+    en_la_web: bool = False
+    # Cuánto dijo que comió ("188 g de huevos revueltos"): tras guardar el
+    # alimento, la app ofrece registrar esa cantidad sin volver a preguntar.
+    cantidad: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
+    unidad: Optional[Unidad] = None
+
+
 Operacion = Annotated[
     Union[
         AgregarItemOp,
@@ -132,6 +194,7 @@ Operacion = Annotated[
         AltaAlimentoOp,
         RegistrarActividadOp,
         ResponderOp,
+        BuscarAlimentoOp,
     ],
     Field(discriminator="tipo"),
 ]
@@ -171,8 +234,10 @@ def parsear_fecha(valor: Optional[str], *, hoy: Optional[date] = None) -> date:
     if v == "hoy":
         f = base
     elif v == "ayer":
-        from datetime import timedelta
         f = base - timedelta(days=1)
+    elif (m := re.fullmatch(r"hoy\s*([+-])\s*(\d{1,3})\s*d", v)):
+        delta = int(m.group(2))
+        f = base + timedelta(days=delta if m.group(1) == "+" else -delta)
     else:
         try:
             f = date.fromisoformat(v)
@@ -180,7 +245,7 @@ def parsear_fecha(valor: Optional[str], *, hoy: Optional[date] = None) -> date:
             raise OperacionInvalida(
                 f"Fecha no parseable: {valor!r}. Usa YYYY-MM-DD, 'hoy' o 'ayer'."
             ) from exc
-    from datetime import timedelta
+
     if f < date(2000, 1, 1):
         raise OperacionInvalida(f"Fecha demasiado antigua: {f.isoformat()}")
     if f > base + timedelta(days=1):

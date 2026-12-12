@@ -52,7 +52,9 @@ def _escribir_dia(vault, d, cantidad=100.0, gimnasio=False):
     reg = RegistroDiario(
         fecha=d,
         items=[ItemComida(alimento_id="arroz", cantidad=cantidad, unidad=Unidad.G)],
-        actividad_dia=ActividadDia(gimnasio=gimnasio, pasos=10000 if gimnasio else None),
+        actividad_dia=ActividadDia(
+            gimnasio=gimnasio, pasos=10000 if gimnasio else 8000
+        ),
     )
     vault.write_registro(reg)
 
@@ -142,3 +144,43 @@ def test_comparacion_semana_anterior(vault: Vault):
     assert r.comparacion_kcal.valor_actual == pytest.approx(100.0)
     assert r.comparacion_kcal.valor_anterior == pytest.approx(200.0)
     assert r.comparacion_kcal.diferencia == pytest.approx(-100.0)
+
+
+def _escribir_item_roto(vault: Vault, d):
+    vault.write_registro(
+        RegistroDiario(
+            fecha=d,
+            items=[
+                ItemComida(alimento_id="fantasma", cantidad=100, unidad=Unidad.G)
+            ],
+        )
+    )
+
+
+def test_diario_con_item_roto_devuelve_reporte_parcial(vault: Vault):
+    _escribir_item_roto(vault, date(2026, 11, 12))
+    r = generar_reporte_diario(date(2026, 11, 12), vault)
+    assert len(r.items) == 1
+    assert r.items[0].ref_id == "fantasma"
+    assert r.items[0].kcal is None
+    assert r.totales.kcal is None
+    assert any("No se pudo calcular" in n for n in r.notas)
+
+
+def test_semanal_omite_dia_roto_y_lo_explica(vault: Vault):
+    _escribir_dia(vault, date(2026, 11, 10))
+    _escribir_item_roto(vault, date(2026, 11, 11))
+    r = generar_reporte_semanal(date(2026, 11, 9), date(2026, 11, 15), vault)
+    assert r.dias_con_datos == 1
+    assert r.promedios.kcal == pytest.approx(100.0)
+    assert any(
+        "2026-11-11" in n and "omitido" in n for n in r.notas
+    )
+
+
+def test_mensual_omite_dia_roto_y_lo_explica(vault: Vault):
+    _escribir_dia(vault, date(2026, 11, 1))
+    _escribir_item_roto(vault, date(2026, 11, 2))
+    r = generar_reporte_mensual(2026, 11, vault)
+    assert r.dias_con_datos == 1
+    assert any("2026-11-02" in n for n in r.notas)

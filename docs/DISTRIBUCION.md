@@ -4,18 +4,19 @@ Documento de decisiones para el empaquetado y la distribución en Windows.
 
 ## Resumen
 
-- Ejecutable único con PyInstaller.
-- Instalador con Inno Setup.
+- Ejecutable sin consola generado con PyInstaller, en modo carpeta (`dist\NutricionAgent\`), con `nutricionagent.spec`.
+- Instalador con Inno Setup (`installer.iss`).
 - Publicación en GitHub Releases.
-- Ollama es dependencia externa; el instalador solo avisa.
+- Ollama es una dependencia externa y opcional. El instalador ofrece descargarlo, con la opción desmarcada por defecto.
 - Los datos del usuario viven fuera del ejecutable, en `%LOCALAPPDATA%\NutricionAgent\`.
 - Sin firma de código en esta fase.
 
 ## Dentro del ejecutable
 
 - Código Python (`app/`).
+- Interfaz compilada (`app/web/dist`, generada con `npm run build` en `desktop/`), con el logo y el favicon de `desktop/public/`.
 - `.env.example` (plantilla, para crear `.env` la primera vez).
-- Icono (opcional).
+- Icono `assets/nutricionagent.ico`. Lo usa el `.exe` y, a través de él, la ventana y la barra de tareas (pywebview toma el icono del ejecutable). El instalador lo usa con `SetupIconFile`.
 - Metadatos de versión.
 
 ## Fuera del ejecutable
@@ -23,8 +24,39 @@ Documento de decisiones para el empaquetado y la distribución en Windows.
 - `data/vault/` del usuario: `%LOCALAPPDATA%\NutricionAgent\data\vault\`.
 - `data/backups/`: `%LOCALAPPDATA%\NutricionAgent\data\backups\`.
 - `.env`: `%LOCALAPPDATA%\NutricionAgent\.env`.
+- `settings.json`: `%LOCALAPPDATA%\NutricionAgent\settings.json`.
 - Ollama: instalación aparte, `https://ollama.com/download/windows`.
 - Modelos de IA: gestionados por Ollama (`OLLAMA_MODELS`).
+- Claves (Administrador de credenciales de Windows, servicio `NutricionAgent`):
+  `api_key:openai_compatible` (IA remota), `api_key:usda` y `api_key:tavily`
+  (búsqueda de alimentos).
+
+## Servicios externos de la búsqueda de alimentos
+
+No añaden dependencias: se usan con `requests`, que ya va en el ejecutable.
+Para que la búsqueda funcione en un equipo con cortafuegos, hacen falta
+estos destinos HTTPS:
+
+| Servicio | Dominio | Uso |
+|---|---|---|
+| USDA FoodData Central | `api.nal.usda.gov` | Genéricos; sin clave usa `DEMO_KEY` |
+| Open Food Facts | `search.openfoodfacts.org`, `world.openfoodfacts.org` | Productos envasados |
+| Tavily | `api.tavily.com` | Web, solo con la clave del usuario |
+
+La ausencia de cualquiera de ellos no impide usar la app: la búsqueda informa
+de qué fuente falló y el resto sigue funcionando.
+
+Si existe un `settings.json` antiguo junto a la carpeta de datos, la app lo
+copia a la nueva ubicación la primera vez que arranca.
+
+## Requisito del sistema: WebView2
+
+La interfaz de escritorio usa pywebview, que en Windows se apoya en
+Microsoft Edge WebView2. Windows 10 y 11 lo incluyen de serie. Si una
+máquina no lo tiene, la ventana no se abre: instala el runtime Evergreen
+desde `https://developer.microsoft.com/microsoft-edge/webview2/`.
+
+El instalador no descarga WebView2 automáticamente.
 
 ## Rutas en runtime congelado
 
@@ -44,9 +76,10 @@ En `app/config.py`:
 
 ## Detección de Ollama
 
-- `OllamaClient` y `app/setup/checks.py` no cambian.
-- Si Ollama no responde, el asistente ofrece modo “solo memoria”.
-- El instalador incluye un aviso con enlace a la descarga de Ollama y una nota en el README.
+- En la app de escritorio, **Ajustes → Inteligencia artificial** prueba el proveedor (Ollama o API remota) y muestra si responde.
+- Si no hay proveedor disponible, se puede elegir **Solo memoria**: los registros y cálculos siguen funcionando sin asistente.
+- En la CLI (`NUTRICIONAGENT_CLI=1`), `app/setup/checks.py` comprueba Ollama y el asistente de configuración ofrece el modo solo memoria.
+- Al final, el instalador ofrece abrir la página de descarga de Ollama. El README lo explica.
 
 ## Preservación de datos
 
@@ -73,9 +106,9 @@ No entran en `requirements.txt` de runtime. Se documentan en `requirements-dev.t
 
 ## Versionado
 
-- `0.1.0` en `app/__init__.py`.
-- El instalador usa esa versión.
-- Cada release actualiza `CHANGELOG.md` y el tag de Git.
+- La versión actual es `0.2.0`. Debe coincidir en `app/__init__.py`, `desktop/package.json` e `installer.iss` (`MyAppVersion`).
+- Cada release actualiza `docs/CHANGELOG.md` y `docs/RELEASE.md` (notas, SHA256 y pasos para publicar) y crea su tag de Git. Publicadas: `v0.1.0` (2026-11-13) y `v0.2.0` (2026-12-12).
+- Para la siguiente versión, sube el número en los tres archivos y abre una sección nueva `## [Sin publicar]` en el CHANGELOG.
 
 ## Prueba en máquina limpia
 
@@ -83,11 +116,14 @@ VM o usuario de Windows sin Python ni VS Code:
 
 1. Instalar el Setup.
 2. Abrir NutricionAgent desde el Menú Inicio.
-3. Completar el asistente (con Ollama activo o en modo solo memoria).
-4. Registrar un item.
-5. Salir.
-6. Reabrir y verificar que los datos persisten.
-7. Desinstalar y verificar que los datos no se borran por defecto.
+3. Comprobar que el logo aparece en el instalador, en el acceso directo, en la ventana y en la barra lateral.
+4. Completar el perfil en Ajustes y elegir un proveedor de IA (Ollama, API remota o solo memoria).
+5. Buscar un alimento en internet (por ejemplo, «palta») y guardar una opción
+   de USDA.
+6. Registrar un item.
+7. Salir.
+8. Reabrir y verificar que los datos persisten.
+9. Desinstalar y verificar que los datos no se borran por defecto.
 
 ## Pendiente (futuras fases)
 

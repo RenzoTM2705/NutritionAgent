@@ -86,3 +86,45 @@ def test_dump_rejects_unsupported_type():
 
 def test_dump_empty_meta_returns_body():
     assert dump({}, "hola\n") == "hola\n"
+
+
+def test_dump_roundtrip_multilinea():
+    meta = {
+        "notas": "primera linea\nsegunda linea\tcon tabulador",
+        "nombre": 'dice "hola"',
+        "comillas": '"alrededor"',
+        "retorno": "a\rb",
+    }
+    text = dump(meta, "")
+    # Todo valor debe caber en una sola línea física del frontmatter.
+    cuerpo = text.split("---\n")[1]
+    assert cuerpo.count("\n") == len(meta)
+    meta2, _ = parse(text)
+    assert meta2 == meta
+
+
+def test_dump_roundtrip_caracteres_de_control():
+    meta = {"x": "a\x00b\x0bc"}
+    meta2, _ = parse(dump(meta, ""))
+    assert meta2 == meta
+
+
+def test_vault_roundtrip_notas_multilinea(tmp_path):
+    from app.models.domain import Alimento
+    from app.storage.vault import Vault
+
+    data = tmp_path / "vault"
+    data.mkdir()
+    vault = Vault(data, tmp_path / "backups", root_for_backup=tmp_path)
+    vault.add_alimento(
+        Alimento(
+            id="multilinea",
+            nombre="Nombre\nen dos lineas",
+            kcal_por_100=100.0,
+            notas="linea 1\nlinea 2",
+        )
+    )
+    got = vault.get_alimento("multilinea")
+    assert got is not None
+    assert got.nombre == "Nombre\nen dos lineas"
+    assert got.notas == "linea 1\nlinea 2"

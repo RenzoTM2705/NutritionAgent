@@ -15,9 +15,12 @@ block_cipher = None
 
 # Incluye el paquete app completo, para no depender de imports dinámicos.
 hiddenimports = collect_submodules("app")
+# keyring carga sus backends de forma dinámica.
+hiddenimports += collect_submodules("keyring.backends")
 
 datas = [
-    ("app", "app"),  # copia app/ como recurso (por si se lee algún .md)
+    # Frontend compilado (npm run build en desktop/).
+    ("app/web/dist", "app/web/dist"),
     (".env.example", "."),  # plantilla para crear .env en %LOCALAPPDATA%
 ]
 
@@ -59,7 +62,7 @@ exe = EXE(
     bootloader_ignore_signals=False,
     strip=False,
     upx=False,
-    console=True,  # app de terminal; sin consola no veríamos nada
+    console=False,  # app de escritorio: sin ventana de consola
     disable_windowed_traceback=False,
     argv_emulation=False,
     target_arch=None,

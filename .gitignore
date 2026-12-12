@@ -35,10 +35,22 @@ desktop.ini
 .idea/
 *.swp
 
+# Skills y configuración local de asistentes de IA (no son parte del proyecto)
+.agents/
+.claude/
+.codex/
+.dsh/
+.opencode/
+PRODUCT.md
+
 # Modelos (no van en el repo)
 *.gguf
 *.bin
-models/
+/models/
+
+# Frontend (build reproducible con npm)
+desktop/node_modules/
+app/web/dist/
 
 # PyInstaller / Inno Setup
 dist/

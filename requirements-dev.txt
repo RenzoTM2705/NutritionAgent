@@ -1,2 +1,4 @@
 # Herramientas de desarrollo y build (no van al ejecutable final)
+-r requirements.txt
+pytest>=8.0,<9
 pyinstaller>=6.0,<7

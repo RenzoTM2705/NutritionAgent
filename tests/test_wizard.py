@@ -122,6 +122,12 @@ def test_setup_sexo_desconocido_se_normaliza(vault: Vault):
     assert out.perfil.sexo == Sexo.NO_ESPECIFICADO
 
 
+def test_setup_sexo_invalido_falla(vault: Vault):
+    with pytest.raises(ValueError, match="Sexo no válido"):
+        _input(sexo="hombre")
+    assert perfil_existente(vault) is False
+
+
 def test_setup_objetivos_invalidos(vault: Vault):
     data = _input(kcal_diarias=-10)
     out = aplicar_setup(data, vault)

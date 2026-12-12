@@ -76,6 +76,22 @@ def test_backup_file_creates_copy(tmp_path: Path):
     assert dest.parent.parent.name  # tiene fecha
 
 
+def test_backup_file_no_sobrescribe_el_primero_del_dia(tmp_path: Path):
+    root = tmp_path / "root"
+    f = root / "a.md"
+    f.parent.mkdir(parents=True)
+    f.write_text("v1", encoding="utf-8")
+    backups = tmp_path / "backups"
+
+    primero = backup_file(f, backups, root)
+    assert primero is not None
+    f.write_text("v2", encoding="utf-8")
+    segundo = backup_file(f, backups, root)
+
+    assert segundo == primero
+    assert primero.read_text(encoding="utf-8") == "v1"
+
+
 def test_backup_file_missing_returns_none(tmp_path: Path):
     root = tmp_path / "root"
     root.mkdir()

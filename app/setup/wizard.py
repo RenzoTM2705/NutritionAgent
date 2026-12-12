@@ -6,10 +6,9 @@ Guarda con Vault solo si todo es válido.
 
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Optional
 
-from pydantic import BaseModel, Field, ValidationError
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from app.models.domain import (
     ActividadHabitual,
@@ -55,6 +54,21 @@ class SetupInput(BaseModel):
 
     # Modelo
     modelo: Optional[str] = None
+
+    @field_validator("sexo")
+    @classmethod
+    def _validar_sexo(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        texto = v.strip().lower()
+        if not texto:
+            return None
+        permitidos = {s.value for s in Sexo}
+        if texto not in permitidos:
+            raise ValueError(
+                f"Sexo no válido: {v!r}. Usa uno de {sorted(permitidos)}."
+            )
+        return texto
 
 
 class SetupError(BaseModel):

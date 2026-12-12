@@ -92,3 +92,36 @@ def test_sin_sexo_pero_con_dia_parcial():
     assert r.fuente == Fuente.PARCIAL
     assert r.tdee_kcal is None
     assert r.factor_actividad == pytest.approx(1.55)
+
+
+def test_dia_sin_datos_utiles_usa_actividad_habitual():
+    # "gimnasio=False" no dice cuánto se movió la persona: mejor la habitual.
+    r = calcular_tdee_dia(
+        _perfil(),
+        actividad_habitual=ActividadHabitual(frecuencia_gimnasio_semanal=3),
+        actividad_dia=ActividadDia(gimnasio=False),
+    )
+    assert r.fuente == Fuente.PARCIAL
+    assert r.factor_actividad == pytest.approx(1.55)
+    assert any("habitual" in n for n in r.notas)
+
+
+def test_dia_vacio_usa_actividad_habitual():
+    r = calcular_tdee_dia(
+        _perfil(),
+        actividad_habitual=ActividadHabitual(frecuencia_gimnasio_semanal=3),
+        actividad_dia=ActividadDia(),
+    )
+    assert r.fuente == Fuente.PARCIAL
+    assert r.factor_actividad == pytest.approx(1.55)
+
+
+def test_dia_con_pasos_bajos_sigue_siendo_prioritario():
+    # Si hay una medida real (aunque sea baja), manda el día.
+    r = calcular_tdee_dia(
+        _perfil(),
+        actividad_habitual=ActividadHabitual(frecuencia_gimnasio_semanal=5),
+        actividad_dia=ActividadDia(pasos=3000),
+    )
+    assert r.fuente == Fuente.CALCULADO
+    assert r.factor_actividad == pytest.approx(1.2)

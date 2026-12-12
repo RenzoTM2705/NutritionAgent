@@ -71,6 +71,24 @@ def test_interpretar_agregar_item(vault: Vault):
     assert op.alimento_id == "arroz"
     assert op.cantidad == 150
     client.generate.assert_called_once()
+    # El intérprete no impone un límite de tokens: lo decide cada proveedor.
+    assert "options" not in client.generate.call_args.kwargs
+
+
+def test_interpretar_acepta_json_entre_cercas(vault: Vault):
+    client = _client_respuesta(
+        '```json\n{"tipo":"consultar_totales"}\n```'
+    )
+    op = interpretar("¿cuántas kcal llevo hoy?", vault=vault, client=client)
+    assert isinstance(op, ConsultarTotalesOp)
+
+
+def test_interpretar_acepta_texto_alrededor_del_json(vault: Vault):
+    client = _client_respuesta(
+        'Aquí está la operación:\n{"tipo":"listar_items"}\nEspero que sirva.'
+    )
+    op = interpretar("muéstrame el registro", vault=vault, client=client)
+    assert op.tipo == "listar_items"
 
 
 def test_interpretar_consultar_totales(vault: Vault):
@@ -85,6 +103,18 @@ def test_interpretar_consultar_alimentos(vault: Vault):
     )
     op = interpretar("busca arroz", vault=vault, client=client)
     assert isinstance(op, ConsultarAlimentosOp)
+
+
+def test_prompt_de_reintento_incluye_todas_las_operaciones(vault: Vault):
+    client = MagicMock()
+    client.generate.side_effect = ["no json", "tampoco json"]
+    interpretar("dime algo", vault=vault, client=client)
+    segundo_prompt = client.generate.call_args_list[1].args[0]
+    assert (
+        "permitidos: agregar_item, agregar_receta, eliminar_item, editar_item, "
+        "consultar_totales, listar_items, consultar_alimentos, alta_alimento, "
+        "registrar_actividad, responder, buscar_alimento"
+    ) in segundo_prompt
 
 
 def test_interpretar_json_invalido_reintenta_y_falla(vault: Vault):
@@ -130,4 +160,18 @@ def test_interpretar_con_registro_en_contexto(vault: Vault):
     # El prompt debe mencionar los totales
     prompt_usado = client.generate.call_args.args[0]
     assert "Totales del día" in prompt_usado
-    assert "Items registrados hoy: 1" in prompt_usado
+    # Lista numerada: el modelo debe poder referirse a los items por índice.
+    assert "Items registrados hoy" in prompt_usado
+    assert "1. 100 g de Arroz blanco cocido" in prompt_usado
+
+
+def test_contexto_lista_items_numerados(vault: Vault):
+    from app.agent.tools import agregar_item
+    from app.models.domain import Unidad
+
+    reg = RegistroDiario(fecha=date(2026, 11, 12))
+    reg = agregar_item(reg, "arroz", 100, Unidad.G, vault=vault, etiqueta="almuerzo")
+    reg = agregar_item(reg, "pollo", 150, Unidad.G, vault=vault)
+    contexto = construir_contexto(vault, registro=reg, hoy=date(2026, 11, 12))
+    assert "1. 100 g de Arroz blanco cocido [almuerzo]" in contexto
+    assert "2. 150 g de Pechuga de pollo" in contexto

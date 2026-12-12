@@ -14,9 +14,13 @@ Reglas:
 
 from __future__ import annotations
 
+import json
+import os
+import threading
+from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any, Iterable, Iterator
 
 from app.models.domain import (
     ActividadDia,
@@ -28,7 +32,7 @@ from app.models.domain import (
     Perfil,
     Receta,
     RegistroDiario,
-    Unidad,
+    validar_unidad_base,
 )
 from app.storage import frontmatter
 from app.storage.fs import (
@@ -38,13 +42,10 @@ from app.storage.fs import (
 )
 
 from app.core.report_models import (
-    BalanceResumen,
-    ItemResumen,
     ReporteDiario,
     ReporteMensual,
     ReporteSemanal,
 )
-from app.core.results import Fuente, Nutrientes
 
 # ---------------------------------------------------------------------------
 # Meses sin acentos, para rutas portables
@@ -74,12 +75,30 @@ class DuplicateIdError(VaultError):
 # ---------------------------------------------------------------------------
 # Utilidades para listas planas: '## <id>' + bloque ```yaml```
 # ---------------------------------------------------------------------------
+def _meta_plana(meta: dict[str, Any]) -> dict[str, Any]:
+    """Convierte valores anidados (extras) a JSON de una línea.
+
+    El frontmatter solo guarda escalares. Los campos libres se escriben
+    como JSON para que sigan siendo legibles por máquina y no rompan el
+    parser de una línea por clave.
+    """
+    out: dict[str, Any] = {}
+    for clave, valor in meta.items():
+        if isinstance(valor, (dict, list)):
+            out[clave] = json.dumps(valor, ensure_ascii=False, sort_keys=True)
+        else:
+            out[clave] = valor
+    return out
+
+
 def _dump_items(items: Iterable[dict[str, Any]]) -> str:
     """Serializa una lista de dicts como secciones '## id' + bloque ```yaml."""
     out: list[str] = []
     for item in items:
         item_id = item["id"]
-        meta = {k: v for k, v in item.items() if k != "id"}
+        meta = {
+            k: v for k, v in _meta_plana(item).items() if k != "id"
+        }
         block = frontmatter.dump(meta, "")
         lines = block.splitlines()
         inner = lines[1:-1] if lines and lines[0] == "---" else lines
@@ -90,6 +109,49 @@ def _dump_items(items: Iterable[dict[str, Any]]) -> str:
         out.append("```")
         out.append("")
     return "\n".join(out)
+
+
+_DATOS_REPORTE_ENCABEZADO = "## Datos de la aplicación"
+_DATOS_REPORTE_FENCE = "```json"
+
+
+def _lineas_datos_reporte(modelo: Any) -> list[str]:
+    """Bloque JSON que permite reconstruir el reporte sin parsear tablas."""
+    payload = modelo.model_dump(mode="json")
+    return [
+        "",
+        _DATOS_REPORTE_ENCABEZADO,
+        "",
+        _DATOS_REPORTE_FENCE,
+        json.dumps(payload, ensure_ascii=False, indent=2),
+        "```",
+    ]
+
+
+def _leer_datos_reporte(text: str) -> dict[str, Any]:
+    """Extrae y valida el bloque JSON de un reporte generado por la app."""
+    idx = text.rfind(_DATOS_REPORTE_ENCABEZADO)
+    if idx == -1:
+        raise VaultError(
+            "El reporte no contiene el bloque de datos de la aplicación. "
+            "Regenéralo con los comandos /reporte."
+        )
+    resto = text[idx:]
+    inicio = resto.find(_DATOS_REPORTE_FENCE)
+    if inicio == -1:
+        raise VaultError("El bloque de datos del reporte no tiene apertura ```json.")
+    inicio += len(_DATOS_REPORTE_FENCE)
+    fin = resto.find("```", inicio)
+    if fin == -1:
+        raise VaultError("El bloque de datos del reporte no tiene cierre.")
+    raw = resto[inicio:fin].strip()
+    try:
+        data = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise VaultError(f"Los datos del reporte no son JSON válido: {exc}") from exc
+    if not isinstance(data, dict):
+        raise VaultError("Los datos del reporte no son un objeto JSON.")
+    return data
 
 
 def _parse_items(body: str, *, id_key: str = "id") -> list[dict[str, Any]]:
@@ -130,6 +192,9 @@ def _parse_items(body: str, *, id_key: str = "id") -> list[dict[str, Any]]:
 # Vault
 # ---------------------------------------------------------------------------
 class Vault:
+    # Claves de frontmatter que no forman parte del modelo y se ignoran al leer.
+    _META_IGNORADAS = {"tipo", "version"}
+
     def __init__(
         self,
         data_dir: Path,
@@ -140,6 +205,46 @@ class Vault:
         self.data_dir = Path(data_dir)
         self.backup_root = Path(backup_root)
         self._root_for_backup = Path(root_for_backup) if root_for_backup else self.data_dir
+        # Caché de lecturas con alcance de operación (ver cache_lecturas).
+        self._cache_depth = 0
+        self._cache_alimentos: list[Alimento] | None = None
+        self._cache_recetas: list[Receta] | None = None
+        # Un lock reentrante por archivo para escrituras concurrentes.
+        self._locks: dict[str, threading.RLock] = {}
+        self._locks_guard = threading.Lock()
+
+    # --- concurrencia y caché ---
+    @contextmanager
+    def bloqueo_escritura(self, path: Path) -> Iterator[None]:
+        """Serializa las escrituras sobre un mismo archivo."""
+        # normcase + abspath evita que Windows genere dos claves para la
+        # misma ruta (con y sin prefijo \\?\) según exista el archivo.
+        clave = os.path.normcase(os.path.abspath(str(path)))
+        with self._locks_guard:
+            lock = self._locks.get(clave)
+            if lock is None:
+                lock = threading.RLock()
+                self._locks[clave] = lock
+        with lock:
+            yield
+
+    @contextmanager
+    def cache_lecturas(self) -> Iterator["Vault"]:
+        """Lee alimentos y recetas una sola vez durante una operación.
+
+        Se usa en pantallas y reportes que calculan muchos items: evita
+        releer los mismos Markdown por cada alimento. No persiste entre
+        operaciones para no mostrar datos viejos si el usuario edita la
+        bóveda con otro programa.
+        """
+        self._cache_depth += 1
+        try:
+            yield self
+        finally:
+            self._cache_depth -= 1
+            if self._cache_depth == 0:
+                self._cache_alimentos = None
+                self._cache_recetas = None
 
     # --- rutas base ---
     @property
@@ -162,9 +267,6 @@ class Vault:
     def recetas_path(self) -> Path:
         return self.data_dir / "02-Alimentos" / "recetas.md"
 
-        # Claves de frontmatter que no forman parte del modelo y se ignoran al leer.
-    _META_IGNORADAS = {"tipo", "version"}
-
     def _read_typed(self, path: Path, model: type, default: Any = None) -> Any:
         if not path.exists():
             return default
@@ -177,14 +279,15 @@ class Vault:
             raise VaultError(f"No se pudo leer {path}: {exc}") from exc
 
     def _write_typed(self, path: Path, model: Any) -> Path:
-        try:
-            if path.exists():
-                backup_file(path, self.backup_root, self._root_for_backup)
-            meta = model.model_dump(mode="json")
-            text = frontmatter.dump(meta, "")
-            atomic_write_text(path, text)
-        except Exception as exc:
-            raise VaultError(f"No se pudo escribir {path}: {exc}") from exc
+        with self.bloqueo_escritura(path):
+            try:
+                if path.exists():
+                    backup_file(path, self.backup_root, self._root_for_backup)
+                meta = _meta_plana(model.model_dump(mode="json"))
+                text = frontmatter.dump(meta, "")
+                atomic_write_text(path, text)
+            except Exception as exc:
+                raise VaultError(f"No se pudo escribir {path}: {exc}") from exc
         return path
 
     # --- perfil ---
@@ -224,38 +327,54 @@ class Vault:
 
     # --- alimentos ---
     def read_alimentos(self) -> list[Alimento]:
+        if self._cache_depth and self._cache_alimentos is not None:
+            return list(self._cache_alimentos)
         if not self.alimentos_path.exists():
             return []
         try:
             text = read_text(self.alimentos_path)
             _, body = frontmatter.parse(text)
             raw = _parse_items(body)
-            return [Alimento(**r) for r in raw]
+            alimentos = [Alimento(**r) for r in raw]
+            if self._cache_depth:
+                self._cache_alimentos = alimentos
+            return list(alimentos)
         except VaultError:
             raise
         except Exception as exc:
             raise VaultError(f"No se pudieron leer alimentos: {exc}") from exc
 
     def write_alimentos(self, lista: list[Alimento]) -> Path:
-        try:
-            if self.alimentos_path.exists():
-                backup_file(
-                    self.alimentos_path, self.backup_root, self._root_for_backup
+        for alimento in lista:
+            try:
+                validar_unidad_base(alimento.unidad_base)
+            except ValueError as exc:
+                raise VaultError(str(exc)) from exc
+        with self.bloqueo_escritura(self.alimentos_path):
+            try:
+                if self.alimentos_path.exists():
+                    backup_file(
+                        self.alimentos_path, self.backup_root, self._root_for_backup
+                    )
+                body = "# Alimentos habituales\n\n" + _dump_items(
+                    [a.model_dump(mode="json") for a in lista]
                 )
-            body = "# Alimentos habituales\n\n" + _dump_items(
-                [a.model_dump(mode="json") for a in lista]
-            )
-            atomic_write_text(self.alimentos_path, body)
-        except Exception as exc:
-            raise VaultError(f"No se pudieron escribir alimentos: {exc}") from exc
+                atomic_write_text(self.alimentos_path, body)
+            except Exception as exc:
+                raise VaultError(
+                    f"No se pudieron escribir alimentos: {exc}"
+                ) from exc
+            finally:
+                self._cache_alimentos = None
         return self.alimentos_path
 
     def add_alimento(self, a: Alimento) -> Path:
-        actuales = self.read_alimentos()
-        if any(x.id == a.id for x in actuales):
-            raise DuplicateIdError(f"Ya existe un alimento con id {a.id!r}")
-        actuales.append(a)
-        return self.write_alimentos(actuales)
+        with self.bloqueo_escritura(self.alimentos_path):
+            actuales = self.read_alimentos()
+            if any(x.id == a.id for x in actuales):
+                raise DuplicateIdError(f"Ya existe un alimento con id {a.id!r}")
+            actuales.append(a)
+            return self.write_alimentos(actuales)
 
     def get_alimento(self, id_: str) -> Alimento | None:
         for a in self.read_alimentos():
@@ -264,12 +383,13 @@ class Vault:
         return None
 
     def remove_alimento(self, id_: str) -> bool:
-        actuales = self.read_alimentos()
-        nuevas = [a for a in actuales if a.id != id_]
-        if len(nuevas) == len(actuales):
-            return False
-        self.write_alimentos(nuevas)
-        return True
+        with self.bloqueo_escritura(self.alimentos_path):
+            actuales = self.read_alimentos()
+            nuevas = [a for a in actuales if a.id != id_]
+            if len(nuevas) == len(actuales):
+                return False
+            self.write_alimentos(nuevas)
+            return True
 
     # --- recetas ---
     def _parse_recetas_body(self, body: str) -> list[dict[str, Any]]:
@@ -393,6 +513,8 @@ class Vault:
         return "\n".join(out)
 
     def read_recetas(self) -> list[Receta]:
+        if self._cache_depth and self._cache_recetas is not None:
+            return list(self._cache_recetas)
         if not self.recetas_path.exists():
             return []
         try:
@@ -407,30 +529,38 @@ class Vault:
                     ing.pop("_order", None)
                     ingredients.append(IngredienteReceta(**ing))
                 result.append(Receta(ingredientes=ingredients, **r))
-            return result
+            if self._cache_depth:
+                self._cache_recetas = result
+            return list(result)
         except VaultError:
             raise
         except Exception as exc:
             raise VaultError(f"No se pudieron leer recetas: {exc}") from exc
 
     def write_recetas(self, lista: list[Receta]) -> Path:
-        try:
-            if self.recetas_path.exists():
-                backup_file(
-                    self.recetas_path, self.backup_root, self._root_for_backup
-                )
-            body = self._dump_recetas_body(lista)
-            atomic_write_text(self.recetas_path, body)
-        except Exception as exc:
-            raise VaultError(f"No se pudieron escribir recetas: {exc}") from exc
+        with self.bloqueo_escritura(self.recetas_path):
+            try:
+                if self.recetas_path.exists():
+                    backup_file(
+                        self.recetas_path, self.backup_root, self._root_for_backup
+                    )
+                body = self._dump_recetas_body(lista)
+                atomic_write_text(self.recetas_path, body)
+            except Exception as exc:
+                raise VaultError(
+                    f"No se pudieron escribir recetas: {exc}"
+                ) from exc
+            finally:
+                self._cache_recetas = None
         return self.recetas_path
 
     def add_receta(self, r: Receta) -> Path:
-        actuales = self.read_recetas()
-        if any(x.id == r.id for x in actuales):
-            raise DuplicateIdError(f"Ya existe una receta con id {r.id!r}")
-        actuales.append(r)
-        return self.write_recetas(actuales)
+        with self.bloqueo_escritura(self.recetas_path):
+            actuales = self.read_recetas()
+            if any(x.id == r.id for x in actuales):
+                raise DuplicateIdError(f"Ya existe una receta con id {r.id!r}")
+            actuales.append(r)
+            return self.write_recetas(actuales)
 
     def get_receta(self, id_: str) -> Receta | None:
         for r in self.read_recetas():
@@ -439,12 +569,13 @@ class Vault:
         return None
 
     def remove_receta(self, id_: str) -> bool:
-        actuales = self.read_recetas()
-        nuevas = [r for r in actuales if r.id != id_]
-        if len(nuevas) == len(actuales):
-            return False
-        self.write_recetas(nuevas)
-        return True
+        with self.bloqueo_escritura(self.recetas_path):
+            actuales = self.read_recetas()
+            nuevas = [r for r in actuales if r.id != id_]
+            if len(nuevas) == len(actuales):
+                return False
+            self.write_recetas(nuevas)
+            return True
 
     # --- registro diario ---
     def _registro_dir(self, d: date) -> Path:
@@ -514,6 +645,12 @@ class Vault:
 
     def write_registro(self, reg: RegistroDiario) -> Path:
         path = self.registro_path(reg.fecha)
+        with self.bloqueo_escritura(path):
+            return self._write_registro_sin_bloqueo(reg, path)
+
+    def _write_registro_sin_bloqueo(
+        self, reg: RegistroDiario, path: Path
+    ) -> Path:
         try:
             if path.exists():
                 backup_file(path, self.backup_root, self._root_for_backup)
@@ -536,7 +673,9 @@ class Vault:
                 body_lines.append(f"## item-{idx}")
                 body_lines.append("")
                 body_lines.append("```yaml")
-                item_meta = item.model_dump(mode="json", exclude_none=True)
+                item_meta = _meta_plana(
+                    item.model_dump(mode="json", exclude_none=True)
+                )
                 block = frontmatter.dump(item_meta, "")
                 inner = block.splitlines()
                 inner = inner[1:-1] if inner and inner[0] == "---" else inner
@@ -636,6 +775,7 @@ class Vault:
             lines.append("")
             for n in r.notas:
                 lines.append(f"- {n}")
+        lines.extend(_lineas_datos_reporte(r))
         body = "\n".join(lines) + "\n"
         text = frontmatter.dump(meta, body)
         atomic_write_text(path, text)
@@ -645,23 +785,18 @@ class Vault:
         path = self._reporte_diario_path(d)
         if not path.exists():
             return None
-        text = read_text(path)
-        meta, _ = frontmatter.parse(text)
-        meta.pop("tipo", None)
-        meta.pop("fecha", None)
-        fuente_str = meta.pop("fuente", "desconocido")
         try:
-            fuente = Fuente(fuente_str)
-        except ValueError:
-            fuente = Fuente.DESCONOCIDO
-        return ReporteDiario(
-            fecha=d,
-            items=[],
-            totales=Nutrientes(),
-            balance=BalanceResumen(fuente=fuente),
-            fuente=fuente,
-            notas=["Leído desde Markdown; regenera para detalles completos."],
-        )
+            data = _leer_datos_reporte(read_text(path))
+            reporte = ReporteDiario.model_validate(data)
+            if reporte.fecha != d:
+                raise VaultError(
+                    f"El reporte guardado es de {reporte.fecha} y se pidió {d}."
+                )
+            return reporte
+        except VaultError:
+            raise
+        except Exception as exc:
+            raise VaultError(f"No se pudo leer el reporte diario {d}: {exc}") from exc
 
     def write_reporte_semanal(self, r: ReporteSemanal) -> Path:
         # Semana ISO
@@ -731,6 +866,7 @@ class Vault:
             lines.append("")
             for n in r.notas:
                 lines.append(f"- {n}")
+        lines.extend(_lineas_datos_reporte(r))
         body = "\n".join(lines) + "\n"
         text = frontmatter.dump(meta, body)
         atomic_write_text(path, text)
@@ -740,34 +876,22 @@ class Vault:
         path = self._reporte_semanal_path(anio, semana)
         if not path.exists():
             return None
-        text = read_text(path)
-        meta, _ = frontmatter.parse(text)
-        meta.pop("tipo", None)
-        desde_str = meta.pop("desde", None)
-        hasta_str = meta.pop("hasta", None)
-        meta.pop("anio", None)
-        meta.pop("semana", None)
-        dias_con = int(meta.pop("dias_con_datos", 0))
-        dias_sin = int(meta.pop("dias_sin_datos", 0))
-        entrenados = int(meta.pop("dias_entrenados", 0))
-        fuente_str = meta.pop("fuente", "desconocido")
         try:
-            fuente = Fuente(fuente_str)
-        except ValueError:
-            fuente = Fuente.DESCONOCIDO
-        if desde_str is None or hasta_str is None:
-            return None
-        return ReporteSemanal(
-            desde=date.fromisoformat(str(desde_str)),
-            hasta=date.fromisoformat(str(hasta_str)),
-            dias_con_datos=dias_con,
-            dias_sin_datos=dias_sin,
-            dias_entrenados=entrenados,
-            promedios=Nutrientes(),
-            balance_promedio=BalanceResumen(fuente=fuente),
-            fuente=fuente,
-            notas=["Leído desde Markdown; regenera para detalles completos."],
-        )
+            data = _leer_datos_reporte(read_text(path))
+            reporte = ReporteSemanal.model_validate(data)
+            iso = reporte.desde.isocalendar()
+            if (iso[0], iso[1]) != (anio, semana):
+                raise VaultError(
+                    f"El reporte guardado es de {iso[0]}-W{iso[1]:02d} "
+                    f"y se pidió {anio}-W{semana:02d}."
+                )
+            return reporte
+        except VaultError:
+            raise
+        except Exception as exc:
+            raise VaultError(
+                f"No se pudo leer el reporte semanal {anio}-W{semana:02d}: {exc}"
+            ) from exc
 
     def write_reporte_mensual(self, r: ReporteMensual) -> Path:
         anio = r.desde.year
@@ -839,6 +963,7 @@ class Vault:
             lines.append("")
             for n in r.notas:
                 lines.append(f"- {n}")
+        lines.extend(_lineas_datos_reporte(r))
         body = "\n".join(lines) + "\n"
         text = frontmatter.dump(meta, body)
         atomic_write_text(path, text)
@@ -848,33 +973,18 @@ class Vault:
         path = self._reporte_mensual_path(anio, mes)
         if not path.exists():
             return None
-        text = read_text(path)
-        meta, _ = frontmatter.parse(text)
-        meta.pop("tipo", None)
-        desde_str = meta.pop("desde", None)
-        hasta_str = meta.pop("hasta", None)
-        meta.pop("anio", None)
-        meta.pop("mes", None)
-        dias_con = int(meta.pop("dias_con_datos", 0))
-        dias_sin = int(meta.pop("dias_sin_datos", 0))
-        entrenados = int(meta.pop("dias_entrenados", 0))
-        consistencia = meta.pop("consistencia_pct", None)
-        fuente_str = meta.pop("fuente", "desconocido")
         try:
-            fuente = Fuente(fuente_str)
-        except ValueError:
-            fuente = Fuente.DESCONOCIDO
-        if desde_str is None or hasta_str is None:
-            return None
-        return ReporteMensual(
-            desde=date.fromisoformat(str(desde_str)),
-            hasta=date.fromisoformat(str(hasta_str)),
-            dias_con_datos=dias_con,
-            dias_sin_datos=dias_sin,
-            dias_entrenados=entrenados,
-            consistencia_pct=consistencia,
-            promedios=Nutrientes(),
-            balance_promedio=BalanceResumen(fuente=fuente),
-            fuente=fuente,
-            notas=["Leído desde Markdown; regenera para detalles completos."],
-        )
+            data = _leer_datos_reporte(read_text(path))
+            reporte = ReporteMensual.model_validate(data)
+            if (reporte.desde.year, reporte.desde.month) != (anio, mes):
+                raise VaultError(
+                    f"El reporte guardado es de {reporte.desde.year}-"
+                    f"{reporte.desde.month:02d} y se pidió {anio}-{mes:02d}."
+                )
+            return reporte
+        except VaultError:
+            raise
+        except Exception as exc:
+            raise VaultError(
+                f"No se pudo leer el reporte mensual {anio}-{mes:02d}: {exc}"
+            ) from exc

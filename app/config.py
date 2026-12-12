@@ -14,6 +14,8 @@ import sys
 from functools import lru_cache
 from pathlib import Path
 
+from typing import Literal
+
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, field_validator
 
@@ -95,11 +97,58 @@ class OllamaSettings(BaseModel):
         return v.rstrip("/")
 
 
+class OpenAICompatSettings(BaseModel):
+    """Ajustes de cualquier API compatible con OpenAI."""
+
+    base_url: str = "https://api.openai.com/v1"
+    model: str = "gpt-4o-mini"
+    temperature: float = Field(default=0.0, ge=0.0, le=2.0)
+    # Suficiente para modelos de razonamiento; las respuestas son JSON cortos.
+    max_tokens: int = Field(default=2048, ge=1, le=32768)
+    timeout_s: float = Field(default=120.0, gt=0.0)
+    # Los servidores locales (LM Studio, vLLM, Ollama /v1) suelen no pedir clave.
+    requiere_api_key: bool = True
+
+    @field_validator("base_url")
+    @classmethod
+    def _normalizar_base_url(cls, v: str) -> str:
+        v = v.strip().rstrip("/")
+        if not v:
+            raise ValueError("La URL del proveedor no puede estar vacía.")
+        if not v.startswith(("http://", "https://")):
+            raise ValueError("La URL debe empezar por http:// o https://.")
+        sin_esquema = v.split("://", 1)[1]
+        host = sin_esquema.split("/", 1)[0].lower()
+        # Es fácil pegar la URL del panel en vez de la de la API.
+        if host == "openrouter.ai" and "/api/" not in v:
+            return "https://openrouter.ai/api/v1"
+        if (
+            host == "generativelanguage.googleapis.com"
+            and "/openai" not in v
+        ):
+            return (
+                "https://generativelanguage.googleapis.com/v1beta/openai"
+            )
+        # Si solo se indicó el host, se asume la ruta estándar /v1.
+        if "/" not in sin_esquema:
+            v = f"{v}/v1"
+        return v
+
+
+class AISettings(BaseModel):
+    """Selección del proveedor de IA y sus ajustes."""
+
+    proveedor: Literal["ollama", "openai_compatible", "ninguno"] = "ollama"
+    ollama: OllamaSettings
+    openai: OpenAICompatSettings
+
+
 class Settings(BaseModel):
     project_root: Path
     data_dir: Path
     log_level: str = "INFO"
     ollama: OllamaSettings
+    ai: AISettings
 
     @field_validator("log_level")
     @classmethod
@@ -133,11 +182,26 @@ def _build_settings() -> Settings:
         keep_alive=os.getenv("OLLAMA_KEEP_ALIVE", "5m"),
         timeout_s=float(os.getenv("OLLAMA_TIMEOUT_S", "120")),
     )
+    openai_compat = OpenAICompatSettings(
+        base_url=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"),
+        model=os.getenv("OPENAI_MODEL", "gpt-4o-mini"),
+        temperature=float(os.getenv("OPENAI_TEMPERATURE", "0.0")),
+        max_tokens=int(os.getenv("OPENAI_MAX_TOKENS", "2048")),
+        timeout_s=float(os.getenv("OPENAI_TIMEOUT_S", "120")),
+    )
+    proveedor = os.getenv("NUTRICIONAGENT_PROVEEDOR", "ollama").strip().lower()
+    if proveedor not in ("ollama", "openai_compatible", "ninguno"):
+        proveedor = "ollama"
     return Settings(
         project_root=PROJECT_ROOT,
         data_dir=_resolve_data_dir(),
         log_level=os.getenv("LOG_LEVEL", "INFO"),
         ollama=ollama,
+        ai=AISettings(
+            proveedor=proveedor,  # type: ignore[arg-type]
+            ollama=ollama,
+            openai=openai_compat,
+        ),
     )
 
 

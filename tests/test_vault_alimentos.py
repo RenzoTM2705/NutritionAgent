@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from pathlib import Path
 
 import pytest
@@ -115,3 +116,82 @@ def test_bloque_corrupto_lanza_vault_error(vault: Vault):
     )
     with pytest.raises(VaultError):
         vault.read_alimentos()
+
+
+def test_roundtrip_extras(vault: Vault):
+    a = _alimento(
+        extras={
+            "codigo_barras": "7412345678901",
+            "precio": 4.5,
+            "alergenos": "leche, soja",
+            "vegano": False,
+            "nota": "línea 1\nlínea 2",
+        }
+    )
+    vault.add_alimento(a)
+    got = vault.get_alimento("arroz")
+    assert got is not None
+    assert got.extras == a.extras
+
+
+def test_extras_admite_json_desde_archivo(vault: Vault):
+    raw = Alimento(
+        id="prueba",
+        nombre="Prueba",
+        extras='{"codigo": "123", "precio": 2}',
+    )
+    assert raw.extras == {"codigo": "123", "precio": 2}
+
+
+def test_extras_invalido_falla():
+    with pytest.raises(ValueError):
+        Alimento(id="x", nombre="X", extras='["no", "es", "objeto"]')
+
+
+def test_extras_no_rompe_el_frontmatter(vault: Vault):
+    vault.add_alimento(_alimento(extras={"nota": "a\nb\tc"}))
+    text = vault.alimentos_path.read_text(encoding="utf-8")
+    # El bloque de extras se escribe en una sola línea física.
+    lineas = [ln for ln in text.splitlines() if ln.startswith("extras:")]
+    assert len(lineas) == 1
+    assert vault.get_alimento("arroz").extras == {"nota": "a\nb\tc"}
+
+
+def test_cache_lecturas_no_persiste_entre_operaciones(
+    vault: Vault, tmp_path: Path
+):
+    vault.add_alimento(_alimento(id="arroz"))
+    otro = Vault(
+        vault.data_dir, tmp_path / "backups", root_for_backup=tmp_path
+    )
+    with vault.cache_lecturas():
+        primera = vault.read_alimentos()
+        otro.add_alimento(_alimento(id="pollo", nombre="Pollo"))
+        segunda = vault.read_alimentos()
+        assert [a.id for a in segunda] == [a.id for a in primera]
+    # Fuera de la operación se vuelve a leer el disco.
+    assert {a.id for a in vault.read_alimentos()} == {"arroz", "pollo"}
+
+
+def test_add_alimento_concurrente_no_pierde_datos(vault: Vault):
+    total = 12
+
+    def agregar(i: int) -> None:
+        vault.add_alimento(
+            _alimento(id=f"alimento-{i}", nombre=f"Alimento {i}")
+        )
+
+    hilos = [threading.Thread(target=agregar, args=(i,)) for i in range(total)]
+    for h in hilos:
+        h.start()
+    for h in hilos:
+        h.join()
+
+    assert len(vault.read_alimentos()) == total
+
+
+def test_unidad_base_unidad_o_porcion_se_rechaza(vault: Vault):
+    for base in (Unidad.UNIDAD, Unidad.PORCION):
+        with pytest.raises(VaultError, match="unidad base"):
+            vault.add_alimento(_alimento(id_=f"x-{base.value}", unidad_base=base))
+    assert vault.read_alimentos() == []

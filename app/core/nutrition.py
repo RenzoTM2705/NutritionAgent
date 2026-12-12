@@ -5,7 +5,6 @@ Sin IA. Solo funciones puras sobre datos validados.
 
 from __future__ import annotations
 
-from datetime import date
 from typing import Optional
 
 from app.core.metabolic import calcular_tdee_dia
@@ -17,14 +16,15 @@ from app.core.results import (
     ItemCalculado,
     Nutrientes,
     RecetaCalculada,
-    TDEEEstimado,
     TotalesDia,
 )
 from app.core.units import convertir_a_gramos, convertir_a_mililitros
 from app.models.domain import (
+    ActividadHabitual,
     Alimento,
     IngredienteReceta,
     ItemComida,
+    Perfil,
     Receta,
     RegistroDiario,
     Unidad,

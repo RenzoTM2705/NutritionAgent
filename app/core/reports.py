@@ -16,6 +16,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 from typing import Optional
 
+from app.core.errors import NutritionError
 from app.core.nutrition import calcular_balance, calcular_totales_dia
 from app.core.report_models import (
     BalanceResumen,
@@ -58,6 +59,23 @@ def _items_resumen(items_calc, registro) -> list[ItemResumen]:
     return out
 
 
+def _items_resumen_crudos(registro) -> list[ItemResumen]:
+    """Items sin calcular, para reportes de días con datos inválidos."""
+    out: list[ItemResumen] = []
+    for idx, orig in enumerate(registro.items, start=1):
+        out.append(
+            ItemResumen(
+                indice=idx,
+                ref_tipo="receta" if orig.receta_id else "alimento",
+                ref_id=orig.receta_id or orig.alimento_id or "",
+                cantidad=orig.cantidad,
+                unidad=orig.unidad,
+                etiqueta=orig.etiqueta,
+            )
+        )
+    return out
+
+
 def generar_reporte_diario(fecha: date, vault: Vault) -> ReporteDiario:
     """Reporte del día `fecha`. Si no hay registro, devuelve vacío con nota."""
     registro = vault.read_registro(fecha)
@@ -71,34 +89,47 @@ def generar_reporte_diario(fecha: date, vault: Vault) -> ReporteDiario:
             notas=["Sin registro para este día."],
         )
 
-    totales = calcular_totales_dia(registro, vault)
-    perfil = vault.read_perfil()
-    actividad = vault.read_actividad()
-    if perfil is not None:
-        balance = calcular_balance(
-            registro, perfil, actividad or _vacia_actividad(), vault
-        )
-        bal_res = BalanceResumen(
-            consumo_kcal=balance.consumo_kcal,
-            gasto_kcal=balance.gasto_kcal,
-            balance_kcal=balance.balance_kcal,
-            fuente=balance.fuente,
-        )
-        fuente = balance.fuente
-        notas = list(balance.notas)
-    else:
-        bal_res = BalanceResumen(fuente=Fuente.PENDIENTE)
-        fuente = Fuente.PARCIAL
-        notas = ["Sin perfil configurado; no se calcula balance."]
+    with vault.cache_lecturas():
+        try:
+            totales = calcular_totales_dia(registro, vault)
+            perfil = vault.read_perfil()
+            actividad = vault.read_actividad()
+            if perfil is not None:
+                balance = calcular_balance(
+                    registro, perfil, actividad or _vacia_actividad(), vault
+                )
+                bal_res = BalanceResumen(
+                    consumo_kcal=balance.consumo_kcal,
+                    gasto_kcal=balance.gasto_kcal,
+                    balance_kcal=balance.balance_kcal,
+                    fuente=balance.fuente,
+                )
+                fuente = balance.fuente
+                notas = list(balance.notas)
+            else:
+                bal_res = BalanceResumen(fuente=Fuente.PENDIENTE)
+                fuente = Fuente.PARCIAL
+                notas = ["Sin perfil configurado; no se calcula balance."]
+        except NutritionError as exc:
+            # Un item roto no debe ocultar el resto del reporte: se listan
+            # los items sin nutrientes y se explica el problema.
+            return ReporteDiario(
+                fecha=fecha,
+                items=_items_resumen_crudos(registro),
+                totales=Nutrientes(),
+                balance=BalanceResumen(fuente=Fuente.PENDIENTE),
+                fuente=Fuente.DESCONOCIDO,
+                notas=[f"No se pudo calcular el día completo: {exc}"],
+            )
 
-    return ReporteDiario(
-        fecha=fecha,
-        items=_items_resumen(totales.items, registro),
-        totales=_nutrientes_desde_totales(totales),
-        balance=bal_res,
-        fuente=fuente,
-        notas=notas,
-    )
+        return ReporteDiario(
+            fecha=fecha,
+            items=_items_resumen(totales.items, registro),
+            totales=_nutrientes_desde_totales(totales),
+            balance=bal_res,
+            fuente=fuente,
+            notas=notas,
+        )
 
 
 def _vacia_actividad():
@@ -108,23 +139,40 @@ def _vacia_actividad():
 
 def _recolectar_dias(
     desde: date, hasta: date, vault: Vault
-) -> list[tuple[date, object, object, object]]:
-    """Devuelve [(fecha, registro, totales, balance), ...] para días con items."""
+) -> tuple[list[tuple[date, object, object, object]], list[str]]:
+    """Días con datos y notas de los días que no se pudieron calcular."""
+    with vault.cache_lecturas():
+        return _recolectar_dias_interno(desde, hasta, vault)
+
+
+def _recolectar_dias_interno(
+    desde: date, hasta: date, vault: Vault
+) -> tuple[list[tuple[date, object, object, object]], list[str]]:
     out = []
+    notas: list[str] = []
     perfil = vault.read_perfil()
     actividad = vault.read_actividad() or _vacia_actividad()
     cur = desde
     while cur <= hasta:
         reg = vault.read_registro(cur)
         if reg is not None and reg.items:
-            tot = calcular_totales_dia(reg, vault)
-            if perfil is not None:
-                bal = calcular_balance(reg, perfil, actividad, vault)
-            else:
-                bal = None
+            try:
+                tot = calcular_totales_dia(reg, vault)
+                if perfil is not None:
+                    bal = calcular_balance(reg, perfil, actividad, vault)
+                else:
+                    bal = None
+            except NutritionError as exc:
+                # Un día con un item roto se omite en lugar de tumbar
+                # el reporte completo de la semana o del mes.
+                notas.append(
+                    f"{cur.isoformat()}: día omitido por datos inválidos ({exc})."
+                )
+                cur += timedelta(days=1)
+                continue
             out.append((cur, reg, tot, bal))
         cur += timedelta(days=1)
-    return out
+    return out, notas
 
 
 def _promedio(vals: list[Optional[float]]) -> Optional[float]:
@@ -188,7 +236,7 @@ def generar_reporte_semanal(desde: date, hasta: date, vault: Vault) -> ReporteSe
     """Reporte de [desde, hasta] con comparación a la semana anterior."""
     if hasta < desde:
         desde, hasta = hasta, desde
-    dias = _recolectar_dias(desde, hasta, vault)
+    dias, notas_dias = _recolectar_dias(desde, hasta, vault)
     total_dias = (hasta - desde).days + 1
     dias_con = len(dias)
     dias_sin = total_dias - dias_con
@@ -205,7 +253,7 @@ def generar_reporte_semanal(desde: date, hasta: date, vault: Vault) -> ReporteSe
     # Comparación con la semana anterior
     desde_ant = desde - timedelta(days=7)
     hasta_ant = hasta - timedelta(days=7)
-    dias_ant = _recolectar_dias(desde_ant, hasta_ant, vault)
+    dias_ant, _ = _recolectar_dias(desde_ant, hasta_ant, vault)
     comparacion_kcal: Optional[Comparacion] = None
     if dias_ant:
         prom_ant, _ = _promedios(dias_ant)
@@ -239,7 +287,7 @@ def generar_reporte_semanal(desde: date, hasta: date, vault: Vault) -> ReporteSe
         comparacion_kcal=comparacion_kcal,
         comparacion_peso=None,
         fuente=fuente,
-        notas=notas_p + notas_b + ["Sin histórico de peso disponible."],
+        notas=notas_p + notas_b + notas_dias + ["Sin histórico de peso disponible."],
     )
 
 
@@ -250,7 +298,7 @@ def generar_reporte_mensual(anio: int, mes: int, vault: Vault) -> ReporteMensual
     _, dias_mes = monthrange(anio, mes)
     desde = date(anio, mes, 1)
     hasta = date(anio, mes, dias_mes)
-    dias = _recolectar_dias(desde, hasta, vault)
+    dias, notas_dias = _recolectar_dias(desde, hasta, vault)
     dias_con = len(dias)
     dias_sin = dias_mes - dias_con
     consistencia = round(100.0 * dias_con / dias_mes, 1) if dias_mes else None
@@ -272,7 +320,7 @@ def generar_reporte_mensual(anio: int, mes: int, vault: Vault) -> ReporteMensual
     _, dias_mes_ant = monthrange(anio_ant, mes_ant)
     desde_ant = date(anio_ant, mes_ant, 1)
     hasta_ant = date(anio_ant, mes_ant, dias_mes_ant)
-    dias_ant = _recolectar_dias(desde_ant, hasta_ant, vault)
+    dias_ant, _ = _recolectar_dias(desde_ant, hasta_ant, vault)
     comparacion_kcal: Optional[Comparacion] = None
     if dias_ant:
         prom_ant, _ = _promedios(dias_ant)
@@ -307,5 +355,5 @@ def generar_reporte_mensual(anio: int, mes: int, vault: Vault) -> ReporteMensual
         comparacion_kcal=comparacion_kcal,
         comparacion_peso=None,
         fuente=fuente,
-        notas=notas_p + notas_b + ["Sin histórico de peso disponible."],
+        notas=notas_p + notas_b + notas_dias + ["Sin histórico de peso disponible."],
     )

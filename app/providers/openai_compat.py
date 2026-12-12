@@ -1,0 +1,357 @@
+"""Proveedor remoto compatible con la API de OpenAI.
+
+Sirve para OpenAI, OpenRouter, Groq, Together, LM Studio, vLLM y cualquier
+servidor que exponga ``POST /chat/completions``.
+
+La clave se recibe ya resuelta (el almacenamiento seguro vive en
+``app.security.credentials``); este módulo no la persiste ni la registra.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+from typing import Any
+
+import requests
+
+from app.config import OpenAICompatSettings
+from app.providers.base import (
+    ModeloIA,
+    ProveedorConfigError,
+    ProveedorError,
+    ProveedorHTTPError,
+    ProveedorNoDisponible,
+    ProveedorRespuestaError,
+    ProveedorTimeout,
+)
+
+logger = logging.getLogger(__name__)
+
+
+class OpenAICompatibleClient:
+    """Cliente mínimo para APIs con formato OpenAI."""
+
+    def __init__(
+        self,
+        settings: OpenAICompatSettings,
+        api_key: str | None = None,
+        *,
+        session: requests.Session | None = None,
+    ) -> None:
+        self._settings = settings
+        self._api_key = (api_key or "").strip()
+        self._session = session or requests.Session()
+        self._base = settings.base_url.rstrip("/")
+
+    @property
+    def model(self) -> str:
+        return self._settings.model
+
+    @property
+    def api_key_configurada(self) -> bool:
+        return bool(self._api_key) or not self._settings.requiere_api_key
+
+    def with_model(self, nuevo_modelo: str) -> "OpenAICompatibleClient":
+        return OpenAICompatibleClient(
+            self._settings.model_copy(update={"model": nuevo_modelo}),
+            self._api_key,
+        )
+
+    # --- transporte ---
+    def _url(self, path: str) -> str:
+        return f"{self._base}{path}"
+
+    def _headers(self) -> dict[str, str]:
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "User-Agent": "NutricionAgent/0.2",
+        }
+        if "openrouter.ai" in self._base:
+            # OpenRouter lo usa solo para atribuir el consumo en su panel.
+            headers["X-Title"] = "NutricionAgent"
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
+        elif self._settings.requiere_api_key:
+            raise ProveedorConfigError(
+                "Falta la API Key del proveedor remoto. Configúrala en Ajustes."
+            )
+        return headers
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        json_body: dict[str, Any] | None = None,
+        timeout: float | None = None,
+    ) -> requests.Response:
+        url = self._url(path)
+        t = timeout if timeout is not None else self._settings.timeout_s
+        try:
+            resp = self._session.request(
+                method,
+                url,
+                headers=self._headers(),
+                json=json_body,
+                timeout=t,
+            )
+        except requests.exceptions.Timeout as exc:
+            raise ProveedorTimeout(
+                f"Timeout ({t}s) contactando {url}."
+            ) from exc
+        except requests.exceptions.ConnectionError as exc:
+            raise ProveedorNoDisponible(
+                f"No se puede conectar con {self._base}. Revisa la URL y la red."
+            ) from exc
+        if not resp.ok:
+            raise ProveedorHTTPError(resp.status_code, resp.text, url)
+        return resp
+
+    # --- API pública ---
+    def ping(self) -> bool:
+        """Comprueba que el servicio responde.
+
+        Si falta la API Key se propaga ``ProveedorConfigError`` para que la
+        interfaz explique exactamente qué configurar, en vez de mostrar un
+        genérico "no responde".
+        """
+        try:
+            self._request("GET", "/models", timeout=8.0)
+            return True
+        except ProveedorConfigError:
+            raise
+        except ProveedorError:
+            return False
+
+    def list_models(self) -> list[ModeloIA]:
+        resp = self._request("GET", "/models")
+        try:
+            data = resp.json()
+        except json.JSONDecodeError as exc:
+            raise ProveedorRespuestaError("La lista de modelos no es JSON.") from exc
+        raw = data.get("data") if isinstance(data, dict) else None
+        if not isinstance(raw, list):
+            raise ProveedorRespuestaError("La respuesta no contiene 'data' como lista.")
+        out: list[ModeloIA] = []
+        for item in raw:
+            if not isinstance(item, dict):
+                continue
+            model_id = item.get("id")
+            if not isinstance(model_id, str) or not model_id:
+                continue
+            out.append(
+                ModeloIA(
+                    id=model_id,
+                    nombre=str(item.get("name") or model_id),
+                    detalle=str(item.get("owned_by") or ""),
+                )
+            )
+        return sorted(out, key=lambda m: m.id)
+
+    def has_model(self, name: str) -> bool:
+        try:
+            return any(m.id == name for m in self.list_models())
+        except (ProveedorNoDisponible, ProveedorHTTPError, ProveedorRespuestaError):
+            return False
+
+    def generate(
+        self,
+        prompt: str,
+        *,
+        model: str | None = None,
+        format_json: bool = False,
+        options: dict[str, Any] | None = None,
+        keep_alive: str | None = None,  # aceptado por compatibilidad; no aplica
+        timeout: float | None = None,
+    ) -> str:
+        opts = options or {}
+        temperature = float(opts.get("temperature", self._settings.temperature))
+        max_tokens = int(
+            opts.get("num_predict", opts.get("max_tokens", self._settings.max_tokens))
+        )
+        body: dict[str, Any] = {
+            "model": model or self._settings.model,
+            "messages": [{"role": "user", "content": prompt}],
+            "temperature": temperature,
+            "max_tokens": max_tokens,
+            "stream": False,
+        }
+        if format_json:
+            body["response_format"] = {"type": "json_object"}
+
+        try:
+            resp = self._request(
+                "POST", "/chat/completions", json_body=body, timeout=timeout
+            )
+        except ProveedorHTTPError as exc:
+            # Algunos servidores compatibles no admiten response_format.
+            no_soporta_json = (
+                format_json
+                and exc.status_code in (400, 422)
+                and "response_format" in exc.body.lower()
+            )
+            if not no_soporta_json:
+                raise
+            body.pop("response_format", None)
+            resp = self._request(
+                "POST", "/chat/completions", json_body=body, timeout=timeout
+            )
+
+        data = self._cuerpo_json(resp)
+        choices = data.get("choices") if isinstance(data, dict) else None
+        if not isinstance(choices, list) or not choices:
+            detalle = data.get("error") if isinstance(data, dict) else None
+            if isinstance(detalle, dict):
+                detalle = detalle.get("message") or detalle
+            if detalle:
+                raise ProveedorRespuestaError(
+                    f"El proveedor devolvió un error: {detalle}"
+                )
+            raise ProveedorRespuestaError("La respuesta no contiene 'choices'.")
+        message = choices[0].get("message") if isinstance(choices[0], dict) else None
+        if not isinstance(message, dict):
+            raise ProveedorRespuestaError(
+                "La respuesta no contiene 'choices[0].message'."
+            )
+        texto = self._texto_de_mensaje(message)
+        if not texto.strip():
+            raise ProveedorRespuestaError(
+                "El proveedor devolvió una respuesta vacía. Si usas un modelo "
+                "de razonamiento, sube el límite de tokens o elige otro modelo."
+            )
+        return texto
+
+    # --- lectura de respuestas ---
+    @staticmethod
+    def _texto_de_mensaje(message: dict[str, Any]) -> str:
+        """Extrae el texto aunque el proveedor use formatos alternativos."""
+        contenido = message.get("content")
+        if isinstance(contenido, str) and contenido.strip():
+            return contenido
+        if isinstance(contenido, list):
+            trozos: list[str] = []
+            for parte in contenido:
+                if isinstance(parte, dict):
+                    texto = parte.get("text")
+                    if isinstance(texto, str):
+                        trozos.append(texto)
+                elif isinstance(parte, str):
+                    trozos.append(parte)
+            unido = "".join(trozos)
+            if unido.strip():
+                return unido
+        # Modelos de razonamiento: algunos exponen la respuesta en 'reasoning'.
+        for clave in ("reasoning", "reasoning_content"):
+            razonamiento = message.get(clave)
+            if isinstance(razonamiento, str) and razonamiento.strip():
+                return razonamiento
+        return contenido if isinstance(contenido, str) else ""
+
+    @classmethod
+    def _cuerpo_json(cls, resp: requests.Response) -> dict[str, Any]:
+        """Convierte la respuesta a JSON, tolerando servidores con SSE."""
+        try:
+            data = resp.json()
+        except (json.JSONDecodeError, ValueError):
+            data = None
+        if isinstance(data, dict):
+            return data
+
+        texto = (resp.text or "").strip()
+        desde_sse = cls._desde_sse(texto)
+        if desde_sse is not None:
+            return desde_sse
+
+        headers = getattr(resp, "headers", None)
+        tipo = headers.get("Content-Type", "") if hasattr(headers, "get") else ""
+        if not isinstance(tipo, str):
+            tipo = ""
+        status = getattr(resp, "status_code", "?")
+        raise ProveedorRespuestaError(
+            "El proveedor devolvió una respuesta que no es JSON "
+            f"(HTTP {status}, tipo {tipo or 'desconocido'}). "
+            f"Inicio de la respuesta: {texto[:180]!r}"
+        )
+
+    @staticmethod
+    def _desde_sse(texto: str) -> dict[str, Any] | None:
+        """Reconstruye una respuesta enviada como text/event-stream."""
+        if "data:" not in texto:
+            return None
+        partes: list[str] = []
+        ultimo: dict[str, Any] | None = None
+        for linea in texto.splitlines():
+            if not linea.startswith("data:"):
+                continue
+            dato = linea[len("data:") :].strip()
+            if not dato or dato == "[DONE]":
+                continue
+            try:
+                evento = json.loads(dato)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(evento, dict):
+                continue
+            ultimo = evento
+            choices = evento.get("choices")
+            if not isinstance(choices, list) or not choices:
+                continue
+            delta = choices[0].get("delta") if isinstance(choices[0], dict) else None
+            if not isinstance(delta, dict):
+                continue
+            trozo = delta.get("content")
+            if isinstance(trozo, str):
+                partes.append(trozo)
+        if partes:
+            return {"choices": [{"message": {"content": "".join(partes)}}]}
+        return ultimo
+
+
+    def check_model(self, name: str, *, timeout_s: float = 60.0) -> None:
+        text = self.generate(
+            "Responde solo con la palabra: ok",
+            model=name,
+            options={"temperature": 0.0, "num_predict": 8},
+            timeout=timeout_s,
+        )
+        if not text.strip():
+            raise ProveedorRespuestaError(
+                f"El modelo '{name}' devolvió una respuesta vacía."
+            )
+
+    def test_structured_output(
+        self, name: str, *, timeout_s: float = 60.0
+    ) -> dict[str, Any]:
+        prompt = (
+            "Devuelve SOLO un objeto JSON con las claves "
+            "'alimento' (string), 'gramos' (number) y 'calorias' (number) "
+            "para: 150 gramos de arroz blanco cocido."
+        )
+        raw = self.generate(
+            prompt,
+            model=name,
+            format_json=True,
+            options={"temperature": 0.0, "num_predict": 128},
+            timeout=timeout_s,
+        )
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError as exc:
+            raise ProveedorRespuestaError(
+                f"El modelo '{name}' no devolvió JSON válido: {raw[:200]!r}"
+            ) from exc
+        if not isinstance(parsed, dict):
+            raise ProveedorRespuestaError(
+                f"El modelo '{name}' devolvió JSON que no es objeto."
+            )
+        for key in ("alimento", "gramos", "calorias"):
+            if key not in parsed:
+                raise ProveedorRespuestaError(
+                    f"El modelo '{name}' devolvió JSON sin la clave '{key}'."
+                )
+        return parsed
+
+    def close(self) -> None:
+        self._session.close()

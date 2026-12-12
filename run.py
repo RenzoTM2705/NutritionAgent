@@ -1,14 +1,25 @@
-"""Entry point para el ejecutable de NutricionAgent.
+"""Entry point del ejecutable de NutricionAgent.
 
-PyInstaller empaqueta este archivo como ejecutable. En desarrollo se
-puede ejecutar con `python run.py`, pero el modo normal es `python -m app.main`.
+Por defecto abre la aplicación de escritorio. Para usar la CLI desde el
+mismo ejecutable, define NUTRICIONAGENT_CLI=1 en el entorno.
 """
 
 from __future__ import annotations
 
+import os
 import sys
 
-from app.main import main
+
+def main() -> int:
+    if os.getenv("NUTRICIONAGENT_CLI", "").strip() == "1":
+        from app.main import run as cli_run
+
+        return cli_run()
+
+    from app.desktop import main as desktop_main
+
+    return desktop_main()
+
 
 if __name__ == "__main__":
     sys.exit(main())

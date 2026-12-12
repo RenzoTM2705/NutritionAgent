@@ -2,66 +2,179 @@
 
 Asistente nutricional local impulsado por IA, con memoria en Markdown y cálculos deterministas en Python.
 
-- **IA local** vía Ollama (modelo intercambiable).
+- **App de escritorio** (React + Tailwind sobre pywebview) y CLI.
+- **IA local** vía Ollama o **API remota compatible con OpenAI**, intercambiables desde Ajustes.
 - **Memoria** en Markdown (compatible con Obsidian como bóveda independiente).
 - **Cálculos** en Python, no en el modelo.
 - **Portable**: código y datos separados, sin rutas absolutas en el código.
-- **Privado**: los datos del usuario se almacenan localmente y no se suben al repositorio.
+- **Privado**: los datos se guardan localmente; un proveedor remoto solo se usa si el usuario lo elige.
+
+## Descarga
+
+**[Descargar NutricionAgent para Windows (última versión)](https://github.com/RenzoTM2705/NutricionAgent/releases/latest)**: en la página de la release, baja `NutricionAgent-Setup-0.2.0.exe` desde *Assets* y ejecútalo. Los pasos están en [Instalación para usuarios finales](#instalación-para-usuarios-finales-windows).
 
 ## Estado
 
-En desarrollo. Fases completadas:
+- **Última versión:** [`v0.2.0`](https://github.com/RenzoTM2705/NutricionAgent/releases/tag/v0.2.0) (2026-12-12), con la app de escritorio.
+- **Anterior:** `v0.1.0` (CLI con asistente de configuración e instalador para Windows).
 
-- **Fase 1** — Entorno portable, venv, bóveda inicial, Git.
-- **Fase 2** — Cliente Ollama, configuración tipada, errores, pruebas.
-- **Fase 3** — Sistema de memoria Markdown: modelos de dominio, almacenamiento atómico, backups, frontmatter, Vault para perfil, objetivos, actividad, alimentos, recetas y registro diario.
-- **Fase 4** — Motor nutricional: conversión de unidades, cálculo por item, totales diarios, recetas con ingredientes anidados, BMR (Mifflin-St Jeor), factor de actividad, TDEE y balance energético. Regla estricta: nutrientes desconocidos = `None`, nunca `0`; resultados parciales explícitos.
+La versión 0.2.0 incluye:
 
-Próximas fases:
+- Motor nutricional: unidades, totales diarios, recetas, BMR (Mifflin-St Jeor), TDEE y balance energético. Los nutrientes desconocidos son `None`, nunca `0`, y los resultados parciales se marcan.
+- Memoria en Markdown: perfil, objetivos, actividad, alimentos, recetas, registro diario y reportes, con escritura atómica y backups.
+- Agente conversacional que propone operaciones validadas y pide confirmación en las acciones sensibles.
+- Proveedores de IA intercambiables (Ollama, API compatible con OpenAI o solo memoria) y API Key guardada en el llavero del sistema.
+- App de escritorio con las vistas Hoy, Registro, Alimentos, Recetas, Asistente y Ajustes, en tema claro y oscuro, con el logo de la app.
+- Búsqueda de valores nutricionales en USDA FoodData Central y Open Food Facts y, si se pide, en la web (Tavily, con verificación de cada número), desde el formulario de alimentos o pidiéndoselo al asistente.
+- Ejecutable sin consola (PyInstaller) e instalador (Inno Setup) con el icono de la app.
 
-- **Fase 5** — Configuración inicial del usuario.
-- **Fase 6** — Registro diario vía agente.
-- **Fase 7** — Agente conversacional.
-- **Fase 8** — Actividad y gasto energético.
-- **Fase 9** — Reportes.
-- **Fase 10** — Distribución (PyInstaller, Inno Setup, GitHub Releases).
+Pendiente: probar la instalación completa en una máquina limpia. El historial por fases está en [`docs/ESTADO.md`](docs/ESTADO.md) y los cambios por versión en [`docs/CHANGELOG.md`](docs/CHANGELOG.md).
 
-Próximas fases:
+## Requisitos (versión 0.2.0)
 
-- **Fase 4** — Motor nutricional (cálculos, conversión, recetas, macros).
-- **Fase 5** — Configuración inicial del usuario.
-- **Fase 6** — Registro diario vía agente.
-- **Fase 7** — Agente conversacional.
-- **Fase 8** — Actividad y gasto energético.
-- **Fase 9** — Reportes.
-- **Fase 10** — Distribución (PyInstaller, Inno Setup, GitHub Releases).
+### Para usar la app
 
-## Requisitos
+| | Requisito |
+|---|---|
+| Sistema | Windows 10 u 11 de 64 bits. Linux y macOS están previstos. |
+| Componentes | Microsoft Edge WebView2, que Windows 10 y 11 ya incluyen. No hace falta instalar Python ni Node. |
+| Permisos | Ninguno especial: el instalador funciona sin administrador. |
+| Asistente de IA (opcional) | Una de estas opciones:<br>• **Ollama** 0.40 o superior con un modelo descargado. Recomendado: `qwen3:4b-instruct-2507-q4_K_M` (unos 2.5 GB de disco y 4 GB de VRAM recomendados).<br>• Una **API compatible con OpenAI** (OpenAI, OpenRouter, Groq, NVIDIA, Gemini…) con tu API Key.<br>• Ninguna: el modo **Solo memoria** registra y calcula igual, sin asistente. |
+| Internet (opcional) | Solo para una API remota y para **buscar alimentos** (USDA, Open Food Facts y, si la activas, la web). El resto funciona sin conexión. |
+| Claves de búsqueda (opcionales, gratuitas) | **USDA**: sin clave funciona con un límite bajo. **Tavily**: necesaria solo para buscar en la web; un proveedor de IA es opcional y amplía lo que se puede leer. Ver [Buscar alimentos en internet](#buscar-alimentos-en-internet). |
 
-- Python 3.10+ (probado con 3.12).
-- Ollama instalado y con al menos un modelo descargado (probado con `qwen3:4b-instruct-2507-q4_K_M`).
-- Windows (inicial). Linux/macOS previstos.
+### Para desarrollar
+
+- Python 3.10 o superior (probado con 3.12) y las dependencias de `requirements-dev.txt`.
+- Node.js 18 o superior y npm, para compilar la interfaz (`desktop/`).
+- Inno Setup 6 o superior, solo para generar el instalador.
 
 ## Estructura
 
-app/        código
-config/     configuración técnica
+```
+app/        código Python (motor, API de escritorio y backend)
+desktop/    interfaz React + Vite + Tailwind (desktop/public: logo y favicon)
+assets/     icono de la app (nutricionagent.ico), usado por el .exe y el instalador
 data/       datos del usuario (NO versionado)
 docs/       documentación
 tests/      pruebas
+```
 
 ## Instalación (desarrollo)
 
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
+pip install -r requirements-dev.txt
 Copy-Item .env.example .env
 
-## Ollama
+cd desktop
+npm install
+npm run build
+cd ..
 
-Se usa la API HTTP de Ollama, no ollama run. El modelo activo y los parámetros (temperature, num_ctx, keep_alive) se configuran en .env.
+La app de escritorio se inicia con:
 
-Si Ollama no está corriendo, la app lo detecta y avisa. No descarga modelos automáticamente.
+python -m app.desktop
+
+Para desarrollo de la interfaz con recarga en caliente:
+
+cd desktop
+npm run dev
+
+y en otra terminal:
+
+$env:NUTRICIONAGENT_WEB_URL="http://localhost:5173"
+python -m app.desktop
+
+La CLI sigue disponible con `python -m app.main`.
+
+## Proveedores de IA
+
+La app soporta tres modos, seleccionables en **Ajustes → Inteligencia artificial**:
+
+- **Ollama (local)** — API HTTP de Ollama. El modelo y sus parámetros se eligen desde la app; `.env` solo aporta valores iniciales.
+- **API remota compatible** — cualquier servicio con `POST /chat/completions` (OpenAI, OpenRouter, NVIDIA NIM, Groq, LM Studio, vLLM…). La URL base y el modelo se configuran en Ajustes.
+- **Solo memoria** — sin asistente; los registros y cálculos siguen funcionando.
+
+La API Key remota se guarda en el Administrador de credenciales de Windows mediante `keyring`; nunca en `.env` ni en `settings.json`. Como respaldo puede definirse `NUTRICIONAGENT_API_KEY` (o `OPENAI_API_KEY`) en el entorno.
+
+Si el proveedor no responde, la app lo detecta y avisa. No descarga modelos automáticamente.
+
+### Conectar un modelo solo con la API Key
+
+1. Abre **Ajustes → Inteligencia artificial** y elige **API remota compatible**.
+2. Pega la **API Key** y pulsa **Conectar**.
+3. La app reconoce el proveedor por el prefijo de la clave (OpenAI, OpenRouter, NVIDIA, Groq, xAI, Gemini…), rellena la URL base y propone un modelo de la lista real del proveedor.
+4. Revisa el modelo (puedes cambiarlo o escribirlo a mano) y guarda.
+
+Si la clave es de un proveedor no reconocido, abre **Configuración avanzada** y escribe la URL base. El modelo también puede escribirse manualmente.
+
+La clave también puede definirse por entorno antes de abrir la app:
+
+```powershell
+$env:NUTRICIONAGENT_API_KEY="tu-clave"
+```
+
+### Servidores locales sin clave
+
+LM Studio, vLLM y el propio Ollama en modo OpenAI no suelen pedir clave:
+
+1. Elige **API remota compatible**.
+2. Abre **Configuración avanzada** y usa la URL local, por ejemplo `http://localhost:11434/v1` para Ollama o `http://localhost:1234/v1` para LM Studio.
+3. Escribe el modelo instalado.
+4. **Desmarca** “Este servidor requiere API Key”.
+5. Prueba la conexión y guarda.
+
+Con Ollama también puedes seguir usando el modo **Ollama (local)**, que es el recomendado si el modelo corre en tu equipo.
+
+## Buscar alimentos en internet
+
+Un alimento sin kcal ni macros no se puede calcular. Para completarlo, la app consulta fuentes gratuitas, de la más fiable a la menos:
+
+| Fuente | Para qué sirve | Clave | Límite gratuito |
+|---|---|---|---|
+| [USDA FoodData Central](https://fdc.nal.usda.gov) | Alimentos genéricos (arroz, palta, pollo, quinua…). Base oficial de dominio público. | Opcional ([conseguirla](https://fdc.nal.usda.gov/api-key-signup)) | 30 consultas/hora sin clave (`DEMO_KEY`); 1000/hora con tu clave |
+| [Open Food Facts](https://world.openfoodfacts.org) | Productos envasados con marca y código de barras. | No | Uso razonable |
+| Web con [Tavily](https://www.tavily.com) | Platos caseros, preparaciones locales, productos de restaurante. | Sí ([crear cuenta](https://app.tavily.com/home)) | 1000 búsquedas al mes, sin tarjeta |
+
+USDA y Open Food Facts se consultan **a la vez**. La web solo se usa cuando la pides con **Buscar también en la web**, porque consume tu cuota.
+
+**Cómo se usa:**
+
+- **Desde el formulario:** escribe el nombre, pulsa **Buscar en internet** y elige **Usar** en la opción que coincida. El formulario se rellena (valores por 100 g o 100 ml, y la fuente en notas) y tú revisas antes de guardar. Si no aparece, pulsa **Buscar también en la web**.
+- **Desde el asistente:** “busca las calorías de la quinua”, o registra un alimento que no tengas. Para la web, pídelo expresamente (“búscalo en la web”) o usa el botón bajo los resultados. Cada opción tiene un botón **Guardar**.
+- **Claves y fuentes:** en **Ajustes → Búsqueda** activas o desactivas cada fuente y guardas, pruebas o borras las claves. Se guardan en el Administrador de credenciales de Windows. También se pueden definir por entorno con `NUTRICIONAGENT_API_KEY_USDA` y `NUTRICIONAGENT_API_KEY_TAVILY`; la clave de la IA nunca se envía a estas fuentes.
+
+**USDA está en inglés.** La app traduce el nombre con el proveedor de IA, o con un diccionario de alimentos comunes (incluidos varios peruanos) si estás en modo Solo memoria. El alimento se guarda con tu nombre en español.
+
+**Por qué la IA no busca por su cuenta.** Un modelo, sobre todo uno pequeño y local, puede inventar números. Por eso:
+
+- Con USDA y Open Food Facts la IA no interviene: los valores salen tal cual de la base de datos.
+- En la web, la lectura tiene dos pasos:
+  1. **Un lector sin IA** reconoce los formatos habituales de las fichas nutricionales, en español e inglés. Por ejemplo, «350 calories, 40 g carbs, 18 g protein and 12 g fat per 1 Serving (~200g)» o «Por cada 100 g: 165 kcal; proteínas 4,2 g…».
+  2. **Si tienes un proveedor de IA**, el modelo lee solo las páginas que el lector no entendió, recortadas a las frases con números.
+
+  Venga de donde venga cada valor, la app **comprueba que cada número aparezca literalmente en el texto** y que la cantidad de referencia (por ejemplo, 250 g) esté en la página, y hace ella misma la conversión a 100 g. Si las kcal no cuadran con 4·proteína + 4·carbohidratos + 9·grasa, la opción lleva un aviso. Cada opción web muestra la cita y el enlace, y se quitan los duplicados de un mismo sitio.
+- La búsqueda web solo necesita la clave de Tavily. Sin proveedor de IA (modo Solo memoria) funciona con el lector; con IA encuentra más.
+
+**Si aparece «el modelo no devolvió los datos en JSON».** Pasa con los modelos de *razonamiento* (por ejemplo, `nvidia/nemotron-3-ultra` en OpenRouter): escriben su razonamiento antes de responder y pueden agotar el límite de tokens sin llegar a dar el JSON. La app ya les pide una respuesta directa y les da más margen. Si aun así pasa, sigues viendo lo que leyó el lector sin IA, con un aviso. Para leer más páginas, elige en **Ajustes → Inteligencia artificial** un modelo que no sea de razonamiento.
+
+**¿Y Google?** Su API de búsqueda está cerrada a clientes nuevos y deja de funcionar el 1 de enero de 2027, y extraer sus resultados de otra forma incumple sus condiciones. Por eso la app usa Tavily.
+
+Si no hay conexión o una fuente no responde, la app lo indica por fuente, muestra lo que sí encontró y puedes escribir los valores a mano.
+
+## Memoria del asistente
+
+El asistente recuerda lo último que hablaste. Por eso entiende mensajes como «agrégalos», «eso» o «lo mismo» que se refieren a algo anterior:
+
+> **Tú:** busca la tabla nutricional de 188 g de huevos revueltos
+> *(guardas una opción con el botón **Guardar**)*
+> **Tú:** agrégalos → registra 188 g de Huevos revueltos
+
+- Con cada mensaje se envían al modelo los **últimos 6 turnos**, recortados a unos 300 caracteres cada uno. Son pocos a propósito: un modelo local pequeño se pierde si el texto crece demasiado.
+- La memoria incluye lo que haces con los botones (guardar un alimento, registrar una cantidad), aunque eso no pase por el modelo.
+- Si al buscar dices cuánto comiste («188 g de…»), después de guardar el alimento aparece el botón **«Registrar 188 g de … hoy»**. Registra directamente, sin depender de que el modelo entienda la referencia.
+- La memoria dura lo que dura la conversación: **Limpiar conversación** la borra, y al cerrar la app se pierde.
 
 ## Bóveda Markdown
 
@@ -79,40 +192,86 @@ Todas las escrituras son atómicas. Antes de sobrescribir se guarda un backup en
 
 ## Pruebas
 
-python -m pytest tests -v
-Actualmente: 92 pruebas en verde, sin red, con tmp_path.
+python -m pytest tests -q
 
-Scripts de humo contra servicios reales:
+Las pruebas no usan red y trabajan sobre directorios temporales. Cubren
+motor nutricional, almacenamiento, agente, reportes, API de escritorio y
+asistente de configuración.
 
-python -m app._smoke_ollama   # contra Ollama
-python -m app._smoke_vault    # contra data/vault
+## Empaquetado (Windows)
 
+La app de escritorio usa pywebview, que en Windows necesita Microsoft Edge
+WebView2. Windows 10 y 11 lo incluyen de serie; si el equipo no lo tiene,
+instala el runtime desde
+https://developer.microsoft.com/microsoft-edge/webview2/ antes de abrir el
+ejecutable.
+
+Compila primero la interfaz y después el ejecutable sin consola:
+
+cd desktop
+npm install
+npm run build
+cd ..
+
+.\.venv\Scripts\python.exe -m PyInstaller nutricionagent.spec --noconfirm
+
+El resultado queda en `dist\NutricionAgent\`. Para generar el instalador
+(requiere Inno Setup 6+):
+
+iscc installer.iss
+
+El instalador se crea en `dist\NutricionAgent-Setup-X.Y.Z.exe`.
+
+El ejecutable abre la app de escritorio. Para usar la CLI desde el mismo
+binario, define `NUTRICIONAGENT_CLI=1` en el entorno.
 
 ## Privacidad
 
 data/ (bóveda y backups) está excluido de Git.
 
-.env está excluido de Git.
+.env y settings.json con datos personales no se versionan; en el ejecutable
+viven en `%LOCALAPPDATA%\NutricionAgent`.
 
-No se envían datos a servicios externos.
+Por defecto no se envía nada a servicios externos. Si se elige un proveedor remoto, la app avisa y pide aceptación: el texto necesario para interpretar la petición (perfil, alimentos y registros) se envía a ese proveedor. La API Key vive en el llavero del sistema.
+
+La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar en internet** o al pedírsela al asistente:
+
+- A USDA FoodData Central y a Open Food Facts solo se envía el nombre buscado (a USDA, traducido al inglés), sin datos personales ni registros. Si traduce la IA, el nombre también pasa por tu proveedor de IA.
+- La búsqueda web, que solo se hace si la pides, envía el nombre a Tavily. Después, los fragmentos de las páginas encontradas se envían a tu proveedor de IA para leerlos: si es Ollama, todo queda en tu equipo; si es una API remota, salen hacia ella.
 
 ## Instalación para usuarios finales (Windows)
 
-1. Descarga `NutricionAgent-Setup-X.Y.Z.exe` desde GitHub Releases.
-2. Ejecuta el instalador. Por defecto se instala en `%LOCALAPPDATA%\Programs\NutricionAgent\`, pero puedes cambiar la carpeta.
-3. Si no tienes Ollama, instálalo: https://ollama.com/download/windows
-4. Descarga el modelo recomendado: ollama pull qwen3:4b-instruct-2507-q4_K_M
+1. Descarga `NutricionAgent-Setup-X.Y.Z.exe` desde la [última release](https://github.com/RenzoTM2705/NutricionAgent/releases/latest) (sección *Assets*). Si quieres comprobar el archivo, compara `(Get-FileHash .\NutricionAgent-Setup-X.Y.Z.exe).Hash` con el SHA256 que figura en la release.
+   - Windows puede mostrar «Windows protegió tu PC» porque el instalador no está firmado. Pulsa **Más información → Ejecutar de todas formas**.
+   - Si ya tienes una versión anterior, el instalador nuevo la actualiza en la misma carpeta y conserva tus datos.
+2. Ejecuta el instalador. No pide permisos de administrador. Por defecto se instala en `%LOCALAPPDATA%\Programs\NutricionAgent\`, pero puedes cambiar la carpeta. Si quieres, crea un acceso directo en el escritorio.
+3. Al terminar, el instalador ofrece abrir la app y, como opción desmarcada, descargar Ollama.
+4. Si vas a usar IA local, instala Ollama (https://ollama.com/download/windows) y descarga el modelo recomendado:
+
+   ```powershell
+   ollama pull qwen3:4b-instruct-2507-q4_K_M
+   ```
+
 5. Abre NutricionAgent desde el Menú Inicio o el escritorio.
-6. Completa el asistente.
+
+### Primer uso
+
+1. Al abrir la app aparece el logo con “Iniciando el backend…” y luego la vista **Hoy**. Sin perfil, Hoy muestra “Sin perfil configurado” y no puede estimar el gasto diario.
+2. En **Ajustes → Perfil** completa tus datos. Revisa también **Objetivos** y **Actividad**. Con eso la app calcula el BMR, el TDEE y el balance del día.
+3. En **Ajustes → Inteligencia artificial** elige el proveedor: **Ollama (local)**, **API remota compatible** (con tu API Key) o **Solo memoria**. Usa **Probar** para comprobar la conexión antes de guardar.
+4. La base de alimentos empieza vacía. En **Alimentos → Nuevo alimento** basta con el nombre y los valores de la etiqueta para la cantidad que indique (por ejemplo, 30 g); la app los guarda por 100 g. Si no tienes los valores, pulsa **Buscar en internet** y elige una de las opciones de USDA u Open Food Facts. Para platos caseros, configura antes tu clave gratuita de Tavily en **Ajustes → Búsqueda** y usa **Buscar también en la web**. También puedes pedírselo al **Asistente** (“busca las calorías de la quinua”) y luego registrar lo que comes (“almorcé 150 g de quinua”). Las acciones sensibles piden confirmación.
+5. Crea **Recetas** para reutilizar combinaciones y revisa tu evolución en **Registro**.
 
 ### Dónde están tus datos
 
 - Datos del usuario: `%LOCALAPPDATA%\NutricionAgent\data\vault\` (bóveda Markdown).
-- Configuración: `%LOCALAPPDATA%\NutricionAgent\.env`.
+- Ajustes de la app: `%LOCALAPPDATA%\NutricionAgent\settings.json` (se editan desde Ajustes).
+- Valores iniciales: `%LOCALAPPDATA%\NutricionAgent\.env` (lo crea el instalador a partir de `.env.example`).
 - Backups: `%LOCALAPPDATA%\NutricionAgent\data\backups\`.
+- API Key remota: Administrador de credenciales de Windows (servicio `NutricionAgent`).
 
 Al desinstalar, el instalador pregunta si quieres borrar tus datos. Por defecto, no.
 
 ### Modo “solo memoria”
 
-Si Ollama no está instalado o no responde, la app ofrece continuar sin IA. Puedes registrar comidas y actividad; el cálculo funciona igual. Cuando instales Ollama, la IA se habilita.
+Si no tienes Ollama ni una API remota, elige **Solo memoria** en **Ajustes → Inteligencia artificial**. El asistente queda desactivado, pero puedes registrar comidas y actividad desde las vistas, y los cálculos funcionan igual. Cuando tengas un proveedor disponible, selecciónalo en Ajustes.

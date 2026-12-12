@@ -11,17 +11,9 @@ from rich.console import Console
 from rich.prompt import Confirm, Prompt
 from rich.table import Table
 
-from app.models.domain import (
-    Objetivo,
-    Sexo,
-)
 from app.setup.wizard import (
-    SetupError,
     SetupInput,
-    SetupResult,
-    aplicar_setup,
 )
-from app.storage.vault import Vault
 
 
 def _ask_text(
@@ -290,20 +282,24 @@ def confirmar_o_editar(console: Console, data: SetupInput) -> tuple[bool, SetupI
             default="",
             console=console,
         ).strip()
-        # Coerción simple según el campo
-        valor: object = nuevo if nuevo != "" else None
-        if campo in {"edad", "frecuencia_gimnasio_semanal", "pasos_diarios_promedio"}:
-            valor = int(nuevo) if nuevo != "" else None
-        elif campo in {
-            "peso_kg",
-            "altura_cm",
-            "peso_objetivo_kg",
-            "kcal_diarias",
-            "proteina_g",
-            "grasa_g",
-            "carbohidratos_g",
-            "horas_actividad_laboral",
-            "tiempo_de_pie_h",
-        }:
-            valor = float(nuevo) if nuevo != "" else None
+        # Coerción simple según el campo, sin dejar que un valor inválido cierre la app.
+        try:
+            valor: object = nuevo if nuevo != "" else None
+            if campo in {"edad", "frecuencia_gimnasio_semanal", "pasos_diarios_promedio"}:
+                valor = int(nuevo) if nuevo != "" else None
+            elif campo in {
+                "peso_kg",
+                "altura_cm",
+                "peso_objetivo_kg",
+                "kcal_diarias",
+                "proteina_g",
+                "grasa_g",
+                "carbohidratos_g",
+                "horas_actividad_laboral",
+                "tiempo_de_pie_h",
+            }:
+                valor = float(nuevo.replace(",", ".")) if nuevo != "" else None
+        except ValueError:
+            console.print("[red]Valor numérico no válido. No se aplicó el cambio.[/red]")
+            continue
         data = data.model_copy(update={campo: valor})

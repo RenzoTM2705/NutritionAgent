@@ -4,9 +4,9 @@
 ; Requiere: dist\NutricionAgent\ generado por PyInstaller.
 
 #define MyAppName "NutricionAgent"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.2.0"
 #define MyAppPublisher "NutricionAgent"
-#define MyAppURL "https://github.com/tu-usuario/NutricionAgent"
+#define MyAppURL "https://github.com/RenzoTM2705/NutricionAgent"
 #define MyAppExeName "NutricionAgent.exe"
 
 [Setup]
@@ -26,7 +26,8 @@ Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
-ArchitecturesInstallIn64BitMode=x64
+ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile=assets\nutricionagent.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 DisableDirPage=no
 UsePreviousAppDir=yes
@@ -54,7 +55,6 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var
   ConfigDir, EnvFile, ExampleEnv, VaultDir: string;
   Lines: TArrayOfString;
-  i: Integer;
 begin
   if CurStep = ssPostInstall then
   begin
@@ -79,7 +79,6 @@ end;
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
   ConfigDir: string;
-  ResultCode: Integer;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
