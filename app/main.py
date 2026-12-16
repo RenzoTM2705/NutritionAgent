@@ -1,4 +1,4 @@
-"""Punto de entrada de NutricionAgent.
+"""Punto de entrada de NutritionAgent.
 
 Uso:
     python -m app.main
@@ -43,7 +43,7 @@ from app.storage.vault import VaultError
 def _banner(console: Console) -> None:
     console.print(
         Panel.fit(
-            "[bold cyan]NutricionAgent[/bold cyan]\n"
+            "[bold cyan]NutritionAgent[/bold cyan]\n"
             "Asistente nutricional local. Configuración inicial.",
             border_style="cyan",
         )

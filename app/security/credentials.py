@@ -12,7 +12,11 @@ from __future__ import annotations
 
 import os
 
-_SERVICIO = "NutricionAgent"
+from app.entorno import NOMBRE_ANTIGUO, NOMBRE_APP, nombres_env
+
+_SERVICIO = NOMBRE_APP
+# Servicio del llavero hasta la 0.2.x: se lee y se copia al nuevo.
+_SERVICIO_ANTIGUO = NOMBRE_ANTIGUO
 
 # Claves de las fuentes de búsqueda de alimentos (Ajustes → Búsqueda).
 SERVICIOS_BUSQUEDA = ("usda", "tavily")
@@ -42,12 +46,14 @@ def _variables_entorno(proveedor: str) -> tuple[str, ...]:
     # Solo variables propias de la app. No se usa OPENAI_API_KEY como
     # respaldo: esa clave puede pertenecer a otra herramienta y no debe
     # enviarse a un servidor configurado por el usuario.
+    propia = nombres_env(f"API_KEY_{proveedor.upper()}")
+    generica = nombres_env("API_KEY")
     if proveedor == "openai_compatible":
-        return ("NUTRICIONAGENT_API_KEY",)
+        return generica
     if proveedor in SERVICIOS_BUSQUEDA:
         # Nunca la clave genérica de IA: se enviaría a USDA o a Tavily.
-        return (f"NUTRICIONAGENT_API_KEY_{proveedor.upper()}",)
-    return (f"NUTRICIONAGENT_API_KEY_{proveedor.upper()}", "NUTRICIONAGENT_API_KEY")
+        return propia
+    return propia + generica
 
 
 def leer_api_key(proveedor: str) -> str | None:
@@ -60,11 +66,32 @@ def leer_api_key(proveedor: str) -> str | None:
             valor = None
         if valor:
             return valor
+        valor = _migrar_de_servicio_antiguo(kr, proveedor)
+        if valor:
+            return valor
     for var in _variables_entorno(proveedor):
         valor = os.getenv(var, "").strip()
         if valor:
             return valor
     return None
+
+
+def _migrar_de_servicio_antiguo(kr, proveedor: str) -> str | None:
+    """Lee la clave guardada como «NutricionAgent» y la copia al nuevo nombre.
+
+    La entrada antigua no se borra: una instalación 0.2.x sigue funcionando.
+    """
+    try:
+        valor = kr.get_password(_SERVICIO_ANTIGUO, _nombre_usuario(proveedor))
+    except Exception:
+        return None
+    if not valor:
+        return None
+    try:
+        kr.set_password(_SERVICIO, _nombre_usuario(proveedor), valor)
+    except Exception:
+        pass  # se seguirá leyendo del servicio antiguo
+    return valor
 
 
 def guardar_api_key(proveedor: str, api_key: str) -> None:
@@ -76,7 +103,7 @@ def guardar_api_key(proveedor: str, api_key: str) -> None:
     if kr is None:
         raise CredentialError(
             "El llavero del sistema no está disponible (falta 'keyring'). "
-            "Instálalo o define NUTRICIONAGENT_API_KEY en el entorno."
+            "Instálalo o define NUTRITIONAGENT_API_KEY en el entorno."
         )
     try:
         kr.set_password(_SERVICIO, _nombre_usuario(proveedor), api_key)
@@ -88,11 +115,13 @@ def borrar_api_key(proveedor: str) -> None:
     kr = _keyring()
     if kr is None:
         return
-    try:
-        kr.delete_password(_SERVICIO, _nombre_usuario(proveedor))
-    except Exception:
-        # No existir no es un error para el usuario.
-        pass
+    # También la copia antigua: si no, se volvería a migrar al leerla.
+    for servicio in (_SERVICIO, _SERVICIO_ANTIGUO):
+        try:
+            kr.delete_password(servicio, _nombre_usuario(proveedor))
+        except Exception:
+            # No existir no es un error para el usuario.
+            pass
 
 
 def api_key_configurada(proveedor: str) -> bool:

@@ -1,9 +1,9 @@
-"""Configuración central de NutricionAgent.
+"""Configuración central de NutritionAgent.
 
 Reglas:
 - No hardcodear rutas absolutas del desarrollador.
 - La raíz del proyecto se detecta desde la ubicación de este archivo.
-- La ruta de datos es configurable vía NUTRICIONAGENT_DATA_DIR.
+- La ruta de datos es configurable vía NUTRITIONAGENT_DATA_DIR.
 - Toda la configuración técnica se tipa y valida con Pydantic.
 """
 
@@ -19,6 +19,8 @@ from typing import Literal
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field, field_validator
 
+from app.entorno import NOMBRE_APP, getenv_app, migrar_carpeta_antigua
+
 # --- Detección portable de la raíz del proyecto o del bundle ---
 # En desarrollo, este archivo vive en <raíz>/app/config.py (parents[1] = raíz).
 # Congelado con PyInstaller, los recursos se extraen a sys._MEIPASS.
@@ -30,23 +32,25 @@ else:
 
 
 def _appdata_dir() -> Path:
-    """Directorio de datos del usuario en Windows: %LOCALAPPDATA%\\NutricionAgent."""
+    """Directorio de datos del usuario en Windows: %LOCALAPPDATA%\\NutritionAgent."""
     local = os.getenv("LOCALAPPDATA")
     if local:
-        return Path(local) / "NutricionAgent"
+        return Path(local) / NOMBRE_APP
     # Fallback razonable para otros SO (no soportado en esta fase)
     home = Path.home()
-    return home / ".local" / "share" / "NutricionAgent"
+    return home / ".local" / "share" / NOMBRE_APP
 
 
 def _resolve_env_file() -> Path:
     """Devuelve la ruta del .env activo.
 
-    - Si estamos congelados: %LOCALAPPDATA%/NutricionAgent/.env.
+    - Si estamos congelados: %LOCALAPPDATA%/NutritionAgent/.env.
       Si no existe, se crea a partir de PROJECT_ROOT/.env.example.
     - Si no: PROJECT_ROOT/.env.
     """
     if _IS_FROZEN:
+        # Antes de leer el .env: trae los datos de la versión «NutricionAgent».
+        migrar_carpeta_antigua(ejemplo_env=PROJECT_ROOT / ".env.example")
         target = _appdata_dir() / ".env"
         if not target.exists():
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -68,11 +72,11 @@ def _resolve_data_dir() -> Path:
     """Resuelve la ruta de datos del usuario.
 
     Prioridad:
-    1. NUTRICIONAGENT_DATA_DIR (absoluta, o relativa a la raíz del proyecto).
-    2. Modo congelado: %LOCALAPPDATA%/NutricionAgent/data/vault
+    1. NUTRITIONAGENT_DATA_DIR (absoluta, o relativa a la raíz del proyecto).
+    2. Modo congelado: %LOCALAPPDATA%/NutritionAgent/data/vault
     3. Modo desarrollo: PROJECT_ROOT/data/vault
     """
-    raw = os.getenv("NUTRICIONAGENT_DATA_DIR", "").strip()
+    raw = getenv_app("DATA_DIR").strip()
     if raw:
         p = Path(raw).expanduser()
         if not p.is_absolute():
@@ -189,7 +193,7 @@ def _build_settings() -> Settings:
         max_tokens=int(os.getenv("OPENAI_MAX_TOKENS", "2048")),
         timeout_s=float(os.getenv("OPENAI_TIMEOUT_S", "120")),
     )
-    proveedor = os.getenv("NUTRICIONAGENT_PROVEEDOR", "ollama").strip().lower()
+    proveedor = getenv_app("PROVEEDOR", "ollama").strip().lower()
     if proveedor not in ("ollama", "openai_compatible", "ninguno"):
         proveedor = "ollama"
     return Settings(

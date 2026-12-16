@@ -1,4 +1,4 @@
-"""Modelos de dominio de NutricionAgent.
+"""Modelos de dominio de NutritionAgent.
 
 Solo estructura y validación. Sin lógica nutricional ni acceso a disco.
 Los campos opcionales representan información desconocida, no cero.

@@ -1,4 +1,4 @@
-# NutricionAgent
+# NutritionAgent
 
 Asistente nutricional local impulsado por IA, con memoria en Markdown y cálculos deterministas en Python.
 
@@ -11,11 +11,11 @@ Asistente nutricional local impulsado por IA, con memoria en Markdown y cálculo
 
 ## Descarga
 
-**[Descargar NutricionAgent para Windows (última versión)](https://github.com/RenzoTM2705/NutricionAgent/releases/latest)**: en la página de la release, baja `NutricionAgent-Setup-0.2.0.exe` desde *Assets* y ejecútalo. Los pasos están en [Instalación para usuarios finales](#instalación-para-usuarios-finales-windows).
+**[Descargar NutritionAgent para Windows (última versión)](https://github.com/RenzoTM2705/NutritionAgent/releases/latest)**: en la página de la release, baja `NutritionAgent-Setup-0.2.0.exe` desde *Assets* y ejecútalo. Los pasos están en [Instalación para usuarios finales](#instalación-para-usuarios-finales-windows).
 
 ## Estado
 
-- **Última versión:** [`v0.2.0`](https://github.com/RenzoTM2705/NutricionAgent/releases/tag/v0.2.0) (2026-12-12), con la app de escritorio.
+- **Última versión:** [`v0.2.0`](https://github.com/RenzoTM2705/NutritionAgent/releases/tag/v0.2.0) (2026-12-12), con la app de escritorio.
 - **Anterior:** `v0.1.0` (CLI con asistente de configuración e instalador para Windows).
 
 La versión 0.2.0 incluye:
@@ -54,7 +54,7 @@ Pendiente: probar la instalación completa en una máquina limpia. El historial 
 ```
 app/        código Python (motor, API de escritorio y backend)
 desktop/    interfaz React + Vite + Tailwind (desktop/public: logo y favicon)
-assets/     icono de la app (nutricionagent.ico), usado por el .exe y el instalador
+assets/     icono de la app (nutritionagent.ico), usado por el .exe y el instalador
 data/       datos del usuario (NO versionado)
 docs/       documentación
 tests/      pruebas
@@ -83,7 +83,7 @@ npm run dev
 
 y en otra terminal:
 
-$env:NUTRICIONAGENT_WEB_URL="http://localhost:5173"
+$env:NUTRITIONAGENT_WEB_URL="http://localhost:5173"
 python -m app.desktop
 
 La CLI sigue disponible con `python -m app.main`.
@@ -96,7 +96,7 @@ La app soporta tres modos, seleccionables en **Ajustes → Inteligencia artifici
 - **API remota compatible** — cualquier servicio con `POST /chat/completions` (OpenAI, OpenRouter, NVIDIA NIM, Groq, LM Studio, vLLM…). La URL base y el modelo se configuran en Ajustes.
 - **Solo memoria** — sin asistente; los registros y cálculos siguen funcionando.
 
-La API Key remota se guarda en el Administrador de credenciales de Windows mediante `keyring`; nunca en `.env` ni en `settings.json`. Como respaldo puede definirse `NUTRICIONAGENT_API_KEY` (o `OPENAI_API_KEY`) en el entorno.
+La API Key remota se guarda en el Administrador de credenciales de Windows mediante `keyring`; nunca en `.env` ni en `settings.json`. Como respaldo puede definirse `NUTRITIONAGENT_API_KEY` (o `OPENAI_API_KEY`) en el entorno.
 
 Si el proveedor no responde, la app lo detecta y avisa. No descarga modelos automáticamente.
 
@@ -112,7 +112,7 @@ Si la clave es de un proveedor no reconocido, abre **Configuración avanzada** y
 La clave también puede definirse por entorno antes de abrir la app:
 
 ```powershell
-$env:NUTRICIONAGENT_API_KEY="tu-clave"
+$env:NUTRITIONAGENT_API_KEY="tu-clave"
 ```
 
 ### Servidores locales sin clave
@@ -143,7 +143,7 @@ USDA y Open Food Facts se consultan **a la vez**. La web solo se usa cuando la p
 
 - **Desde el formulario:** escribe el nombre, pulsa **Buscar en internet** y elige **Usar** en la opción que coincida. El formulario se rellena (valores por 100 g o 100 ml, y la fuente en notas) y tú revisas antes de guardar. Si no aparece, pulsa **Buscar también en la web**.
 - **Desde el asistente:** “busca las calorías de la quinua”, o registra un alimento que no tengas. Para la web, pídelo expresamente (“búscalo en la web”) o usa el botón bajo los resultados. Cada opción tiene un botón **Guardar**.
-- **Claves y fuentes:** en **Ajustes → Búsqueda** activas o desactivas cada fuente y guardas, pruebas o borras las claves. Se guardan en el Administrador de credenciales de Windows. También se pueden definir por entorno con `NUTRICIONAGENT_API_KEY_USDA` y `NUTRICIONAGENT_API_KEY_TAVILY`; la clave de la IA nunca se envía a estas fuentes.
+- **Claves y fuentes:** en **Ajustes → Búsqueda** activas o desactivas cada fuente y guardas, pruebas o borras las claves. Se guardan en el Administrador de credenciales de Windows. También se pueden definir por entorno con `NUTRITIONAGENT_API_KEY_USDA` y `NUTRITIONAGENT_API_KEY_TAVILY`; la clave de la IA nunca se envía a estas fuentes.
 
 **USDA está en inglés.** La app traduce el nombre con el proveedor de IA, o con un diccionario de alimentos comunes (incluidos varios peruanos) si estás en modo Solo memoria. El alimento se guarda con tu nombre en español.
 
@@ -178,7 +178,7 @@ El asistente recuerda lo último que hablaste. Por eso entiende mensajes como «
 
 ## Bóveda Markdown
 
-La bóveda por defecto está en data/vault/. Puede abrirse en Obsidian como bóveda independiente. Si el usuario prefiere otra ubicación, se configura con NUTRICIONAGENT_DATA_DIR en .env. La bóveda personal del usuario nunca se toca.
+La bóveda por defecto está en data/vault/. Puede abrirse en Obsidian como bóveda independiente. Si el usuario prefiere otra ubicación, se configura con NUTRITIONAGENT_DATA_DIR en .env. La bóveda personal del usuario nunca se toca.
 
 Formatos internos (no requieren edición manual):
 
@@ -213,24 +213,24 @@ npm install
 npm run build
 cd ..
 
-.\.venv\Scripts\python.exe -m PyInstaller nutricionagent.spec --noconfirm
+.\.venv\Scripts\python.exe -m PyInstaller nutritionagent.spec --noconfirm
 
-El resultado queda en `dist\NutricionAgent\`. Para generar el instalador
+El resultado queda en `dist\NutritionAgent\`. Para generar el instalador
 (requiere Inno Setup 6+):
 
 iscc installer.iss
 
-El instalador se crea en `dist\NutricionAgent-Setup-X.Y.Z.exe`.
+El instalador se crea en `dist\NutritionAgent-Setup-X.Y.Z.exe`.
 
 El ejecutable abre la app de escritorio. Para usar la CLI desde el mismo
-binario, define `NUTRICIONAGENT_CLI=1` en el entorno.
+binario, define `NUTRITIONAGENT_CLI=1` en el entorno.
 
 ## Privacidad
 
 data/ (bóveda y backups) está excluido de Git.
 
 .env y settings.json con datos personales no se versionan; en el ejecutable
-viven en `%LOCALAPPDATA%\NutricionAgent`.
+viven en `%LOCALAPPDATA%\NutritionAgent`.
 
 Por defecto no se envía nada a servicios externos. Si se elige un proveedor remoto, la app avisa y pide aceptación: el texto necesario para interpretar la petición (perfil, alimentos y registros) se envía a ese proveedor. La API Key vive en el llavero del sistema.
 
@@ -241,10 +241,10 @@ La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar e
 
 ## Instalación para usuarios finales (Windows)
 
-1. Descarga `NutricionAgent-Setup-X.Y.Z.exe` desde la [última release](https://github.com/RenzoTM2705/NutricionAgent/releases/latest) (sección *Assets*). Si quieres comprobar el archivo, compara `(Get-FileHash .\NutricionAgent-Setup-X.Y.Z.exe).Hash` con el SHA256 que figura en la release.
+1. Descarga `NutritionAgent-Setup-X.Y.Z.exe` desde la [última release](https://github.com/RenzoTM2705/NutritionAgent/releases/latest) (sección *Assets*). Si quieres comprobar el archivo, compara `(Get-FileHash .\NutritionAgent-Setup-X.Y.Z.exe).Hash` con el SHA256 que figura en la release.
    - Windows puede mostrar «Windows protegió tu PC» porque el instalador no está firmado. Pulsa **Más información → Ejecutar de todas formas**.
    - Si ya tienes una versión anterior, el instalador nuevo la actualiza en la misma carpeta y conserva tus datos.
-2. Ejecuta el instalador. No pide permisos de administrador. Por defecto se instala en `%LOCALAPPDATA%\Programs\NutricionAgent\`, pero puedes cambiar la carpeta. Si quieres, crea un acceso directo en el escritorio.
+2. Ejecuta el instalador. No pide permisos de administrador. Por defecto se instala en `%LOCALAPPDATA%\Programs\NutritionAgent\`, pero puedes cambiar la carpeta. Si quieres, crea un acceso directo en el escritorio.
 3. Al terminar, el instalador ofrece abrir la app y, como opción desmarcada, descargar Ollama.
 4. Si vas a usar IA local, instala Ollama (https://ollama.com/download/windows) y descarga el modelo recomendado:
 
@@ -252,7 +252,7 @@ La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar e
    ollama pull qwen3:4b-instruct-2507-q4_K_M
    ```
 
-5. Abre NutricionAgent desde el Menú Inicio o el escritorio.
+5. Abre NutritionAgent desde el Menú Inicio o el escritorio.
 
 ### Primer uso
 
@@ -264,11 +264,11 @@ La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar e
 
 ### Dónde están tus datos
 
-- Datos del usuario: `%LOCALAPPDATA%\NutricionAgent\data\vault\` (bóveda Markdown).
-- Ajustes de la app: `%LOCALAPPDATA%\NutricionAgent\settings.json` (se editan desde Ajustes).
-- Valores iniciales: `%LOCALAPPDATA%\NutricionAgent\.env` (lo crea el instalador a partir de `.env.example`).
-- Backups: `%LOCALAPPDATA%\NutricionAgent\data\backups\`.
-- API Key remota: Administrador de credenciales de Windows (servicio `NutricionAgent`).
+- Datos del usuario: `%LOCALAPPDATA%\NutritionAgent\data\vault\` (bóveda Markdown).
+- Ajustes de la app: `%LOCALAPPDATA%\NutritionAgent\settings.json` (se editan desde Ajustes).
+- Valores iniciales: `%LOCALAPPDATA%\NutritionAgent\.env` (lo crea el instalador a partir de `.env.example`).
+- Backups: `%LOCALAPPDATA%\NutritionAgent\data\backups\`.
+- API Key remota: Administrador de credenciales de Windows (servicio `NutritionAgent`).
 
 Al desinstalar, el instalador pregunta si quieres borrar tus datos. Por defecto, no.
 

@@ -1,12 +1,12 @@
-# Estado de NutricionAgent
+# Estado de NutritionAgent
 
 Última actualización: 2026-12-12. `v0.2.0` (app de escritorio) publicada en GitHub Releases y fusionada en `main`. 508 pruebas pasan.
 
 ## Entorno
 
-- Proyecto: E:\Proyectos\NutricionAgent
-- Bóveda desarrollo: E:\Proyectos\NutricionAgent\data\vault
-- Bóveda ejecutable: %LOCALAPPDATA%\NutricionAgent\data\vault
+- Proyecto: E:\Proyectos\NutritionAgent
+- Bóveda desarrollo: E:\Proyectos\NutritionAgent\data\vault
+- Bóveda ejecutable: %LOCALAPPDATA%\NutritionAgent\data\vault
 - Backups: <data_dir>.parent\backups
 - Modelos Ollama: E:\Ollama\models (variable OLLAMA_MODELS)
 - Modelo activo: qwen3:4b-instruct-2507-q4_K_M (2.5 GB, Q4_K_M)
@@ -92,18 +92,18 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
   `requirements-dev.txt` con PyInstaller.
 - **10.2** — `app/config.py` adaptado a modo congelado:
   - Detecta `sys.frozen` y `sys._MEIPASS`.
-  - `data_dir`: `%LOCALAPPDATA%\NutricionAgent\data\vault` por defecto
-    en modo congelado. `NUTRICIONAGENT_DATA_DIR` sigue teniendo prioridad.
-  - `.env`: `%LOCALAPPDATA%\NutricionAgent\.env`, creado desde
+  - `data_dir`: `%LOCALAPPDATA%\NutritionAgent\data\vault` por defecto
+    en modo congelado. `NUTRITIONAGENT_DATA_DIR` sigue teniendo prioridad.
+  - `.env`: `%LOCALAPPDATA%\NutritionAgent\.env`, creado desde
     `.env.example` la primera vez.
   - `backup_root = data_dir.parent / "backups"`.
 - **10.3** — PyInstaller:
-  - `nutricionagent.spec` (onedir, sin UPX). Desde 0.2.0, con
-    `console=False` e icono `assets/nutricionagent.ico`.
+  - `nutritionagent.spec` (onedir, sin UPX). Desde 0.2.0, con
+    `console=False` e icono `assets/nutritionagent.ico`.
   - `run.py` como entry point.
-  - Ejecutable generado en `dist/NutricionAgent/`.
+  - Ejecutable generado en `dist/NutritionAgent/`.
   - Probado en local: arranca, asistente, perfil guardado en
-    `%LOCALAPPDATA%\NutricionAgent\data\vault\01-Perfil\perfil.md`,
+    `%LOCALAPPDATA%\NutritionAgent\data\vault\01-Perfil\perfil.md`,
     `.env` creado a partir de `.env.example`.
 - **10.4** — Inno Setup: `installer.iss`, instalador por usuario,
   accesos directos, aviso de Ollama, preservación de datos.
@@ -118,7 +118,7 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
 ## Versión 0.2.0 — App de escritorio (publicada el 2026-12-12)
 
 Tag `v0.2.0` sobre `develop`, release en GitHub con
-`NutricionAgent-Setup-0.2.0.exe` (SHA256 en `docs/RELEASE.md`). Además de
+`NutritionAgent-Setup-0.2.0.exe` (SHA256 en `docs/RELEASE.md`). Además de
 lo de abajo incluye: formularios simples con id automático, búsqueda en
 USDA, Open Food Facts y web (Tavily), conversación persistente y memoria
 del asistente (últimos 6 turnos y botón «Registrar … hoy»).
@@ -130,8 +130,8 @@ del asistente (últimos 6 turnos y botón «Registrar … hoy»).
 - `app/providers/`: Ollama, API compatible con OpenAI (catálogo de
   proveedores detectados por la API Key) y modo solo memoria.
 - `app/security/credentials.py`: API Key en el llavero de Windows.
-- `app/settings_store.py`: ajustes en `%LOCALAPPDATA%\NutricionAgent\settings.json`.
-- Logo de `assets/nutricionagent.ico` en el `.exe`, el instalador, el
+- `app/settings_store.py`: ajustes en `%LOCALAPPDATA%\NutritionAgent\settings.json`.
+- Logo de `assets/nutritionagent.ico` en el `.exe`, el instalador, el
   favicon, la barra lateral y la pantalla de carga (`desktop/public/`).
 - `app/search/`: búsqueda de alimentos.
   - `usda.py`: USDA FoodData Central, con `DEMO_KEY` o la clave del
@@ -178,7 +178,7 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - El modelo nunca escribe valores nutricionales de memoria. En la web los
   extrae de páginas reales, pero cada número tiene que aparecer en el texto
   de la página; la conversión a 100 g la hace la app.
-- Las claves de USDA y Tavily nunca caen a `NUTRICIONAGENT_API_KEY`, que es
+- Las claves de USDA y Tavily nunca caen a `NUTRITIONAGENT_API_KEY`, que es
   la clave de la IA.
 - El modelo nunca decide la fecha “porque sí”: si la incluye, es porque
   el usuario la mencionó; el bucle la valida con `parsear_fecha`.
@@ -196,7 +196,7 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
   `develop` y vuelven con `--no-ff` (o por pull request).
 - Commits en español, con un título corto (`tipo(ámbito): resumen`) y una
   descripción que explica el porqué.
-- Remoto: `origin` (GitHub, `RenzoTM2705/NutricionAgent`).
+- Remoto: `origin` (GitHub, `RenzoTM2705/NutritionAgent`).
 - `.agents/`, `.claude/`, `.codex/`, `.dsh/`, `.opencode/` y `PRODUCT.md`
   son de los asistentes de IA y están en `.gitignore`.
 
@@ -243,5 +243,5 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
   repositorio; la verificación se hace con `pytest`.
 - `data/` real del proyecto contiene el perfil del usuario y los datos
   que haya generado. No se versiona.
-- `%LOCALAPPDATA%\NutricionAgent\` contiene los datos del ejecutable.
+- `%LOCALAPPDATA%\NutritionAgent\` contiene los datos del ejecutable.
   No se versiona.

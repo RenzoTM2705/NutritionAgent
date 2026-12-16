@@ -13,6 +13,7 @@ from pathlib import Path
 from typing import Callable
 
 from app.config import Settings, get_settings
+from app.entorno import migrar_carpeta_antigua
 from app.providers.base import ProveedorIA
 from app.providers.factory import crear_proveedor
 from app.search import BuscadorAlimentos, OpcionesBusqueda
@@ -114,6 +115,8 @@ class AppContext:
 
 
 def construir_contexto(settings: Settings | None = None) -> AppContext:
+    # Ajustes de la versión «NutricionAgent» (en el .exe ya se hizo al leer el .env).
+    migrar_carpeta_antigua()
     settings = settings or get_settings()
     configurar_logging(settings.log_level)
     ajustes = cargar_ajustes(settings)
@@ -122,7 +125,7 @@ def construir_contexto(settings: Settings | None = None) -> AppContext:
     vault = _crear_vault(data_dir)
     proveedor = crear_proveedor(ajustes)
     logger.info(
-        "NutricionAgent listo: datos=%s proveedor=%s modelo=%s",
+        "NutritionAgent listo: datos=%s proveedor=%s modelo=%s",
         data_dir,
         ajustes.proveedor,
         getattr(proveedor, "model", None),

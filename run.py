@@ -1,7 +1,7 @@
-"""Entry point del ejecutable de NutricionAgent.
+"""Entry point del ejecutable de NutritionAgent.
 
 Por defecto abre la aplicación de escritorio. Para usar la CLI desde el
-mismo ejecutable, define NUTRICIONAGENT_CLI=1 en el entorno.
+mismo ejecutable, define NUTRITIONAGENT_CLI=1 en el entorno.
 """
 
 from __future__ import annotations
@@ -9,9 +9,11 @@ from __future__ import annotations
 import os
 import sys
 
+from app.entorno import getenv_app
+
 
 def main() -> int:
-    if os.getenv("NUTRICIONAGENT_CLI", "").strip() == "1":
+    if getenv_app("CLI").strip() == "1":
         from app.main import run as cli_run
 
         return cli_run()
