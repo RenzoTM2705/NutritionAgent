@@ -118,7 +118,7 @@ def mensaje_si_sin_modelos(estado: EstadoOllama) -> str:
         "Ollama está activo pero no hay modelos descargados.\n"
         "Descarga uno compatible, por ejemplo:\n"
         "  ollama pull qwen3:4b-instruct-2507-q4_K_M\n"
-        "Después vuelve a ejecutar NutricionAgent."
+        "Después vuelve a ejecutar NutritionAgent."
     )
 
 

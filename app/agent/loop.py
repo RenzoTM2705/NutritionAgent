@@ -657,7 +657,7 @@ def run_loop(
     """
     console.print(
         Panel.fit(
-            "Bienvenido a NutricionAgent.\n"
+            "Bienvenido a NutritionAgent.\n"
             "Escribe en lenguaje natural o usa /ayuda para ver comandos.",
             border_style="cyan",
         )

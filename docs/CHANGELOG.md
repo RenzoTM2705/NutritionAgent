@@ -1,6 +1,6 @@
 # Changelog
 
-Todas las versiones notables de NutricionAgent.
+Todas las versiones notables de NutritionAgent.
 
 ## [0.2.0] - 2026-12-12
 
@@ -62,7 +62,7 @@ Todas las versiones notables de NutricionAgent.
 - Reportes diarios, semanales y mensuales en Markdown.
 - Bóveda Markdown compatible con Obsidian (opcional).
 - Ejecutable Windows (PyInstaller) e instalador (Inno Setup).
-- Datos del usuario en `%LOCALAPPDATA%\NutricionAgent\`, independientes del ejecutable.
+- Datos del usuario en `%LOCALAPPDATA%\NutritionAgent\`, independientes del ejecutable.
 
 ### Notas
 
