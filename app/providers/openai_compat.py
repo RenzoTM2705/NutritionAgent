@@ -66,11 +66,11 @@ class OpenAICompatibleClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "NutricionAgent/0.2",
+            "User-Agent": "NutritionAgent/0.2",
         }
         if "openrouter.ai" in self._base:
             # OpenRouter lo usa solo para atribuir el consumo en su panel.
-            headers["X-Title"] = "NutricionAgent"
+            headers["X-Title"] = "NutritionAgent"
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         elif self._settings.requiere_api_key:

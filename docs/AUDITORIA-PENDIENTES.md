@@ -23,7 +23,7 @@ No improvises otra solución; detente y repórtalo.
 2. **No toques `data/` ni `.env`.** No los leas para modificarlos, no los borres, no los subas.
 3. Trabaja en una rama nueva creada desde `develop`:
    ```powershell
-   cd E:\Proyectos\NutricionAgent
+   cd E:\Proyectos\NutritionAgent
    git switch develop
    git pull origin develop
    git switch -c fix/auditoria-develop
@@ -41,15 +41,15 @@ No improvises otra solución; detente y repórtalo.
 
 ```powershell
 # Pruebas de Python (deben seguir pasando las 417 o más)
-cd E:\Proyectos\NutricionAgent
+cd E:\Proyectos\NutritionAgent
 .\.venv\Scripts\python.exe -m pytest -q -p no:cacheprovider
 
 # Build del frontend (debe terminar sin errores)
-cd E:\Proyectos\NutricionAgent\desktop
+cd E:\Proyectos\NutritionAgent\desktop
 npm run build
 
 # Lint de Python (ruff ya está instalado en el .venv)
-cd E:\Proyectos\NutricionAgent
+cd E:\Proyectos\NutritionAgent
 .\.venv\Scripts\python.exe -m ruff check app run.py --select E,F,W,B --ignore E501,W291,W292,W293
 ```
 
@@ -490,7 +490,7 @@ from app.models.domain import (
 
 1. `app/__init__.py`: cambia `__version__ = "0.1.0"` por `__version__ = "0.2.0"`, que es la de
    `desktop/package.json` e `installer.iss`.
-2. `installer.iss`, línea `#define MyAppURL "https://github.com/tu-usuario/NutricionAgent"`:
+2. `installer.iss`, línea `#define MyAppURL "https://github.com/tu-usuario/NutritionAgent"`:
    **no inventes una URL.** Obtén la real con `git remote get-url origin`. Si es una URL de GitHub,
    conviértela al formato `https://github.com/<usuario>/<repo>` (sin `.git`) y úsala.
    Si no hay remoto o no es de GitHub, no cambies la línea y anótalo en el informe final.

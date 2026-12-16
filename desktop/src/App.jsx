@@ -10,7 +10,7 @@ import Chat from "./views/Chat.jsx";
 import Ajustes from "./views/Ajustes.jsx";
 import { useConversacion } from "./useConversacion.js";
 
-// desktop/public/logo.png: misma imagen que assets/nutricionagent.ico.
+// desktop/public/logo.png: misma imagen que assets/nutritionagent.ico.
 const LOGO = `${import.meta.env.BASE_URL}logo.png`;
 
 const NAV = [
@@ -199,7 +199,7 @@ export default function App() {
             className="mx-auto mb-3 h-20 w-20"
           />
           <h1 className="text-lg font-bold text-slate-900 dark:text-white">
-            NutricionAgent
+            NutritionAgent
           </h1>
           {bootError ? (
             <p className="mt-3 text-sm text-rose-600 dark:text-rose-300">
@@ -234,7 +234,7 @@ export default function App() {
           />
           <div className="min-w-0">
             <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
-              NutricionAgent
+              NutritionAgent
             </p>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Tu nutrición, local y clara
