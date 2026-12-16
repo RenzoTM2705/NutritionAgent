@@ -9,7 +9,7 @@ from typing import Any, Literal, Optional
 
 from app import __version__
 
-USER_AGENT = f"NutricionAgent/{__version__} (app de escritorio)"
+USER_AGENT = f"NutritionAgent/{__version__} (app de escritorio)"
 
 # Mismos límites que app/models/domain.py: un valor fuera de rango es un
 # error de la fuente y se descarta en lugar de romper el guardado.

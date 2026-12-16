@@ -56,5 +56,5 @@ app/web/dist/
 dist/
 build/
 *.spec.bak
-NutricionAgent-Setup-*.exe
+NutritionAgent-Setup-*.exe
 *.sha256

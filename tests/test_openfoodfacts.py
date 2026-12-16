@@ -82,7 +82,7 @@ def test_convierte_hits_del_buscador():
     # Solo se envía el texto buscado y un User-Agent genérico.
     url, params, headers = sesion.llamadas[0]
     assert params["q"] == "quinua"
-    assert headers["User-Agent"].startswith("NutricionAgent/")
+    assert headers["User-Agent"].startswith("NutritionAgent/")
 
 
 def test_descarta_sin_kcal_duplicados_y_valores_fuera_de_rango():

@@ -1,4 +1,4 @@
-"""Errores comunes de NutricionAgent.
+"""Errores comunes de NutritionAgent.
 
 Por ahora reexporta los errores del cliente Ollama para que el resto
 del código no dependa del módulo de transporte.

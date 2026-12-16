@@ -604,10 +604,10 @@ def llavero(monkeypatch):
 def test_claves_de_busqueda_no_usan_la_clave_de_ia(monkeypatch, llavero):
     from app.security.credentials import leer_api_key
 
-    monkeypatch.setenv("NUTRICIONAGENT_API_KEY", "clave-de-la-ia")
+    monkeypatch.setenv("NUTRITIONAGENT_API_KEY", "clave-de-la-ia")
     assert leer_api_key("tavily") is None
     assert leer_api_key("usda") is None
-    monkeypatch.setenv("NUTRICIONAGENT_API_KEY_TAVILY", "tvly-entorno")
+    monkeypatch.setenv("NUTRITIONAGENT_API_KEY_TAVILY", "tvly-entorno")
     assert leer_api_key("tavily") == "tvly-entorno"
 
 
@@ -644,7 +644,7 @@ def test_api_opciones_y_claves_de_busqueda(api, llavero):
     assert estado["tavily_clave"] is False and estado["web_disponible"] is False
 
     _ok(api.guardar_clave_busqueda("tavily", "tvly-abc"))
-    assert ("NutricionAgent", "api_key:tavily") in llavero.datos
+    assert ("NutritionAgent", "api_key:tavily") in llavero.datos
     estado = _ok(api.estado_busqueda())
     assert estado["tavily_clave"] is True
     # Sin proveedor de IA («ninguno») la web funciona igual con el lector sin IA.

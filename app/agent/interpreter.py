@@ -28,7 +28,7 @@ from app.providers.base import ProveedorIA
 from app.storage.vault import Vault
 
 
-_SISTEMA_PROMPT = """Eres el intérprete de NutricionAgent. Tu única tarea es \
+_SISTEMA_PROMPT = """Eres el intérprete de NutritionAgent. Tu única tarea es \
 convertir el mensaje del usuario en UNA operación JSON válida.
 
 Operaciones disponibles (responde SOLO con un objeto JSON que tenga una de \
