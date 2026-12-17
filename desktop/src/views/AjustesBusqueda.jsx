@@ -18,7 +18,7 @@ const FUENTES = [
     id: "web",
     titulo: "Búsqueda web (Tavily)",
     texto:
-      "Platos caseros y preparaciones locales. Solo se usa cuando la pides con «Buscar también en la web».",
+      "Platos caseros y preparaciones locales. Se usa cuando la pides con «Buscar también en la web», o siempre si es la única fuente activa.",
   },
 ];
 
