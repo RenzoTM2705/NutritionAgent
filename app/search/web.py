@@ -45,6 +45,9 @@ from app.search.lector import es_relevante, leer_valores
 logger = logging.getLogger(__name__)
 
 URL_TAVILY = "https://api.tavily.com/search"
+SUFIJO_NUTRICION = (
+    "información nutricional calorías proteínas grasas carbohidratos por 100 g"
+)
 _MAX_FRAGMENTO = 1500
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
 _INVISIBLES = re.compile("[​‌‍⁠﻿]")
@@ -105,17 +108,22 @@ def consultar_tavily(
     consulta: str,
     api_key: str,
     *,
+    sufijo: str = SUFIJO_NUTRICION,
     timeout_s: float = 20.0,
     session: requests.Session | None = None,
 ) -> list[dict[str, str]]:
-    """Fragmentos de páginas sobre el alimento (sin interpretar)."""
+    """Fragmentos de páginas (sin interpretar).
+
+    ``sufijo`` orienta la búsqueda: por defecto, a la tabla nutricional del
+    alimento; el agente lo cambia para preguntas generales o recetas.
+    """
     sesion = session or requests.Session()
+    consulta_final = f"{consulta} {sufijo}".strip()
     try:
         resp = sesion.post(
             URL_TAVILY,
             json={
-                "query": f"{consulta} información nutricional calorías proteínas "
-                "grasas carbohidratos por 100 g",
+                "query": consulta_final,
                 "search_depth": "basic",
                 "max_results": 5,
                 "chunks_per_source": 3,

@@ -424,3 +424,11 @@ def test_guardar_alimento_rechaza_unidad_base_no_soportada(api: DesktopApi):
 def test_fecha_futura_devuelve_error(api: DesktopApi):
     respuesta = api.resumen_dia("2100-01-01")
     assert respuesta["ok"] is False
+
+
+def test_sugerencia_proactiva_respeta_el_ajuste(api: DesktopApi):
+    _ok(api.guardar_objetivos({"kcal_diarias": 2000, "proteina_g": 150}))
+    assert _ok(api.sugerencia_proactiva())["proactiva"] is True
+    assert _ok(api.guardar_sugerencias_proactivas(False)) == {"sugerencias_proactivas": False}
+    assert _ok(api.sugerencia_proactiva()) is None
+    assert _ok(api.ajustes())["sugerencias_proactivas"] is False
