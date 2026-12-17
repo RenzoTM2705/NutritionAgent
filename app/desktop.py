@@ -28,7 +28,7 @@ def _frontend() -> tuple[str, bool]:
     if not dist.exists():
         raise FileNotFoundError(
             "No se encontró el frontend compilado en app/web/dist. "
-            "Ejecuta 'npm install && npm run build' dentro de 'desktop/'."
+            "Ejecuta 'pnpm install && pnpm build' dentro de 'desktop/'."
         )
     return str(dist), True
 
@@ -37,7 +37,7 @@ def main() -> int:
     try:
         url, usar_servidor = _frontend()
     except FileNotFoundError as exc:
-        print(f"[NutritionAgent] {exc}", file=sys.stderr)
+        print(f"[{NOMBRE_APP}] {exc}", file=sys.stderr)
         return 1
 
     import webview
@@ -45,7 +45,7 @@ def main() -> int:
     ctx = construir_contexto()
     api = DesktopApi(ctx)
     webview.create_window(
-        "NutritionAgent",
+        NOMBRE_APP,
         url=url,
         js_api=api,
         width=1280,
