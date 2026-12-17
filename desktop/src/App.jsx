@@ -1,54 +1,69 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call, esperarApi } from "./api.js";
-import { cx, fechaLarga, hoyISO } from "./utils.js";
-import { Icon, Pill, Spinner, Toast } from "./ui.jsx";
-import Hoy from "./views/Hoy.jsx";
-import Registro from "./views/Registro.jsx";
-import Alimentos from "./views/Alimentos.jsx";
-import Recetas from "./views/Recetas.jsx";
+import { cx, hoyISO } from "./utils.js";
+import { Icon, Spinner, Toast } from "./ui.jsx";
 import Chat from "./views/Chat.jsx";
+import Alimentacion from "./views/Alimentacion.jsx";
 import Ajustes from "./views/Ajustes.jsx";
 import { useConversacion } from "./useConversacion.js";
 
-// desktop/public/logo.png: misma imagen que assets/nutritionagent.ico.
-const LOGO = `${import.meta.env.BASE_URL}logo.png`;
+const BRAND = `${import.meta.env.BASE_URL}brand`;
 
 const NAV = [
-  { id: "hoy", label: "Hoy", icon: "hoy" },
-  { id: "registro", label: "Registro", icon: "registro" },
-  { id: "alimentos", label: "Alimentos", icon: "alimentos" },
-  { id: "recetas", label: "Recetas", icon: "recetas" },
-  { id: "chat", label: "Asistente", icon: "chat" },
-  { id: "ajustes", label: "Ajustes", icon: "ajustes" },
+  { id: "chat", label: "Chat", icon: "chat" },
+  { id: "alimentacion", label: "Alimentación", icon: "manzana" },
+  { id: "configuracion", label: "Configuración", icon: "ajustes" },
 ];
 
-function EstadoProveedor({ proveedor }) {
+// Destinos antiguos que las vistas siguen usando con onNavigate.
+const ALIAS = {
+  hoy: { view: "chat" },
+  registro: { view: "chat", historial: true },
+  chat: { view: "chat" },
+  alimentos: { view: "alimentacion", sub: "alimentos" },
+  recetas: { view: "alimentacion", sub: "recetas" },
+  alimentacion: { view: "alimentacion" },
+  ajustes: { view: "configuracion" },
+  configuracion: { view: "configuracion" },
+};
+
+function EstadoProveedor({ proveedor, onClick }) {
   if (!proveedor) return null;
-  if (proveedor.proveedor === "ninguno") {
-    return <Pill tone="slate">Solo memoria</Pill>;
-  }
-  if (proveedor.disponible) {
-    return (
-      <Pill tone="brand" className="min-w-0">
-        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" />
-        <span className="truncate" title={proveedor.modelo}>
-          {proveedor.modelo}
-        </span>
-      </Pill>
-    );
-  }
+  const sinIA = proveedor.proveedor === "ninguno";
+  const ok = !sinIA && proveedor.disponible;
+  const texto = sinIA ? "Solo memoria" : ok ? proveedor.modelo : "IA sin conexión";
   return (
-    <Pill tone="amber" className="max-w-full">
-      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" />
-      <span className="truncate">IA sin conexión</span>
-    </Pill>
+    <button
+      type="button"
+      onClick={onClick}
+      title={`${texto}. Cambiar en Configuración → Inteligencia artificial`}
+      className="group flex w-full flex-col items-center gap-1 rounded-xl px-1 py-2 text-[10px] font-semibold text-slate-500 transition hover:bg-slate-300/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 dark:text-slate-400 dark:hover:bg-slate-900"
+    >
+      <span
+        className={cx(
+          "h-2 w-2 rounded-full",
+          ok
+            ? "bg-brand-500 shadow-[0_0_0_3px_rgba(111,242,154,0.18)] dark:bg-brand-300"
+            : sinIA
+              ? "bg-slate-400"
+              : "bg-amber-500",
+        )}
+        aria-hidden="true"
+      />
+      <span className="line-clamp-2 max-w-full text-center leading-tight">
+        {ok ? "IA lista" : texto}
+      </span>
+    </button>
   );
 }
 
 export default function App() {
   const [ready, setReady] = useState(false);
   const [bootError, setBootError] = useState("");
-  const [view, setView] = useState("hoy");
+  const [view, setView] = useState("chat");
+  const [subAlimentacion, setSubAlimentacion] = useState("alimentos");
+  const [seccionAjustes, setSeccionAjustes] = useState(null);
+  const [historialPedido, setHistorialPedido] = useState(0);
   const [estado, setEstado] = useState(null);
   const [tema, setTema] = useState("oscuro");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -65,7 +80,7 @@ export default function App() {
     try {
       const data = await call("estado");
       setEstado(data);
-      setTema(data.tema || "sistema");
+      setTema(data.tema || "oscuro");
     } catch (e) {
       notify(e.message, "error");
     }
@@ -135,11 +150,11 @@ export default function App() {
     return () => media.removeEventListener("change", aplicar);
   }, [tema]);
 
+  // Recarga silenciosa: la usan el chat y las vistas tras guardar algo.
   const onRefresh = useCallback(() => {
     setRefreshKey((k) => k + 1);
     recargarEstado();
-    notify("Datos actualizados", "info");
-  }, [notify, recargarEstado]);
+  }, [recargarEstado]);
 
   const onSettingsSaved = useCallback(async () => {
     await recargarEstado();
@@ -154,192 +169,193 @@ export default function App() {
     onRefresh,
   });
 
-  // Clic en el menú lateral: «Hoy» siempre abre el día actual. Las vistas
-  // usan onNavigate (setView) y conservan la fecha; por ejemplo, Registro
-  // abre en Hoy el día elegido del historial.
-  const navegar = useCallback((destino) => {
+  /**
+   * Navegación única para el menú y las vistas. Acepta los destinos de la
+   * versión anterior («hoy», «recetas», «ajustes»…) y una sección opcional
+   * de Configuración: onNavigate("configuracion", "ia").
+   */
+  const navegar = useCallback((destino, seccion = null) => {
+    const a = ALIAS[destino] || { view: destino };
     if (destino === "hoy") setDiaHoy(hoyISO());
-    setView(destino);
+    if (a.sub) setSubAlimentacion(a.sub);
+    if (a.historial) setHistorialPedido((n) => n + 1);
+    setSeccionAjustes(a.view === "configuracion" ? seccion : null);
+    setView(a.view);
   }, []);
+
+  const { setTexto } = conversacion;
+  const preguntar = useCallback(
+    (texto) => {
+      setTexto(texto);
+      setView("chat");
+    },
+    [setTexto],
+  );
 
   const contenido = useMemo(() => {
     const props = {
       refreshKey,
       notify,
       onRefresh,
-      onNavigate: setView,
+      onNavigate: navegar,
       diaHoy,
       setDiaHoy,
     };
     switch (view) {
-      case "registro":
-        return <Registro {...props} />;
-      case "alimentos":
-        return <Alimentos {...props} />;
-      case "recetas":
-        return <Recetas {...props} />;
-      case "chat":
-        return <Chat {...props} conversacion={conversacion} />;
-      case "ajustes":
-        return <Ajustes {...props} onSettingsSaved={onSettingsSaved} tema={tema} setTema={setTema} />;
+      case "alimentacion":
+        return (
+          <Alimentacion
+            {...props}
+            sub={subAlimentacion}
+            setSub={setSubAlimentacion}
+            preguntar={preguntar}
+          />
+        );
+      case "configuracion":
+        return (
+          <Ajustes
+            {...props}
+            seccion={seccionAjustes}
+            onSettingsSaved={onSettingsSaved}
+            tema={tema}
+            setTema={setTema}
+            estadoApp={estado}
+          />
+        );
       default:
-        return <Hoy {...props} />;
+        return (
+          <Chat
+            {...props}
+            conversacion={conversacion}
+            proveedor={estado?.proveedor}
+            historialPedido={historialPedido}
+          />
+        );
     }
-  }, [view, refreshKey, notify, onRefresh, diaHoy, setDiaHoy, onSettingsSaved, tema, conversacion]);
+  }, [
+    view,
+    refreshKey,
+    notify,
+    onRefresh,
+    navegar,
+    diaHoy,
+    subAlimentacion,
+    preguntar,
+    seccionAjustes,
+    onSettingsSaved,
+    tema,
+    estado,
+    conversacion,
+    historialPedido,
+  ]);
 
   if (!ready) {
     return (
-      <div className="flex h-full items-center justify-center bg-slate-100 dark:bg-slate-950">
-        <div className="card w-full max-w-md p-8 text-center">
-          <img
-            src={LOGO}
-            alt=""
-            width="80"
-            height="80"
-            className="mx-auto mb-3 h-20 w-20"
-          />
-          <h1 className="text-lg font-bold text-slate-900 dark:text-white">
-            NutritionAgent
-          </h1>
-          {bootError ? (
-            <p className="mt-3 text-sm text-rose-600 dark:text-rose-300">
-              {bootError}
-            </p>
-          ) : (
-            <div className="mt-3 flex items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-              <Spinner /> Iniciando el backend…
-            </div>
-          )}
-        </div>
+      <div className="flex h-full flex-col items-center justify-center gap-6 bg-slate-950 px-6 text-center">
+        <img
+          src={`${BRAND}/banner.png`}
+          alt="NutritionAgent"
+          width="700"
+          height="263"
+          className="w-full max-w-xl"
+        />
+        {bootError ? (
+          <p className="max-w-md text-sm text-rose-300">{bootError}</p>
+        ) : (
+          <p className="flex items-center gap-2 text-sm text-slate-400">
+            <Spinner className="text-brand-300" /> Preparando a tu agente…
+          </p>
+        )}
       </div>
     );
   }
 
+  const chatOcupado = conversacion.enviando;
+  const chatAvisa =
+    view !== "chat" && (conversacion.sinLeer || Boolean(conversacion.pendiente));
+
   return (
-    <div className="flex h-full overflow-hidden">
+    <div className="flex h-full overflow-hidden bg-slate-100 dark:bg-slate-950">
       <a
         href="#contenido"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-xl focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-brand-700 focus:shadow-lg focus:outline-none focus:ring-2 focus:ring-brand-500 dark:focus:bg-slate-900 dark:focus:text-brand-200"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[70] focus:rounded-xl focus:bg-white focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-slate-900 focus:shadow-pop focus:outline-none focus:ring-2 focus:ring-brand-400 dark:focus:bg-slate-900 dark:focus:text-white"
       >
         Saltar al contenido
       </a>
-      <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white/80 px-3 py-4 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70">
-        <div className="flex items-center gap-3 px-2 pb-5">
-          <img
-            src={LOGO}
-            alt=""
-            width="40"
-            height="40"
-            className="h-10 w-10 shrink-0"
-          />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-bold text-slate-900 dark:text-white">
-              NutritionAgent
-            </p>
-            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Tu nutrición, local y clara
-            </p>
-          </div>
-        </div>
 
-        <nav className="flex-1 space-y-1">
+      <aside className="flex w-[104px] shrink-0 flex-col items-center gap-2 bg-slate-200/70 px-2 py-4 dark:bg-[#0B100E]">
+        <img
+          src={`${BRAND}/icono-128.png`}
+          alt="NutritionAgent"
+          width="44"
+          height="44"
+          className="mb-4 h-11 w-11"
+        />
+        <nav className="flex w-full flex-1 flex-col gap-1" aria-label="Secciones">
           {NAV.map((item) => {
+            const activo = view === item.id;
             const esChat = item.id === "chat";
-            const trabajando = esChat && conversacion.enviando;
-            const avisar =
-              esChat &&
-              view !== "chat" &&
-              (conversacion.sinLeer || Boolean(conversacion.pendiente));
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => navegar(item.id)}
-                aria-current={view === item.id ? "page" : undefined}
+                aria-current={activo ? "page" : undefined}
                 title={
-                  trabajando
-                    ? "El asistente está respondiendo"
-                    : avisar
-                      ? "El asistente tiene una respuesta nueva"
-                      : undefined
+                  esChat && chatOcupado
+                    ? "El agente está respondiendo"
+                    : esChat && chatAvisa
+                      ? "El agente tiene una respuesta nueva"
+                      : item.label
                 }
                 className={cx(
-                  "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
-                  view === item.id
-                    ? "bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
-                    : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+                  "group relative flex w-full flex-col items-center gap-1 rounded-2xl px-0.5 py-2 text-[11px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60",
+                  activo
+                    ? "text-slate-950 dark:text-white"
+                    : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white",
                 )}
               >
-                <Icon name={item.icon} size={19} />
-                {item.label}
-                {trabajando ? (
-                  <>
-                    <Spinner className="ml-auto text-brand-500" />
-                    <span className="sr-only">(respondiendo)</span>
-                  </>
-                ) : avisar ? (
-                  <>
+                <span
+                  className={cx(
+                    "relative flex h-9 w-12 items-center justify-center rounded-xl transition",
+                    activo
+                      ? "bg-brand-300 text-slate-950"
+                      : "group-hover:bg-slate-300/60 dark:group-hover:bg-slate-800",
+                  )}
+                >
+                  <Icon name={item.icon} size={20} />
+                  {esChat && chatOcupado ? (
+                    <Spinner className="absolute -right-1 -top-1 !h-3 !w-3 border-[1.5px] text-brand-600 dark:text-brand-300" />
+                  ) : esChat && chatAvisa ? (
                     <span
-                      className="ml-auto h-2 w-2 rounded-full bg-amber-500"
+                      className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-amber-500 ring-2 ring-slate-200 dark:ring-[#0B100E]"
                       aria-hidden="true"
                     />
-                    <span className="sr-only">(respuesta nueva)</span>
-                  </>
-                ) : view === item.id ? (
-                  <span
-                    className="ml-auto h-1.5 w-1.5 rounded-full bg-brand-500"
-                    aria-hidden="true"
-                  />
+                  ) : null}
+                </span>
+                <span className="max-w-full truncate">{item.label}</span>
+                {esChat && (chatOcupado || chatAvisa) ? (
+                  <span className="sr-only">
+                    {chatOcupado ? "(respondiendo)" : "(respuesta nueva)"}
+                  </span>
                 ) : null}
               </button>
             );
           })}
         </nav>
-
-        <div className="mt-4 space-y-2 rounded-2xl border border-slate-200 bg-slate-50/80 p-3 dark:border-slate-800 dark:bg-slate-950/50">
-          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-            Proveedor IA
-          </p>
-          <EstadoProveedor proveedor={estado?.proveedor} />
-          <button
-            type="button"
-            onClick={() => call("abrir_carpeta_datos").then(() => notify("Carpeta abierta", "info")).catch((e) => notify(e.message, "error"))}
-            className="flex w-full items-center gap-2 rounded-lg px-1 py-1 text-left text-xs text-slate-500 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 dark:text-slate-400 dark:hover:text-brand-300"
-            title={estado?.data_dir}
-          >
-            <Icon name="folder" size={15} />
-            <span className="truncate">Abrir carpeta de datos</span>
-          </button>
-        </div>
+        <EstadoProveedor
+          proveedor={estado?.proveedor}
+          onClick={() => navegar("configuracion", "ia")}
+        />
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white/70 px-6 py-3 backdrop-blur dark:border-slate-800 dark:bg-slate-900/60">
-          <div className="flex min-w-0 items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-            <Icon name="calendario" size={16} className="shrink-0" />
-            <span className="truncate">{fechaLarga(diaHoy)}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onRefresh}
-              className="btn-icon h-9 w-9 border border-slate-200 dark:border-slate-700"
-              title="Actualizar datos"
-              aria-label="Actualizar datos"
-            >
-              <Icon name="refresh" size={17} />
-            </button>
-          </div>
-        </header>
-
-        <main
-          id="contenido"
-          tabIndex={-1}
-          className="flex-1 overflow-y-auto px-6 py-5 outline-none"
-        >
-          <div className="mx-auto max-w-6xl animate-fade-up">{contenido}</div>
-        </main>
-      </div>
+      <main
+        id="contenido"
+        tabIndex={-1}
+        className="relative flex min-w-0 flex-1 flex-col outline-none"
+      >
+        {contenido}
+      </main>
 
       <Toast toast={toast} onClose={() => setToast(null)} />
     </div>

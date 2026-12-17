@@ -222,6 +222,7 @@ export function Modal({
   compact = false,
   role = "dialog",
   describedBy,
+  drawer = false,
 }) {
   const tituloId = useId();
   const panel = useRef(null);
@@ -287,7 +288,12 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div
+      className={cx(
+        "fixed inset-0 z-50 flex",
+        drawer ? "justify-end" : "items-center justify-center p-4",
+      )}
+    >
       <div
         className="absolute inset-0 bg-slate-950/60 animate-fade-up"
         onClick={onClose}
@@ -295,8 +301,11 @@ export function Modal({
       <div
         ref={panel}
         className={cx(
-          "relative z-10 max-h-[90vh] w-full animate-fade-up overflow-hidden rounded-2xl bg-white shadow-pop outline-none dark:bg-slate-900 dark:ring-1 dark:ring-white/[0.06]",
-          wide ? "max-w-3xl" : compact ? "max-w-md" : "max-w-xl",
+          "relative z-10 flex w-full flex-col overflow-hidden bg-white shadow-pop outline-none dark:bg-slate-900 dark:ring-1 dark:ring-white/[0.06]",
+          drawer
+            ? "h-full max-w-3xl animate-slide-in"
+            : "max-h-[90vh] animate-fade-up rounded-2xl",
+          !drawer && (wide ? "max-w-3xl" : compact ? "max-w-md" : "max-w-xl"),
         )}
         role={role}
         aria-modal="true"
@@ -304,7 +313,7 @@ export function Modal({
         aria-describedby={describedBy}
         tabIndex={-1}
       >
-        <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
+        <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
           <h2
             id={tituloId}
             className="font-display text-lg font-bold text-slate-900 dark:text-white"
@@ -320,7 +329,12 @@ export function Modal({
             <Icon name="x" size={18} />
           </button>
         </div>
-        <div className="max-h-[calc(90vh-8rem)] overflow-y-auto px-5 py-4">
+        <div
+          className={cx(
+            "overflow-y-auto px-5 py-4",
+            drawer ? "flex-1" : "max-h-[calc(90vh-8rem)]",
+          )}
+        >
           {children}
         </div>
         {footer ? (
