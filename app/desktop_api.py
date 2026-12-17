@@ -38,7 +38,12 @@ from app.models.domain import (
     Unidad,
     validar_unidad_base,
 )
-from app.providers.base import ProveedorError, nombre_de_modelo
+from app.providers.base import (
+    ProveedorCuotaAgotada,
+    ProveedorError,
+    ProveedorModeloDePago,
+    nombre_de_modelo,
+)
 from app.providers.catalog import detectar_proveedor
 from app.providers.factory import crear_proveedor
 from app.search import BusquedaError
@@ -715,10 +720,18 @@ class DesktopApi:
                                 f"El modelo '{modelo}' no está disponible en "
                                 "el proveedor. Pulsa Conectar para detectarlo."
                             )
+                if disponible and ajustes.proveedor == "openai_compatible":
+                    # Listar modelos no basta: un modelo de pago aparece en la
+                    # lista y solo falla al usarlo. Una respuesta mínima lo aclara.
+                    proveedor.check_model(modelo or "", timeout_s=30.0)
                 if not disponible and error is None:
                     error = "El proveedor no responde."
             except ProveedorError as exc:
+                disponible = False
                 error = str(exc)
+                de_pago = isinstance(exc, ProveedorModeloDePago)
+            else:
+                de_pago = False
             finally:
                 proveedor.close()
             return {
@@ -726,7 +739,41 @@ class DesktopApi:
                 "modelo": modelo,
                 "disponible": disponible,
                 "error": error,
+                "de_pago": de_pago,
             }
+
+        return self._safe(accion)
+
+    def verificar_modelo(
+        self, modelo: str, overrides: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Comprueba que un modelo remoto responde con la clave actual.
+
+        Hace una petición mínima (pocas palabras). Devuelve ``ok``,
+        ``de_pago`` (el plan gratuito no lo incluye), ``cuota`` (límite
+        superado, basta esperar) y ``error`` con el mensaje para el usuario.
+        """
+
+        def accion():
+            ajustes = self._ajustes_de_prueba(overrides)
+            proveedor = crear_proveedor(
+                ajustes, api_key=self._clave_de_prueba(overrides, ajustes)
+            )
+            if proveedor is None or ajustes.proveedor != "openai_compatible":
+                return {"modelo": modelo, "ok": True, "de_pago": False, "cuota": False, "error": None}
+            try:
+                proveedor.check_model(modelo, timeout_s=60.0)
+                return {"modelo": modelo, "ok": True, "de_pago": False, "cuota": False, "error": None}
+            except ProveedorError as exc:
+                return {
+                    "modelo": modelo,
+                    "ok": False,
+                    "de_pago": isinstance(exc, ProveedorModeloDePago),
+                    "cuota": isinstance(exc, ProveedorCuotaAgotada),
+                    "error": str(exc),
+                }
+            finally:
+                proveedor.close()
 
         return self._safe(accion)
 

@@ -106,6 +106,9 @@ export default function Ajustes({
 
   const [apiKey, setApiKey] = useState("");
   const [modelos, setModelos] = useState([]);
+  // Resultado de probar cada modelo remoto: "ok", "pago", "cuota" o "error".
+  const [estadoModelos, setEstadoModelos] = useState({});
+  const [verificando, setVerificando] = useState(null);
   const [probando, setProbando] = useState(false);
   const [detectando, setDetectando] = useState(false);
   const [deteccion, setDeteccion] = useState(null);
@@ -237,7 +240,21 @@ export default function Ajustes({
     }
   };
 
-  const guardarIA = () => guardarConfigIA(cfg);
+  const guardarIA = async () => {
+    const guardado = await guardarConfigIA(cfg);
+    // Una clave pegada y conectada antes de aceptar el aviso se guarda ahora,
+    // junto con la URL de su proveedor.
+    const clave = apiKey.trim();
+    if (guardado && clave && cfg.proveedor === "openai_compatible") {
+      try {
+        await call("guardar_api_key", clave);
+        setApiKey("");
+        setCfg((c) => ({ ...c, api_key_configurada: true }));
+      } catch (e) {
+        notify(e.message, "error");
+      }
+    }
+  };
 
   const guardarPerfil = async (e) => {
     e?.preventDefault?.();
@@ -392,6 +409,9 @@ export default function Ajustes({
       const id = ++pruebaId.current;
       const estado = await call("probar_proveedor", overridesPrueba());
       if (id === pruebaId.current) setEstadoIA(estado);
+      if (estado.modelo && (estado.de_pago || estado.disponible)) {
+        setEstadoModelos((e) => ({ ...e, [estado.modelo]: estado.de_pago ? "pago" : "ok" }));
+      }
       if (estado.disponible) {
         notify(`Proveedor disponible (${estado.modelo})`);
       } else {
@@ -414,10 +434,29 @@ export default function Ajustes({
     }
   };
 
-  const elegirModelo = (modelo) => {
+  // En proveedores remotos se prueba el modelo al elegirlo: los de pago
+  // aparecen en la lista igual que los gratuitos y solo fallan al usarlos.
+  const elegirModelo = async (modelo) => {
     const grupo = cfg.proveedor === "ollama" ? "ollama" : "openai";
     setCampo(grupo, "model", modelo);
-    notify(`Modelo seleccionado: ${modelo}. Guarda los ajustes.`, "info");
+    if (grupo !== "openai") {
+      notify(`Modelo seleccionado: ${modelo}. Guarda los ajustes.`, "info");
+      return;
+    }
+    setVerificando(modelo);
+    try {
+      const r = await call("verificar_modelo", modelo, {
+        ...overridesPrueba(),
+        openai: { ...overridesPrueba().openai, model: modelo },
+      });
+      setEstadoModelos((e) => ({ ...e, [modelo]: r.ok ? "ok" : r.de_pago ? "pago" : r.cuota ? "cuota" : "error" }));
+      if (r.ok) notify(`«${modelo}» responde con tu clave. Guarda los ajustes.`);
+      else notify(r.error, "error");
+    } catch (e) {
+      notify(e.message, "error");
+    } finally {
+      setVerificando(null);
+    }
   };
 
   const conectar = async () => {
@@ -444,6 +483,7 @@ export default function Ajustes({
       };
       setCfg(nueva);
       setModelos(data.modelos || []);
+      setEstadoModelos({});
       setDeteccion(data);
       setEstadoIA({
         proveedor: "openai_compatible",
@@ -452,25 +492,43 @@ export default function Ajustes({
         error: null,
       });
 
-      if (clave) {
-        await call("guardar_api_key", clave);
-        setApiKey("");
-        setCfg((c) => ({ ...c, api_key_configurada: true }));
-      }
-
       const resumen = data.modelos?.length
         ? `${data.nombre} · ${data.modelos.length} modelos`
         : data.nombre;
-      if (data.aviso) notify(data.aviso, "info");
+
+      // La clave y la URL de su proveedor se guardan juntas: una clave de
+      // Google con la URL de OpenRouter guardada da 401 en el chat.
       if (!nueva.aviso_privacidad_aceptado) {
+        if (clave) setApiKey(clave);
         notify(
           `Conectado con ${resumen}. Acepta el aviso de privacidad y guarda.`,
           "info",
         );
         return;
       }
+      if (clave) {
+        await call("guardar_api_key", clave);
+        setApiKey("");
+        setCfg((c) => ({ ...c, api_key_configurada: true }));
+      }
       const guardado = await guardarConfigIA(nueva, { silencioso: true });
-      if (guardado) notify(`Conectado y guardado: ${resumen}`);
+      if (!guardado) return;
+      if (data.aviso) notify(data.aviso, "info");
+
+      // El modelo elegido automáticamente también puede ser de pago.
+      if (nueva.openai.model && data.modelos?.length) {
+        const v = await call("verificar_modelo", nueva.openai.model, {
+          proveedor: "openai_compatible",
+          openai: nueva.openai,
+        });
+        setEstadoModelos({ [nueva.openai.model]: v.ok ? "ok" : v.de_pago ? "pago" : v.cuota ? "cuota" : "error" });
+        if (!v.ok) {
+          setEstadoIA({ proveedor: "openai_compatible", modelo: nueva.openai.model, disponible: false, error: v.error });
+          notify(`Conectado y guardado: ${resumen}. Pero ${v.error} Elige otro modelo en la lista.`, "error");
+          return;
+        }
+      }
+      notify(`Conectado y guardado: ${resumen}`);
     } catch (e) {
       notify(e.message, "error");
     } finally {
@@ -620,7 +678,7 @@ export default function Ajustes({
                     "text-xs font-semibold",
                     estadoIA.disponible
                       ? "text-brand-700 dark:text-brand-300"
-                      : "text-amber-600 dark:text-amber-300",
+                      : "text-red-600 dark:text-red-400",
                   )}
                 >
                   {estadoIA.disponible
@@ -916,20 +974,36 @@ export default function Ajustes({
                 </span>
               </div>
               <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
-                {modelos.slice(0, 60).map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => elegirModelo(m)}
-                    className={cx(
-                      "rounded-full border px-2.5 py-1 text-xs font-semibold transition",
-                      m === modeloActual
-                        ? "border-brand-500 bg-brand-50 text-brand-800 dark:border-brand-300/60 dark:bg-brand-300/10 dark:text-brand-200"
-                        : "border-slate-200 text-slate-600 hover:border-brand-300 dark:border-slate-700 dark:text-slate-300",
-                    )}
-                  >
-                    {m}
-                  </button>
-                ))}
+                {modelos.slice(0, 60).map((m) => {
+                  const estadoM = estadoModelos[m];
+                  return (
+                    <button
+                      key={m}
+                      onClick={() => elegirModelo(m)}
+                      disabled={Boolean(verificando)}
+                      title={
+                        estadoM === "pago"
+                          ? "De pago: tu clave no tiene cuota gratuita para este modelo"
+                          : estadoM === "cuota"
+                            ? "Límite gratuito superado por ahora"
+                            : undefined
+                      }
+                      className={cx(
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition disabled:cursor-wait",
+                        estadoM === "pago"
+                          ? "border-amber-300 text-amber-800 dark:border-amber-500/50 dark:text-amber-200"
+                          : m === modeloActual
+                            ? "border-brand-500 bg-brand-50 text-brand-800 dark:border-brand-300/60 dark:bg-brand-300/10 dark:text-brand-200"
+                            : "border-slate-200 text-slate-600 hover:border-brand-300 dark:border-slate-700 dark:text-slate-300",
+                      )}
+                    >
+                      {verificando === m ? <Spinner className="!h-3 !w-3" /> : null}
+                      {m.replace(/^models\//, "")}
+                      {estadoM === "pago" ? <span className="text-[10px] uppercase">de pago</span> : null}
+                      {estadoM === "ok" ? <Icon name="check" size={12} /> : null}
+                    </button>
+                  );
+                })}
               </div>
               {modelos.length > 60 ? (
                 <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
