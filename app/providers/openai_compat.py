@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any
 
 import requests
@@ -25,8 +26,13 @@ from app.providers.base import (
     ProveedorRespuestaError,
     ProveedorTimeout,
 )
+from app.providers.errores import error_http
 
 logger = logging.getLogger(__name__)
+
+
+# Segundos de espera antes de cada reintento con 502/503.
+_ESPERAS_SATURADO = (1.5, 4.0)
 
 
 class OpenAICompatibleClient:
@@ -43,6 +49,7 @@ class OpenAICompatibleClient:
         self._api_key = (api_key or "").strip()
         self._session = session or requests.Session()
         self._base = settings.base_url.rstrip("/")
+        self._dormir = time.sleep
 
     @property
     def model(self) -> str:
@@ -66,7 +73,7 @@ class OpenAICompatibleClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "NutritionAgent/0.2",
+            "User-Agent": "NutritionAgent/0.3",
         }
         if "openrouter.ai" in self._base:
             # OpenRouter lo usa solo para atribuir el consumo en su panel.
@@ -89,24 +96,31 @@ class OpenAICompatibleClient:
     ) -> requests.Response:
         url = self._url(path)
         t = timeout if timeout is not None else self._settings.timeout_s
-        try:
-            resp = self._session.request(
-                method,
-                url,
-                headers=self._headers(),
-                json=json_body,
-                timeout=t,
-            )
-        except requests.exceptions.Timeout as exc:
-            raise ProveedorTimeout(
-                f"Timeout ({t}s) contactando {url}."
-            ) from exc
-        except requests.exceptions.ConnectionError as exc:
-            raise ProveedorNoDisponible(
-                f"No se puede conectar con {self._base}. Revisa la URL y la red."
-            ) from exc
+        for intento in range(len(_ESPERAS_SATURADO) + 1):
+            try:
+                resp = self._session.request(
+                    method,
+                    url,
+                    headers=self._headers(),
+                    json=json_body,
+                    timeout=t,
+                )
+            except requests.exceptions.Timeout as exc:
+                raise ProveedorTimeout(
+                    f"Timeout ({t}s) contactando {url}."
+                ) from exc
+            except requests.exceptions.ConnectionError as exc:
+                raise ProveedorNoDisponible(
+                    f"No se puede conectar con {self._base}. Revisa la URL y la red."
+                ) from exc
+            # Un proveedor saturado (Google da 503 a menudo) suele responder
+            # al poco: se reintenta antes de mostrar el error.
+            if resp.status_code not in (502, 503) or intento == len(_ESPERAS_SATURADO):
+                break
+            self._dormir(_ESPERAS_SATURADO[intento])
         if not resp.ok:
-            raise ProveedorHTTPError(resp.status_code, resp.text, url)
+            modelo = json_body.get("model") if isinstance(json_body, dict) else None
+            raise error_http(resp.status_code, resp.text, url, modelo)
         return resp
 
     # --- API pública ---
@@ -313,7 +327,9 @@ class OpenAICompatibleClient:
         text = self.generate(
             "Responde solo con la palabra: ok",
             model=name,
-            options={"temperature": 0.0, "num_predict": 8},
+            # Margen para los modelos que razonan antes de responder: con
+            # pocos tokens los gastan pensando y la respuesta llega vacía.
+            options={"temperature": 0.0, "num_predict": 512},
             timeout=timeout_s,
         )
         if not text.strip():
