@@ -64,7 +64,7 @@ class AjustesApp(BaseModel):
     proveedor: Literal["ollama", "openai_compatible", "ninguno"] = "ollama"
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     openai: OpenAICompatSettings = Field(default_factory=OpenAICompatSettings)
-    tema: Literal["sistema", "claro", "oscuro"] = "sistema"
+    tema: Literal["sistema", "claro", "oscuro"] = "oscuro"
     columnas_alimentos: list[str] = Field(
         default_factory=lambda: list(COLUMNAS_ALIMENTOS)
     )
