@@ -312,6 +312,18 @@ export default function Ajustes({
     }
   };
 
+  const cambiarSugerencias = async () => {
+    const nuevo = cfg.sugerencias_proactivas === false;
+    setCfg((c) => ({ ...c, sugerencias_proactivas: nuevo }));
+    try {
+      await call("guardar_sugerencias_proactivas", nuevo);
+      notify(nuevo ? "Sugerencias activadas" : "Sugerencias desactivadas", "info");
+    } catch (e) {
+      setCfg((c) => ({ ...c, sugerencias_proactivas: !nuevo }));
+      notify(e.message, "error");
+    }
+  };
+
   const cambiarTema = async (nuevo) => {
     const anterior = tema;
     setTema(nuevo);
@@ -937,7 +949,40 @@ export default function Ajustes({
         </div>
       ) : null}
 
-      {tab === "busqueda" ? <AjustesBusqueda notify={notify} /> : null}
+      {tab === "busqueda" ? (
+        <div className="space-y-4">
+          <AjustesBusqueda notify={notify} />
+          <div className="card flex items-start justify-between gap-4 p-5">
+            <div>
+              <p className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                Sugerencias al abrir el chat
+              </p>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Si te falta más de una cuarta parte de tus calorías del día, el agente propone qué comer con tus
+                alimentos y recetas. Se calcula en tu equipo, sin internet.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={cfg.sugerencias_proactivas !== false}
+              aria-label="Sugerencias al abrir el chat"
+              onClick={cambiarSugerencias}
+              className={cx(
+                "relative mt-1 h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
+                cfg.sugerencias_proactivas !== false ? "bg-brand-500 dark:bg-brand-300" : "bg-slate-300 dark:bg-slate-700",
+              )}
+            >
+              <span
+                className={cx(
+                  "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all dark:bg-slate-950",
+                  cfg.sugerencias_proactivas !== false ? "left-[22px]" : "left-0.5",
+                )}
+              />
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {tab === "perfil" ? (
         <form className="card space-y-4 p-5" onSubmit={guardarPerfil}>

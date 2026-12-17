@@ -532,6 +532,31 @@ class DesktopApi:
 
         return self._safe(accion)
 
+    def sugerencia_proactiva(self, fecha: str | None = None) -> dict[str, Any]:
+        """Sugerencia para el chat vacío, o None si está desactivada o no hace falta.
+
+        No usa la IA ni la web: es un cálculo con los datos del usuario.
+        """
+
+        def accion():
+            if not self._ctx.ajustes.sugerencias_proactivas:
+                return None
+            datos = self._ctx.servicio.sugerir(self._fecha(fecha))
+            return datos if datos.get("proactiva") else None
+
+        return self._safe(accion)
+
+    def guardar_sugerencias_proactivas(self, activas: bool) -> dict[str, Any]:
+        def accion():
+            ajustes = self._ctx.ajustes.model_copy(
+                update={"sugerencias_proactivas": bool(activas)}
+            )
+            guardar_ajustes_en_disco(self._ctx.settings, ajustes)
+            self._ctx.ajustes = ajustes
+            return {"sugerencias_proactivas": ajustes.sugerencias_proactivas}
+
+        return self._safe(accion)
+
     def confirmar(
         self, operacion: dict[str, Any], fecha: str | None = None
     ) -> dict[str, Any]:
@@ -602,6 +627,7 @@ class DesktopApi:
                 "columnas_alimentos": ajustes.columnas_alimentos,
                 "carpeta_datos": str(self._ctx.data_dir),
                 "aviso_privacidad_aceptado": ajustes.aviso_privacidad_aceptado,
+                "sugerencias_proactivas": ajustes.sugerencias_proactivas,
                 "keyring_disponible": keyring_disponible(),
                 "api_key_requerida": ajustes.openai.requiere_api_key,
                 "api_key_configurada": api_key_configurada(
@@ -618,6 +644,9 @@ class DesktopApi:
             # opciones de búsqueda volverían a sus valores por defecto.
             datos.setdefault(
                 "busqueda", self._ctx.ajustes.busqueda.model_dump(mode="json")
+            )
+            datos.setdefault(
+                "sugerencias_proactivas", self._ctx.ajustes.sugerencias_proactivas
             )
             ajustes = AjustesApp.model_validate(datos)
             self._ctx.guardar_ajustes(ajustes)

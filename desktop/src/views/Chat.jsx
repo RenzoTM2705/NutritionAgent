@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { call } from "../api.js";
 import { cx, kcal, num } from "../utils.js";
 import { Icon, ListaCandidatos, PieBusqueda, Spinner, useConfirmar } from "../ui.jsx";
 import Avatar from "../components/Avatar.jsx";
@@ -204,6 +205,8 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
                 onElegir={(t) => enviar(t)}
                 ocupado={enviando}
                 onConfigurar={() => props.onNavigate?.("configuracion", "ia")}
+                diaHoy={props.diaHoy}
+                refreshKey={props.refreshKey}
               />
             ) : (
               mensajes.map((m) => (
@@ -340,8 +343,9 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
   );
 }
 
-function Bienvenida({ estado, pulso, sinIA, onElegir, ocupado, onConfigurar }) {
+function Bienvenida({ estado, pulso, sinIA, onElegir, ocupado, onConfigurar, diaHoy, refreshKey }) {
   const opciones = useMemo(sugerencias, []);
+  const proactiva = useSugerenciaProactiva(diaHoy, refreshKey, !sinIA);
   return (
     <div className="flex flex-col items-center text-center">
       <Avatar key={`b-${pulso}`} estado={estado} size={176} />
@@ -361,7 +365,32 @@ function Bienvenida({ estado, pulso, sinIA, onElegir, ocupado, onConfigurar }) {
           para hablar con el agente.
         </p>
       ) : null}
-      <div className="mt-8 grid w-full gap-2 sm:grid-cols-2">
+      {proactiva ? (
+        <div className="mt-7 w-full rounded-2xl bg-brand-50 px-4 py-3.5 text-left dark:bg-brand-300/[0.06]">
+          <div className="flex gap-3">
+            <Icon name="chispa" size={17} className="mt-1 shrink-0 text-brand-700 dark:text-brand-300" />
+            <div className="min-w-0 flex-1 text-sm">
+              <Markdown texto={proactiva.mensaje} />
+              {proactiva.sugerencias?.length ? (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {proactiva.sugerencias.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => onElegir(s)}
+                      disabled={ocupado}
+                      className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-brand-200"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <div className={cx("grid w-full gap-2 sm:grid-cols-2", proactiva ? "mt-3" : "mt-8")}>
         {opciones.map((s) => (
           <button
             key={s.texto}
@@ -380,6 +409,39 @@ function Bienvenida({ estado, pulso, sinIA, onElegir, ocupado, onConfigurar }) {
         ))}
       </div>
     </div>
+  );
+}
+
+// Sugerencia de qué comer al abrir el chat (cálculo local, sin IA ni web).
+// Devuelve null si está desactivada en Configuración o no hace falta.
+function useSugerenciaProactiva(diaHoy, refreshKey, activa) {
+  const [datos, setDatos] = useState(null);
+  useEffect(() => {
+    if (!activa || !diaHoy) {
+      setDatos(null);
+      return undefined;
+    }
+    let vigente = true;
+    call("sugerencia_proactiva", diaHoy)
+      .then((d) => vigente && setDatos(d || null))
+      .catch(() => vigente && setDatos(null));
+    return () => {
+      vigente = false;
+    };
+  }, [activa, diaHoy, refreshKey]);
+  return datos;
+}
+
+function Avisos({ avisos }) {
+  return (
+    <ul className="mt-2.5 space-y-1">
+      {avisos.map((a) => (
+        <li key={a} className="flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-200/90">
+          <Icon name="alerta" size={13} className="mt-0.5 shrink-0" />
+          <span>{a}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -412,6 +474,8 @@ function Fuentes({ fuentes }) {
   );
 }
 
+const guardable = (g) => Boolean(g.alimento_id && g.cantidad && g.unidad);
+
 function RecetaPropuesta({ receta, guardada, onGuardar, ocupado }) {
   return (
     <div className="mt-3 rounded-2xl bg-slate-100/80 p-4 dark:bg-slate-900">
@@ -427,7 +491,7 @@ function RecetaPropuesta({ receta, guardada, onGuardar, ocupado }) {
           type="button"
           className={guardada ? "btn-ghost" : "btn-primary"}
           onClick={onGuardar}
-          disabled={guardada || ocupado || !receta.ingredientes?.some((g) => g.alimento_id)}
+          disabled={guardada || ocupado || !receta.ingredientes?.some(guardable)}
         >
           <Icon name={guardada ? "check" : "plus"} size={15} />
           {guardada ? "Guardada" : "Guardar receta"}
@@ -436,21 +500,25 @@ function RecetaPropuesta({ receta, guardada, onGuardar, ocupado }) {
       <ul className="mt-3 space-y-1 text-sm">
         {receta.ingredientes?.map((g, i) => (
           <li key={i} className="flex items-baseline justify-between gap-3">
-            <span className={cx("min-w-0 truncate", g.alimento_id ? "text-slate-700 dark:text-slate-200" : "text-slate-500 dark:text-slate-400")}>
+            <span className={cx("min-w-0 truncate", guardable(g) ? "text-slate-700 dark:text-slate-200" : "text-slate-500 dark:text-slate-400")}>
               {g.nombre}
               {!g.alimento_id ? (
                 <span className="ml-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">sin datos guardados</span>
+              ) : !g.cantidad ? (
+                <span className="ml-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">sin cantidad</span>
               ) : null}
             </span>
-            <span className="tabular shrink-0 text-xs text-slate-500 dark:text-slate-400">
-              {g.cantidad != null ? `${num(g.cantidad, 0)} ${g.unidad || ""}` : "—"}
+            <span className="tabular shrink-0 text-xs text-slate-500 dark:text-slate-400" title={g.texto || undefined}>
+              {g.cantidad != null
+                ? `${num(g.cantidad, 0)} ${g.unidad === "unidad" ? "ud." : g.unidad || ""}`
+                : g.texto || "—"}
             </span>
           </li>
         ))}
       </ul>
-      {receta.ingredientes?.some((g) => !g.alimento_id) ? (
+      {receta.ingredientes?.some((g) => !guardable(g)) ? (
         <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
-          Solo se guardan los ingredientes que ya tienes en Alimentación. Pide al agente que busque los demás.
+          Solo se guardan los ingredientes que ya tienes en Alimentación y con cantidad. Pide al agente que busque los demás.
         </p>
       ) : null}
     </div>
@@ -517,6 +585,7 @@ function Mensaje({
             <Icon name="check" size={13} /> Registro actualizado
           </span>
         ) : null}
+        {mensaje.avisos?.length ? <Avisos avisos={mensaje.avisos} /> : null}
         {mensaje.fuentes?.length ? <Fuentes fuentes={mensaje.fuentes} /> : null}
         {mensaje.receta ? (
           <RecetaPropuesta
