@@ -9,23 +9,12 @@ import {
   ListaCandidatos,
   Modal,
   PieBusqueda,
-  SectionHeader,
   Spinner,
   useConfirmar,
 } from "../ui.jsx";
 
-// Marca, fuente y datos extra ya no se piden ni se muestran: si un alimento
-// antiguo los tiene, el backend los conserva al editar.
-const COLS = {
-  nombre: { label: "Nombre", cls: "font-medium" },
-  unidad_base: { label: "Unidad" },
-  kcal_por_100: { label: "Kcal/100", fmt: (v) => kcal(v), right: true },
-  proteina_g_por_100: { label: "Prot.", fmt: (v) => num(v), right: true },
-  grasa_g_por_100: { label: "Grasa", fmt: (v) => num(v), right: true },
-  carbo_g_por_100: { label: "Carbo.", fmt: (v) => num(v), right: true },
-  peso_referencia_g: { label: "Peso/unidad", fmt: (v) => num(v), right: true },
-  notas: { label: "Notas" },
-};
+// Marca, fuente y datos extra ya no se piden: si un alimento antiguo los
+// tiene, el backend los conserva al editar.
 
 const VACIO = {
   id: "",
@@ -53,16 +42,30 @@ function numOrNull(v) {
   return Number.isFinite(n) ? n : null;
 }
 
-export default function Alimentos({ refreshKey, notify }) {
+// Reparto de las kcal entre macros (4/4/9 kcal por gramo).
+function reparto(a) {
+  const p = (a.proteina_g_por_100 ?? 0) * 4;
+  const c = (a.carbo_g_por_100 ?? 0) * 4;
+  const g = (a.grasa_g_por_100 ?? 0) * 9;
+  const total = p + c + g;
+  if (!total) return null;
+  return [
+    { label: "Proteína", valor: p / total, color: "bg-sky-400" },
+    { label: "Carbohidratos", valor: c / total, color: "bg-amber-400" },
+    { label: "Grasa", valor: g / total, color: "bg-rose-400" },
+  ];
+}
+
+export default function Alimentos({ refreshKey, notify, preguntar, onNavigate }) {
   const [alimentos, setAlimentos] = useState([]);
-  const [columnas, setColumnas] = useState(null);
+  const [elegido, setElegido] = useState(null);
+  const [usos, setUsos] = useState(null);
   const [busqueda, setBusqueda] = useState("");
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
-  const [modal, setModal] = useState(null); // 'form' | 'columnas'
+  const [modal, setModal] = useState(null); // 'form'
   const [editando, setEditando] = useState(false);
   const [form, setForm] = useState(VACIO);
-  const [seleccion, setSeleccion] = useState([]);
   const [guardando, setGuardando] = useState(false);
   const confirmar = useConfirmar();
   const [internet, setInternet] = useState({
@@ -116,13 +119,8 @@ export default function Alimentos({ refreshKey, notify }) {
     setCargando(true);
     setError("");
     try {
-      const [lista, cols] = await Promise.all([
-        call("alimentos"),
-        call("columnas_alimentos"),
-      ]);
+      const lista = await call("alimentos");
       setAlimentos(lista || []);
-      setColumnas(cols);
-      setSeleccion(cols.seleccionadas || []);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -153,7 +151,26 @@ export default function Alimentos({ refreshKey, notify }) {
     });
   }, [alimentos, busqueda]);
 
-  const columnasVisibles = seleccion.filter((c) => COLS[c]);
+  const actual = useMemo(
+    () => filtrados.find((a) => a.id === elegido) || filtrados[0] || null,
+    [filtrados, elegido],
+  );
+
+  // Dónde se usa el alimento elegido (recetas y días registrados).
+  useEffect(() => {
+    if (!actual) {
+      setUsos(null);
+      return undefined;
+    }
+    let vigente = true;
+    setUsos(null);
+    call("referencias_alimento", actual.id)
+      .then((refs) => vigente && setUsos(refs || []))
+      .catch(() => vigente && setUsos([]));
+    return () => {
+      vigente = false;
+    };
+  }, [actual, refreshKey]);
 
   const abrirNuevo = () => {
     setForm({ ...VACIO });
@@ -265,152 +282,92 @@ export default function Alimentos({ refreshKey, notify }) {
     }
   };
 
-  const guardarColumnas = async () => {
-    if (!seleccion.length) {
-      notify("Elige al menos una columna.", "error");
-      return;
-    }
-    try {
-      const actuales = await call("ajustes");
-      actuales.columnas_alimentos = seleccion;
-      await call("guardar_ajustes", actuales);
-      setColumnas({ ...columnas, seleccionadas: seleccion });
-      setModal(null);
-      notify("Columnas guardadas");
-    } catch (e) {
-      notify(e.message, "error");
-    }
-  };
-
-  const alternarColumna = (c) =>
-    setSeleccion((s) => (s.includes(c) ? s.filter((x) => x !== c) : [...s, c]));
-
-  const celda = (a, col) => {
-    const cfg = COLS[col];
-    const valor = a[col];
-    if (valor === null || valor === undefined || valor === "") return "—";
-    return cfg.fmt ? cfg.fmt(valor) : valor;
-  };
-
   return (
     <div className="space-y-4">
-      <SectionHeader
-        title="Alimentos"
-        subtitle={`${alimentos.length} alimentos en tu bóveda. Elige qué columnas ver.`}
-        actions={
-          <>
-            <button type="button" className="btn-ghost" onClick={() => setModal("columnas")}>
-              <Icon name="columnas" size={16} /> Columnas
-            </button>
-            <button type="button" className="btn-primary" onClick={abrirNuevo}>
-              <Icon name="plus" size={17} /> Nuevo alimento
-            </button>
-          </>
-        }
-      />
-
       {error ? <ErrorBox onRetry={cargar}>{error}</ErrorBox> : null}
 
-      <div className="card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
-          <div className="relative w-full max-w-sm">
-            <Icon
-              name="search"
-              size={16}
-              className="pointer-events-none absolute left-3 top-2.5 text-slate-400"
-            />
-            <input
-              className="input pl-9"
-              placeholder="Buscar por nombre o notas…"
-              aria-label="Buscar alimentos"
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-            />
+      <div className="grid gap-6 lg:grid-cols-[minmax(260px,340px)_1fr]">
+        <div className="flex min-h-0 flex-col gap-3">
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Icon
+                name="search"
+                size={16}
+                className="pointer-events-none absolute left-3 top-2.5 text-slate-400"
+              />
+              <input
+                className="input pl-9"
+                placeholder="Buscar alimento…"
+                aria-label="Buscar alimentos"
+                value={busqueda}
+                onChange={(e) => setBusqueda(e.target.value)}
+              />
+            </div>
+            <button
+              type="button"
+              className="btn-primary shrink-0 !px-3"
+              onClick={abrirNuevo}
+              aria-label="Nuevo alimento"
+              title="Nuevo alimento"
+            >
+              <Icon name="plus" size={18} />
+            </button>
           </div>
-          {cargando ? <Spinner className="text-brand-500" /> : null}
-        </div>
-
-        {filtrados.length === 0 && !cargando ? (
-          <Empty icon="alimentos" title="No hay alimentos que coincidan">
-            Crea uno nuevo o cambia la búsqueda.
-          </Empty>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[680px] text-sm">
-              <caption className="sr-only">
-                Alimentos guardados en la bóveda con sus valores por 100 g o
-                100 ml.
-              </caption>
-              <thead>
-                <tr className="border-b border-slate-100 text-left text-xs uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                  {columnasVisibles.map((c) => (
-                    <th
-                      key={c}
-                      scope="col"
+          <p className="px-1 text-xs text-slate-500 dark:text-slate-400">
+            {cargando ? "Cargando…" : `${alimentos.length} alimentos · kcal por 100 g o 100 ml`}
+          </p>
+          {filtrados.length === 0 && !cargando ? (
+            <Empty icon="manzana" title={alimentos.length ? "Nada coincide" : "Aún no hay alimentos"}>
+              {alimentos.length
+                ? "Prueba con otra palabra."
+                : "Pídele al agente que busque uno («busca las calorías de la palta») o créalo con +."}
+            </Empty>
+          ) : (
+            <ul className="-mx-1 max-h-[calc(100vh-15rem)] space-y-0.5 overflow-y-auto pr-1" aria-label="Alimentos">
+              {filtrados.map((a) => {
+                const activo = actual?.id === a.id;
+                return (
+                  <li key={a.id}>
+                    <button
+                      type="button"
+                      onClick={() => setElegido(a.id)}
+                      aria-current={activo ? "true" : undefined}
                       className={cx(
-                        "whitespace-nowrap px-3 py-2 font-semibold xl:px-4",
-                        COLS[c]?.right ? "text-right" : "text-left",
+                        "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60",
+                        activo
+                          ? "bg-white shadow-card dark:bg-slate-900 dark:shadow-none"
+                          : "hover:bg-slate-200/50 dark:hover:bg-slate-900/60",
                       )}
                     >
-                      {COLS[c]?.label || c}
-                    </th>
-                  ))}
-                  <th scope="col" className="px-3 py-2 xl:px-4">
-                    <span className="sr-only">Acciones</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtrados.map((a) => (
-                  <tr
-                    key={a.id}
-                    className="border-b border-slate-50 last:border-0 hover:bg-slate-50/70 dark:border-slate-800/60 dark:hover:bg-slate-800/40"
-                  >
-                    {columnasVisibles.map((c) => (
-                      <td
-                        key={c}
-                        className={cx(
-                          "whitespace-nowrap px-3 py-2.5 xl:px-4",
-                          COLS[c]?.right
-                            ? "text-right tabular-nums text-slate-600 dark:text-slate-300"
-                            : "text-left text-slate-600 dark:text-slate-300",
-                          c === "nombre" &&
-                            "font-medium text-slate-800 dark:text-slate-100",
-                          c === "notas" && "max-w-[16rem] truncate",
-                        )}
-                        title={String(celda(a, c))}
-                      >
-                        {celda(a, c)}
-                      </td>
-                    ))}
-                    <td className="px-3 py-2.5 xl:px-4">
-                      <div className="flex justify-end gap-1">
-                        <button
-                          type="button"
-                          className="btn-icon"
-                          onClick={() => abrirEditar(a)}
-                          title="Editar"
-                          aria-label={`Editar ${a.nombre}`}
-                        >
-                          <Icon name="edit" size={16} />
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-icon-danger"
-                          onClick={() => eliminar(a)}
-                          title="Eliminar"
-                          aria-label={`Eliminar ${a.nombre}`}
-                        >
-                          <Icon name="trash" size={16} />
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-sm font-semibold text-slate-800 dark:text-slate-100">
+                          {a.nombre}
+                        </span>
+                        <span className="tabular block text-xs text-slate-500 dark:text-slate-400">
+                          P {num(a.proteina_g_por_100)} · C {num(a.carbo_g_por_100)} · G {num(a.grasa_g_por_100)}
+                        </span>
+                      </span>
+                      <span className="tabular text-sm font-bold text-slate-700 dark:text-slate-200">
+                        {kcal(a.kcal_por_100)}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+
+        {actual ? (
+          <FichaAlimento
+            alimento={actual}
+            usos={usos}
+            onEditar={() => abrirEditar(actual)}
+            onEliminar={() => eliminar(actual)}
+            onPreguntar={(t) => preguntar?.(t)}
+            onVerReceta={() => onNavigate?.("recetas")}
+          />
+        ) : null}
       </div>
 
       <Modal
@@ -455,8 +412,8 @@ export default function Alimentos({ refreshKey, notify }) {
             </div>
           </Field>
 
-          <fieldset className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
-            <legend className="px-1 text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <fieldset className="rounded-2xl border border-slate-200 p-3 dark:border-slate-800">
+            <legend className="px-1 text-[13px] font-semibold text-slate-600 dark:text-slate-300">
               Valores nutricionales
             </legend>
             <div className="mb-3 flex flex-wrap items-end gap-2">
@@ -576,43 +533,151 @@ export default function Alimentos({ refreshKey, notify }) {
         )}
       </Modal>
 
-      <Modal
-        open={modal === "columnas"}
-        onClose={() => setModal(null)}
-        title="Columnas visibles"
-        footer={
-          <>
-            <button type="button" className="btn-ghost" onClick={() => setModal(null)}>
-              Cancelar
-            </button>
-            <button type="button" className="btn-primary" onClick={guardarColumnas}>
-              <Icon name="check" size={16} /> Guardar
-            </button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          <div>
-            <p className="label">Campos del alimento</p>
-            <div className="grid grid-cols-2 gap-2">
-              {Object.entries(COLS).map(([clave, cfg]) => (
-                <label
-                  key={clave}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
-                >
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 accent-brand-600"
-                    checked={seleccion.includes(clave)}
-                    onChange={() => alternarColumna(clave)}
-                  />
-                  {cfg.label}
-                </label>
-              ))}
-            </div>
-          </div>
-        </div>
-      </Modal>
     </div>
+  );
+}
+
+function FichaAlimento({ alimento: a, usos, onEditar, onEliminar, onPreguntar, onVerReceta }) {
+  const partes = reparto(a);
+  const unidad = a.unidad_base === "ml" ? "ml" : "g";
+  const porcion = a.peso_referencia_g;
+  const filas = [
+    ["Energía", a.kcal_por_100, "kcal", 0],
+    ["Proteína", a.proteina_g_por_100, "g", 1],
+    ["Carbohidratos", a.carbo_g_por_100, "g", 1],
+    ["Grasa", a.grasa_g_por_100, "g", 1],
+  ];
+  const recetas = (usos || []).filter((u) => u.tipo === "receta");
+  const dias = new Set((usos || []).filter((u) => u.tipo !== "receta").map((u) => u.fecha));
+  return (
+    <article className="card animate-fade-up p-6" key={a.id} aria-labelledby="ficha-nombre">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0">
+          <h2 id="ficha-nombre" className="font-display text-2xl font-extrabold text-slate-950 dark:text-white">
+            {a.nombre}
+          </h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+            Valores por 100 {unidad}
+            {a.fuente ? ` · Fuente: ${a.fuente}` : ""}
+            {a.marca ? ` · ${a.marca}` : ""}
+          </p>
+        </div>
+        <div className="flex gap-1">
+          <button type="button" className="btn-ghost" onClick={onEditar}>
+            <Icon name="edit" size={16} /> Editar
+          </button>
+          <button type="button" className="btn-icon-danger h-9 w-9" onClick={onEliminar} aria-label={`Eliminar ${a.nombre}`} title="Eliminar">
+            <Icon name="trash" size={17} />
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-6 grid gap-8 md:grid-cols-[1fr_1.2fr]">
+        <div>
+          <p className="tabular font-display text-5xl font-extrabold leading-none text-slate-950 dark:text-white">
+            {kcal(a.kcal_por_100)}
+            <span className="ml-2 font-sans text-base font-semibold text-slate-500 dark:text-slate-400">kcal</span>
+          </p>
+          {partes ? (
+            <div className="mt-5">
+              <div className="flex h-2.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800" aria-hidden="true">
+                {partes.map((p) => (
+                  <span key={p.label} className={p.color} style={{ width: `${p.valor * 100}%` }} />
+                ))}
+              </div>
+              <ul className="mt-3 space-y-1.5 text-sm">
+                {partes.map((p) => (
+                  <li key={p.label} className="flex items-center gap-2">
+                    <span className={cx("h-2 w-2 rounded-full", p.color)} aria-hidden="true" />
+                    <span className="text-slate-600 dark:text-slate-300">{p.label}</span>
+                    <span className="tabular ml-auto font-semibold text-slate-800 dark:text-slate-100">
+                      {Math.round(p.valor * 100)}% de las kcal
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : (
+            <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+              Faltan macros para calcular su reparto.
+            </p>
+          )}
+        </div>
+
+        <table className="w-full self-start text-sm">
+          <caption className="sr-only">Valores nutricionales de {a.nombre}</caption>
+          <thead>
+            <tr className="text-xs text-slate-500 dark:text-slate-400">
+              <th scope="col" className="pb-2 text-left font-semibold">Nutriente</th>
+              <th scope="col" className="pb-2 text-right font-semibold">100 {unidad}</th>
+              {porcion ? (
+                <th scope="col" className="pb-2 text-right font-semibold">1 unidad ({num(porcion, 0)} g)</th>
+              ) : null}
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map(([label, v, u, d]) => (
+              <tr key={label} className="border-t border-slate-100 dark:border-slate-800">
+                <th scope="row" className="py-2.5 text-left font-medium text-slate-700 dark:text-slate-200">{label}</th>
+                <td className="tabular py-2.5 text-right text-slate-800 dark:text-slate-100">
+                  {v === null || v === undefined ? "—" : `${num(v, d)} ${u}`}
+                </td>
+                {porcion ? (
+                  <td className="tabular py-2.5 text-right text-slate-600 dark:text-slate-300">
+                    {v === null || v === undefined ? "—" : `${num((v * porcion) / 100, d)} ${u}`}
+                  </td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {a.notas ? (
+        <div className="mt-6">
+          <h3 className="text-[13px] font-semibold text-slate-600 dark:text-slate-300">Notas</h3>
+          <p className="mt-1 whitespace-pre-line text-sm text-slate-600 dark:text-slate-300">{a.notas}</p>
+        </div>
+      ) : null}
+
+      <div className="mt-6 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-slate-100 pt-5 text-sm dark:border-slate-800">
+        <p className="text-slate-500 dark:text-slate-400">
+          {usos === null ? (
+            "Buscando dónde se usa…"
+          ) : usos.length === 0 ? (
+            "Aún no lo usas en recetas ni registros."
+          ) : (
+            <>
+              {recetas.length ? (
+                <>
+                  En{" "}
+                  <button type="button" className="font-semibold text-brand-700 underline decoration-brand-500/40 underline-offset-2 dark:text-brand-300" onClick={onVerReceta}>
+                    {recetas.length} {recetas.length === 1 ? "receta" : "recetas"}
+                  </button>
+                  {dias.size ? " · " : ""}
+                </>
+              ) : null}
+              {dias.size ? `Registrado ${dias.size} ${dias.size === 1 ? "día" : "días"}` : ""}
+            </>
+          )}
+        </p>
+        <div className="ml-auto flex flex-wrap gap-2">
+          <button
+            type="button"
+            className="btn-quiet"
+            onClick={() => onPreguntar(`¿Qué beneficios y precauciones tiene ${a.nombre.toLowerCase()}? Busca fuentes.`)}
+          >
+            <Icon name="mundo" size={16} /> Investigar
+          </button>
+          <button
+            type="button"
+            className="btn-quiet"
+            onClick={() => onPreguntar(`Comí 100 ${unidad} de ${a.nombre.toLowerCase()}`)}
+          >
+            <Icon name="chat" size={16} /> Registrar con el agente
+          </button>
+        </div>
+      </div>
+    </article>
   );
 }
