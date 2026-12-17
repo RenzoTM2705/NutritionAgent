@@ -664,3 +664,22 @@ def test_api_guardar_ajustes_conserva_las_opciones_de_busqueda(api):
     actuales.pop("busqueda", None)
     _ok(api.guardar_ajustes({k: v for k, v in actuales.items() if k in ("proveedor", "tema")}))
     assert _ok(api.estado_busqueda())["opciones"]["usda"] is False
+
+
+def test_con_la_web_como_unica_fuente_se_busca_en_ella_sin_pedirlo():
+    res = _buscador(
+        opciones=lambda: OpcionesBusqueda(open_food_facts=False, usda=False, web=True),
+        clave=lambda s: "tvly-1" if s == "tavily" else None,
+    ).buscar("causa")
+    assert res.web_usada is True
+    assert [c.nombre for c in res.candidatos] == ["Web 1"]
+
+
+def test_tavily_profundo_trae_el_texto_completo():
+    sesion = _Sesion(
+        _Resp({"results": [{"title": "T", "url": "https://a.pe", "content": "trozo", "raw_content": "página entera"}]})
+    )
+    [r] = consultar_tavily("quinua", "tvly-1", profundo=True, session=sesion)
+    assert r["texto"] == "página entera"
+    cuerpo = sesion.llamadas[0][2]["json"]
+    assert cuerpo["search_depth"] == "advanced" and cuerpo["include_raw_content"] == "markdown"
