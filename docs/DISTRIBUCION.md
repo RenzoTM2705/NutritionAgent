@@ -14,7 +14,7 @@ Documento de decisiones para el empaquetado y la distribución en Windows.
 ## Dentro del ejecutable
 
 - Código Python (`app/`).
-- Interfaz compilada (`app/web/dist`, generada con `npm run build` en `desktop/`), con el logo y el favicon de `desktop/public/`.
+- Interfaz compilada (`app/web/dist`, generada con `pnpm build` en `desktop/`), con el logo y el favicon de `desktop/public/`.
 - `.env.example` (plantilla, para crear `.env` la primera vez).
 - Icono `assets/nutritionagent.ico`. Lo usa el `.exe` y, a través de él, la ventana y la barra de tareas (pywebview toma el icono del ejecutable). El instalador lo usa con `SetupIconFile`.
 - Metadatos de versión.

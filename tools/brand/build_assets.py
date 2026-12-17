@@ -5,7 +5,7 @@ Uso (desde la raíz del proyecto, con Pillow instalado):
     python tools/brand/build_assets.py "D:/Archivos/Fotos/Nutrition-Agent"
 
 Escribe:
-- desktop/public/brand/icono.png (512 px, fondo transparente) e icono-128.png
+- desktop/public/brand/icono-128.png (fondo transparente)
 - desktop/public/brand/avatar.png (alto 720 px) y banner.png (ancho 1400 px)
 - desktop/public/favicon.png (64 px)
 - assets/nutritionagent.ico (16-256 px)
@@ -83,7 +83,6 @@ def main(origen: Path) -> None:
     icono = _recortar_cuadrado(
         _fondo_transparente(Image.open(origen / "icono-nutrition-agent.png"))
     )
-    icono.resize((512, 512), Image.LANCZOS).save(BRAND / "icono.png", optimize=True)
     icono.resize((128, 128), Image.LANCZOS).save(BRAND / "icono-128.png", optimize=True)
     icono.resize((64, 64), Image.LANCZOS).save(PUBLIC / "favicon.png", optimize=True)
     icono.resize((256, 256), Image.LANCZOS).save(
