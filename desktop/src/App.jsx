@@ -50,7 +50,7 @@ export default function App() {
   const [bootError, setBootError] = useState("");
   const [view, setView] = useState("hoy");
   const [estado, setEstado] = useState(null);
-  const [tema, setTema] = useState("sistema");
+  const [tema, setTema] = useState("oscuro");
   const [refreshKey, setRefreshKey] = useState(0);
   const [toast, setToast] = useState(null);
   const [diaHoy, setDiaHoy] = useState(hoyISO());
