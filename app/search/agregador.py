@@ -88,6 +88,10 @@ class BuscadorAlimentos:
         # habituales; con IA se leen además las páginas menos estructuradas.
         return bool(self._opciones().web and self._clave("tavily"))
 
+    def clave(self, servicio: str) -> Optional[str]:
+        """API Key de un servicio de búsqueda (None si no está configurada)."""
+        return self._clave(servicio)
+
     def web_con_ia(self) -> bool:
         return self._proveedor is not None
 
