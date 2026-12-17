@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-16. `v0.3.0` (NutritionAgent: rediseño, chat con avatar y agente investigador) lista en `develop`. 539 pruebas pasan.
+Última actualización: 2026-12-16. `v0.3.0` (NutritionAgent: rediseño, chat con avatar y agente investigador) publicada. 556 pruebas pasan.
 
 ## Entorno
 
@@ -165,9 +165,17 @@ del asistente (últimos 6 turnos y botón «Registrar … hoy»).
   (`app/agent/investigacion.py`, `app/core/sugerencias.py`) y guardarraíl
   de tema (`app/agent/tema.py` + reglas del prompt). Sugerencia proactiva
   en el chat vacío (`sugerencia_proactiva`), desactivable.
+- **Proveedores**: claves de Google AI Studio (`AIza` y `AQ.`),
+  `app/providers/errores.py` distingue modelo de pago, cuota agotada,
+  clave rechazada y proveedor saturado; `verificar_modelo` prueba cada
+  modelo elegido en Configuración. Reintentos ante 502/503.
+- **Búsqueda profunda**: el agente usa Tavily avanzado con el texto
+  completo de cada página y, con Gemini, la herramienta URL Context
+  (`OpenAICompatibleClient.leer_urls`, API nativa de Gemini). Con la web
+  como única fuente activa, la búsqueda de alimentos la usa directamente.
 - **Desarrollo**: `tools/dev/bridge.py` expone la API por HTTP para
   probar la interfaz en el navegador (`pnpm dev:bridge`).
-- 539 pruebas pasan.
+- 556 pruebas pasan.
 
 ### Auditoría de `develop` (2026-12-11)
 
@@ -252,6 +260,7 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
   estaban guardados (buscarlos y guardarlos en un paso).
 - Tablas peruanas del INS/CENAN como fuente (revisar antes la licencia).
 - Lint pendiente: `B905` en `app/core/reports.py:44`.
+- URL Context también en la búsqueda de alimentos web (hoy solo el agente).
 
 ## Próximos pasos tras Fase 10
 
