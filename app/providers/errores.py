@@ -117,6 +117,14 @@ def _error_http(status: int, body: str, url: str, modelo: str | None = None) -> 
             f"Superaste el límite gratuito de {proveedor} para el modelo {cual} "
             "(peticiones por minuto o por día). Espera un momento y vuelve a intentarlo.",
         )
+    if status in (500, 502, 503, 504):
+        return ProveedorHTTPError(
+            status,
+            body,
+            url,
+            f"{proveedor[:1].upper()}{proveedor[1:]} está saturado ahora mismo "
+            f"con el modelo {cual}. Vuelve a intentarlo en un momento o elige otro.",
+        )
     if status == 404 and modelo:
         return ProveedorHTTPError(
             status,
@@ -130,6 +138,6 @@ def _error_http(status: int, body: str, url: str, modelo: str | None = None) -> 
 def error_http(status: int, body: str, url: str, modelo: str | None = None) -> ProveedorHTTPError:
     """Como _error_http, con el código HTTP al final del mensaje claro."""
     exc = _error_http(status, body, url, modelo)
-    if type(exc) is ProveedorHTTPError and not str(exc).startswith("El modelo"):
+    if type(exc) is ProveedorHTTPError and str(exc).startswith("HTTP "):
         return exc
     return type(exc)(status, body, url, f"{exc} (HTTP {status})")

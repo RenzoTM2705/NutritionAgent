@@ -660,7 +660,7 @@ export default function Ajustes({
                     "text-xs font-semibold",
                     estadoIA.disponible
                       ? "text-brand-700 dark:text-brand-300"
-                      : "text-amber-600 dark:text-amber-300",
+                      : "text-red-600 dark:text-red-400",
                   )}
                 >
                   {estadoIA.disponible

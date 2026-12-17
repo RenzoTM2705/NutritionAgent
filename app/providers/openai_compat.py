@@ -315,7 +315,9 @@ class OpenAICompatibleClient:
         text = self.generate(
             "Responde solo con la palabra: ok",
             model=name,
-            options={"temperature": 0.0, "num_predict": 8},
+            # Margen para los modelos que razonan antes de responder: con
+            # pocos tokens los gastan pensando y la respuesta llega vacía.
+            options={"temperature": 0.0, "num_predict": 512},
             timeout=timeout_s,
         )
         if not text.strip():

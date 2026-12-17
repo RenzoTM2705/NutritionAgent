@@ -68,14 +68,18 @@ CATALOGO: tuple[ProveedorConocido, ...] = (
         "gemini",
         "Google Gemini",
         "https://generativelanguage.googleapis.com/v1beta/openai",
-        ("AIza",),
+        ("AIza", "AQ."),
         (
+            # Los alias «latest» siguen al modelo gratuito vigente; los
+            # concretos se retiran (gemini-2.5-flash ya da 404 a claves nuevas).
+            "models/gemini-flash-latest",
+            "gemini-flash-latest",
+            "models/gemini-flash-lite-latest",
+            "gemini-flash-lite-latest",
+            "models/gemini-3.5-flash-lite",
+            "models/gemini-3.1-flash-lite",
             "models/gemini-2.5-flash",
             "gemini-2.5-flash",
-            "models/gemini-2.5-flash-lite",
-            "gemini-2.5-flash-lite",
-            "models/gemini-2.0-flash",
-            "gemini-2.0-flash",
         ),
     ),
     ProveedorConocido(
@@ -109,6 +113,14 @@ _TERMINOS_NO_CONVERSACIONALES = (
     "-live",
     "computer-use",
     "robotics",
+    "transcribe",
+    "translate",
+    "native-audio",
+    "lyria",
+    "nano-banana",
+    "genie",
+    "deep-research",
+    "antigravity",
 )
 
 
@@ -162,8 +174,22 @@ def urls_candidatas(
         candidatas.append((conocido, conocido.base_url))
     actual = (base_url_actual or "").strip().rstrip("/")
     if actual and all(actual != url for _, url in candidatas):
-        candidatas.append((None, actual))
+        dueno = proveedor_por_url(actual)
+        # La URL guardada de otro proveedor conocido no sirve para esta clave:
+        # OpenRouter, por ejemplo, lista sus modelos sin pedir clave, y se
+        # tomaría por buena una clave que luego rechaza.
+        if dueno is None or dueno is conocido:
+            candidatas.append((dueno, actual))
     return candidatas
+
+
+def proveedor_por_url(base_url: str) -> ProveedorConocido | None:
+    """El proveedor conocido cuya URL base es ``base_url``."""
+    url = (base_url or "").strip().rstrip("/").lower()
+    for proveedor in CATALOGO:
+        if proveedor.base_url.lower() == url:
+            return proveedor
+    return None
 
 
 def _resolver_modelo(

@@ -138,3 +138,23 @@ def test_detectar_filtra_modelos_que_no_conversan(monkeypatch: pytest.MonkeyPatc
     assert datos["proveedor"] == "gemini"
     assert datos["modelos"] == ["models/gemini-2.5-flash", "models/gemini-2.5-pro"]
     assert datos["modelo"] == "models/gemini-2.5-flash"
+
+
+def test_clave_nueva_de_google_se_reconoce():
+    from app.providers.catalog import proveedor_por_clave
+
+    assert proveedor_por_clave("AQ.Ab8RN6-ejemplo").id == "gemini"
+    assert proveedor_por_clave("AIzaSy-ejemplo").id == "gemini"
+
+
+def test_no_se_prueba_la_url_guardada_de_otro_proveedor():
+    from app.providers.catalog import urls_candidatas
+
+    urls = [u for _, u in urls_candidatas("AQ.ejemplo", base_url_actual="https://openrouter.ai/api/v1")]
+    assert urls == ["https://generativelanguage.googleapis.com/v1beta/openai"]
+    # Una clave sin prefijo conocido no se prueba contra OpenRouter.
+    assert urls_candidatas("clave-rara", base_url_actual="https://openrouter.ai/api/v1") == []
+    # Una URL propia (no del catálogo) sí se prueba.
+    assert [u for _, u in urls_candidatas("clave-rara", base_url_actual="http://localhost:1234/v1")] == [
+        "http://localhost:1234/v1"
+    ]
