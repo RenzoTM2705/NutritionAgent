@@ -27,9 +27,9 @@ La versión 0.3.0 incluye:
 - Motor nutricional: unidades, totales diarios, recetas, BMR (Mifflin-St Jeor), TDEE y balance energético. Los nutrientes desconocidos son `None`, nunca `0`, y los resultados parciales se marcan.
 - Memoria en Markdown: perfil, objetivos, actividad, alimentos, recetas, registro diario y reportes, con escritura atómica y backups.
 - Agente conversacional que propone operaciones validadas y pide confirmación en las acciones sensibles.
-- Proveedores de IA intercambiables (Ollama, API compatible con OpenAI o solo memoria) y API Key guardada en el llavero del sistema.
+- Proveedores de IA intercambiables (Ollama, API compatible con OpenAI o solo memoria) y API Key guardada en el llavero del sistema. Con Google AI Studio basta la clave: la app lista sus modelos y avisa si eliges uno de pago.
 - App de escritorio con tres pestañas: **Chat** (con el avatar animado del agente y el resumen del día al lado), **Alimentación** (alimentos y recetas con su ficha) y **Configuración**. Tema oscuro negro y verde neón, y tema claro.
-- Agente que, además de registrar, **responde preguntas de nutrición con fuentes citadas**, **propone recetas de la web** emparejadas con tus alimentos y **sugiere qué comer** para llegar a tus objetivos. Solo atiende temas de alimentación, nutrición y actividad física.
+- Agente que, además de registrar, **responde preguntas de nutrición con fuentes citadas** (leyendo las páginas completas), **propone recetas de la web** emparejadas con tus alimentos y **sugiere qué comer** para llegar a tus objetivos. Solo atiende temas de alimentación, nutrición y actividad física.
 - Búsqueda de valores nutricionales en USDA FoodData Central y Open Food Facts y, si se pide, en la web (Tavily, con verificación de cada número), desde la ficha de alimentos o pidiéndoselo al agente.
 - Ejecutable sin consola (PyInstaller) e instalador (Inno Setup) con el icono de la app.
 
@@ -110,8 +110,17 @@ Si el proveedor no responde, la app lo detecta y avisa. No descarga modelos auto
 
 1. Abre **Configuración → Inteligencia artificial** y elige **API remota compatible**.
 2. Pega la **API Key** y pulsa **Conectar**.
-3. La app reconoce el proveedor por el prefijo de la clave (OpenAI, OpenRouter, NVIDIA, Groq, xAI, Gemini…), rellena la URL base y propone un modelo de la lista real del proveedor.
-4. Revisa el modelo (puedes cambiarlo o escribirlo a mano) y guarda.
+3. La app reconoce el proveedor por el prefijo de la clave (OpenAI, OpenRouter, NVIDIA, Groq, xAI, Gemini…), rellena la URL base, propone un modelo de la lista real del proveedor y guarda la clave, la URL y el modelo juntos.
+4. Revisa el modelo (puedes cambiarlo o escribirlo a mano). Al elegir uno de la lista, la app lo prueba: ✓ si responde, **de pago** si tu plan no lo incluye.
+
+### Google AI Studio (Gemini) gratis
+
+Las claves de [Google AI Studio](https://aistudio.google.com/apikey) (empiezan por `AIza` o `AQ.`) se conectan con **Conectar**. La lista muestra solo los modelos para conversar y el modelo por defecto es `gemini-flash-lite-latest`, gratuito y rápido (1–3 s por respuesta).
+
+- Si eliges un modelo que tu plan gratuito no cubre (por ejemplo `gemini-pro-latest` o los `gemini-3.1-pro`), la app lo marca como **de pago** y explica que elijas uno «flash» o «flash-lite» o actives la facturación.
+- Si superas el límite gratuito por minuto o por día, el mensaje lo dice: basta con esperar.
+- Si Google está saturado (HTTP 503), la app reintenta sola antes de mostrar el aviso.
+- `gemini-flash-latest` también es gratuito, pero razona antes de responder y tarda unos 40 s por mensaje.
 
 Si la clave es de un proveedor no reconocido, abre **Configuración avanzada** y escribe la URL base. El modelo también puede escribirse manualmente.
 
@@ -143,7 +152,7 @@ Un alimento sin kcal ni macros no se puede calcular. Para completarlo, la app co
 | [Open Food Facts](https://world.openfoodfacts.org) | Productos envasados con marca y código de barras. | No | Uso razonable |
 | Web con [Tavily](https://www.tavily.com) | Platos caseros, preparaciones locales, productos de restaurante. | Sí ([crear cuenta](https://app.tavily.com/home)) | 1000 búsquedas al mes, sin tarjeta |
 
-USDA y Open Food Facts se consultan **a la vez**. La web solo se usa cuando la pides con **Buscar también en la web**, porque consume tu cuota.
+USDA y Open Food Facts se consultan **a la vez**. La web se usa cuando la pides con **Buscar también en la web**, porque consume tu cuota, o siempre si es la **única fuente activa** en Configuración → Búsqueda.
 
 **Cómo se usa:**
 
@@ -173,11 +182,19 @@ Si no hay conexión o una fuente no responde, la app lo indica por fuente, muest
 
 Además de registrar comidas y actividad, el agente del **Chat**:
 
-- **Responde preguntas de nutrición con fuentes** («¿cuánta proteína necesito?», «¿la creatina es segura?»). Busca en la web con Tavily, resume con citas numeradas y enlaza cada página. Si una cifra de la respuesta no aparece en las páginas, lo avisa.
-- **Busca recetas en la web** («busca una receta de ceviche»). Muestra los ingredientes emparejados con tus alimentos guardados; las cantidades solo se aceptan si están escritas en la página. La receta se guarda solo si pulsas **Guardar receta**.
+- **Responde preguntas de nutrición con fuentes** («¿cuánta proteína necesito?», «¿la creatina es segura?»). Busca en la web con Tavily, lee las páginas completas, responde con detalle y citas numeradas y enlaza cada página. Si una cifra de la respuesta no aparece en las páginas, lo avisa.
+- **Busca recetas en la web** («busca una receta de ceviche»). Lee la receta completa y muestra los ingredientes emparejados con tus alimentos guardados; las cantidades solo se aceptan si están escritas en la página. La receta se guarda solo si pulsas **Guardar receta**.
 - **Sugiere qué comer** («¿qué me falta hoy?») con tus objetivos, alimentos y recetas. Esto lo calcula la app, sin IA ni internet. Al abrir el chat, si te falta más de una cuarta parte de las calorías del día, aparece una sugerencia; se desactiva en **Configuración → Búsqueda**.
 
 Solo atiende alimentación, nutrición, recetas, actividad física y el uso de la app: los temas ajenos los declina sin buscar en internet. Investigar y buscar recetas necesitan un proveedor de IA y la clave gratuita de Tavily.
+
+**Cómo profundiza la búsqueda:**
+
+- Usa la búsqueda **avanzada** de Tavily, que trae el texto completo de cada página (hasta 5 fuentes). Gasta 2 créditos por búsqueda en lugar de 1; la búsqueda normal de alimentos sigue gastando 1.
+- Con **Google Gemini**, el modelo abre y lee además cada página con la herramienta **URL Context** antes de responder. Si alguna no se deja leer, usa el texto que trajo Tavily y avisa de cuántas leyó completas.
+- Con otros proveedores, el modelo recibe el texto completo que trajo Tavily.
+
+**¿Depende del modelo?** En parte. Qué páginas se encuentran depende de Tavily, no del modelo. Lo bien que se resumen, se citan y se extraen las recetas sí depende: un modelo pequeño o local entiende menos texto y se equivoca más con el formato. Las comprobaciones de la app (cifras y cantidades presentes en la página) son las mismas con cualquier modelo.
 
 ## Memoria del asistente
 
@@ -254,7 +271,7 @@ La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar e
 
 - A USDA FoodData Central y a Open Food Facts solo se envía el nombre buscado (a USDA, traducido al inglés), sin datos personales ni registros. Si traduce la IA, el nombre también pasa por tu proveedor de IA.
 - La búsqueda web, que solo se hace si la pides, envía el nombre a Tavily. Después, los fragmentos de las páginas encontradas se envían a tu proveedor de IA para leerlos: si es Ollama, todo queda en tu equipo; si es una API remota, salen hacia ella.
-- Cuando el agente investiga una pregunta o busca una receta, envía a Tavily solo la pregunta o el nombre del plato, nunca tus registros ni tu perfil. Las sugerencias de qué comer se calculan en tu equipo.
+- Cuando el agente investiga una pregunta o busca una receta, envía a Tavily solo la pregunta o el nombre del plato, nunca tus registros ni tu perfil. El texto de las páginas encontradas va a tu proveedor de IA; con Gemini, Google abre además esas páginas para leerlas (URL Context). Las sugerencias de qué comer se calculan en tu equipo.
 
 ## Instalación para usuarios finales (Windows)
 
