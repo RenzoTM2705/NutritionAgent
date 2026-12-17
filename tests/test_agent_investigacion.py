@@ -84,7 +84,7 @@ class _Busqueda:
         self.paginas = paginas
         self.llamadas: list[tuple[str, str]] = []
 
-    def __call__(self, consulta: str, api_key: str, *, sufijo: str = "") -> list[dict[str, str]]:
+    def __call__(self, consulta: str, api_key: str, *, sufijo: str = "", profundo: bool = False) -> list[dict[str, str]]:
         self.llamadas.append((consulta, sufijo))
         return list(self.paginas)
 
@@ -349,3 +349,50 @@ def test_servicio_sugerir(vault: Vault):
     r = servicio.ejecutar(SugerirOp(tipo="sugerir"))
     assert "Te faltan" in r.mensaje
     assert r.datos["sugerencias"]
+
+
+class _ProveedorGemini(_Proveedor):
+    admite_url_context = True
+
+    def __init__(self, *respuestas: dict[str, Any], falla: bool = False, leidas: int = 2) -> None:
+        super().__init__(*respuestas)
+        self.falla = falla
+        self.leidas = leidas
+        self.prompts_url: list[str] = []
+
+    def leer_urls(self, prompt: str, **_: Any) -> tuple[str, dict[str, str]]:
+        self.prompts_url.append(prompt)
+        if self.falla:
+            raise RuntimeError("sin cuota")
+        estados = {p["url"]: ("URL_RETRIEVAL_STATUS_SUCCESS" if i < self.leidas else "URL_RETRIEVAL_STATUS_ERROR") for i, p in enumerate(PAGINAS)}
+        return self.respuestas.pop(0), estados
+
+
+def test_con_gemini_lee_las_paginas_completas_con_url_context():
+    prov = _ProveedorGemini({"respuesta": "Entre 1,6 y 2,2 g por kg [1]."}, leidas=1)
+    datos = investigar("¿cuánta proteína?", api_key="k", proveedor=prov, buscar=_Busqueda(PAGINAS))
+    assert prov.prompts == []  # no pasó por el chat normal
+    assert PAGINAS[0]["url"] in prov.prompts_url[0]
+    assert "[1]" in datos["respuesta"]
+    assert any("1 de 2" in a for a in datos["avisos"])
+
+
+def test_si_url_context_falla_responde_con_el_texto_de_la_busqueda():
+    prov = _ProveedorGemini({"respuesta": "Entre 1,6 y 2,2 g por kg [1]."}, falla=True)
+    datos = investigar("¿cuánta proteína?", api_key="k", proveedor=prov, buscar=_Busqueda(PAGINAS))
+    assert len(prov.prompts) == 1
+    assert "[1]" in datos["respuesta"]
+
+
+def test_las_cifras_se_comprueban_contra_la_pagina_completa():
+    paginas = [dict(PAGINAS[0], texto="Texto completo: los deportistas llegan a 2,7 g por kg.")]
+    prov = _Proveedor({"respuesta": "Los deportistas llegan a 2,7 g por kg [1]."})
+    datos = investigar("¿proteína deportistas?", api_key="k", proveedor=prov, buscar=_Busqueda(paginas))
+    assert not any("cifras" in a for a in datos["avisos"])
+    assert "Texto completo" in prov.prompts[0]
+
+
+def test_las_citas_agrupadas_se_separan():
+    prov = _Proveedor({"respuesta": "Entre 1,6 y 2,2 g por kg [1, 2] y 0,8 g [1-2]."})
+    datos = investigar("¿proteína?", api_key="k", proveedor=prov, buscar=_Busqueda(PAGINAS))
+    assert "[1][2] y 0,8 g [1][2]." in datos["respuesta"]
