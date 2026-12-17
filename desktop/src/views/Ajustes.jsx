@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api.js";
 import { cx } from "../utils.js";
-import { Field, Icon, SectionHeader, Spinner, useConfirmar } from "../ui.jsx";
+import { Field, Icon, Spinner, useConfirmar } from "../ui.jsx";
 import AjustesBusqueda from "./AjustesBusqueda.jsx";
+import paquete from "../../package.json";
 
 const TABS = [
-  { id: "ia", label: "Inteligencia artificial", icon: "ajustes" },
-  { id: "busqueda", label: "Búsqueda", icon: "search" },
-  { id: "perfil", label: "Perfil", icon: "registro" },
-  { id: "objetivos", label: "Objetivos", icon: "balanza" },
-  { id: "actividad", label: "Actividad", icon: "fuego" },
-  { id: "datos", label: "Apariencia y datos", icon: "folder" },
+  { id: "perfil", label: "Perfil", icon: "usuario", grupo: "Tú" },
+  { id: "objetivos", label: "Objetivos", icon: "objetivo", grupo: "Tú" },
+  { id: "actividad", label: "Actividad", icon: "actividad", grupo: "Tú" },
+  { id: "ia", label: "Inteligencia artificial", icon: "cerebro", grupo: "Agente" },
+  { id: "busqueda", label: "Búsqueda en internet", icon: "mundo", grupo: "Agente" },
+  { id: "apariencia", label: "Apariencia", icon: "paleta", grupo: "App" },
+  { id: "datos", label: "Datos y reportes", icon: "datos", grupo: "App" },
+  { id: "acerca", label: "Acerca de", icon: "info", grupo: "App" },
 ];
+
+const BANNER = `${import.meta.env.BASE_URL}brand/banner.png`;
 
 const SEXOS = [
   { value: "no_especificado", label: "No especificado" },
@@ -83,8 +88,13 @@ export default function Ajustes({
   onSettingsSaved,
   tema,
   setTema,
+  seccion,
 }) {
-  const [tab, setTab] = useState("ia");
+  const [tab, setTab] = useState(seccion || "perfil");
+
+  useEffect(() => {
+    if (seccion) setTab(seccion);
+  }, [seccion]);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -472,8 +482,8 @@ export default function Ajustes({
     const ids = TABS.map((t) => t.id);
     const i = ids.indexOf(tab);
     let j = null;
-    if (e.key === "ArrowRight") j = (i + 1) % ids.length;
-    else if (e.key === "ArrowLeft") j = (i - 1 + ids.length) % ids.length;
+    if (e.key === "ArrowDown") j = (i + 1) % ids.length;
+    else if (e.key === "ArrowUp") j = (i - 1 + ids.length) % ids.length;
     else if (e.key === "Home") j = 0;
     else if (e.key === "End") j = ids.length - 1;
     if (j === null) return;
@@ -482,58 +492,77 @@ export default function Ajustes({
     document.getElementById(`tab-${ids[j]}`)?.focus();
   };
 
-  return (
-    <div className="space-y-4">
-      <SectionHeader
-        title="Ajustes"
-        subtitle="Configura el proveedor de IA, tus datos y la apariencia."
-      />
+  const grupos = [...new Set(TABS.map((t) => t.grupo))];
 
+  return (
+    <div className="h-full overflow-y-auto">
+    <div className="mx-auto grid max-w-6xl gap-8 px-6 pb-12 pt-6 md:grid-cols-[220px_1fr]">
+      <div>
+        <h1 className="font-display text-[28px] font-extrabold leading-tight text-slate-950 dark:text-white">
+          Configuración
+        </h1>
+        <div
+          className="mt-6 space-y-5 md:sticky md:top-6"
+          role="tablist"
+          aria-orientation="vertical"
+          aria-label="Secciones de configuración"
+        >
+          {grupos.map((g) => (
+            <div key={g} className="space-y-0.5">
+              <p className="px-3 pb-1 text-xs font-semibold text-slate-500 dark:text-slate-500">{g}</p>
+              {TABS.filter((t) => t.grupo === g).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  id={`tab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls="panel-ajustes"
+                  tabIndex={tab === t.id ? 0 : -1}
+                  onKeyDown={moverTab}
+                  onClick={() => setTab(t.id)}
+                  className={cx(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60",
+                    tab === t.id
+                      ? "bg-white text-slate-950 shadow-card dark:bg-slate-900 dark:text-white dark:shadow-none"
+                      : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900/60 dark:hover:text-white",
+                  )}
+                >
+                  <Icon
+                    name={t.icon}
+                    size={17}
+                    className={tab === t.id ? "text-brand-600 dark:text-brand-300" : ""}
+                  />
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="min-w-0 md:pt-[52px]">
+      <h2 className="mb-4 font-display text-xl font-extrabold text-slate-900 dark:text-white">
+        {TABS.find((t) => t.id === tab)?.label}
+      </h2>
       {error ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+        <div className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-200">
           {error}
         </div>
       ) : null}
 
       <div
-        className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900"
-        role="tablist"
-        aria-label="Secciones de ajustes"
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls="panel-ajustes"
-            tabIndex={tab === t.id ? 0 : -1}
-            onKeyDown={moverTab}
-            onClick={() => setTab(t.id)}
-            className={cx(
-              "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
-              tab === t.id
-                ? "bg-brand-700 text-white"
-                : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-            )}
-          >
-            <Icon name={t.icon} size={16} /> {t.label}
-          </button>
-        ))}
-      </div>
-
-      <div
         id="panel-ajustes"
         role="tabpanel"
         aria-labelledby={`tab-${tab}`}
-        tabIndex={0}
-        className="space-y-4 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+        tabIndex={-1}
+        className="animate-fade-up space-y-4 outline-none"
+        key={tab}
       >
       {tab === "ia" ? (
         <div className="space-y-4">
-          <div className="card p-4">
-            <p className="mb-3 text-sm font-bold text-slate-800 dark:text-white">
+          <div className="card p-5">
+            <p className="mb-3 font-display text-base font-extrabold text-slate-900 dark:text-white">
               Proveedor de IA
             </p>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -546,7 +575,7 @@ export default function Ajustes({
                   className={cx(
                     "rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
                     cfg.proveedor === clave
-                      ? "border-brand-500 bg-brand-50 dark:border-brand-600 dark:bg-brand-900/30"
+                      ? "border-brand-500 bg-brand-50 dark:border-brand-300/60 dark:bg-brand-300/10"
                       : "border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600",
                   )}
                 >
@@ -591,8 +620,8 @@ export default function Ajustes({
           </div>
 
           {cfg.proveedor === "ollama" ? (
-            <div className="card p-4">
-              <p className="mb-3 text-sm font-bold text-slate-800 dark:text-white">
+            <div className="card p-5">
+              <p className="mb-3 font-display text-base font-extrabold text-slate-900 dark:text-white">
                 Ollama (local)
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -653,7 +682,7 @@ export default function Ajustes({
           ) : null}
 
           {esRemoto ? (
-            <div className="card space-y-4 p-4">
+            <div className="card space-y-4 p-5">
               <div>
                 <p className="text-sm font-bold text-slate-800 dark:text-white">
                   Conéctalo con tu API Key
@@ -670,7 +699,7 @@ export default function Ajustes({
                   <>
                     <label
                       htmlFor="api-key"
-                      className="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400"
+                      className="mb-2 block text-[13px] font-semibold text-slate-600 dark:text-slate-300"
                     >
                       API Key
                     </label>
@@ -865,7 +894,7 @@ export default function Ajustes({
           ) : null}
 
           {modelos.length > 0 ? (
-            <div className="card p-4">
+            <div className="card p-5">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-slate-800 dark:text-white">
                   Modelos detectados
@@ -882,7 +911,7 @@ export default function Ajustes({
                     className={cx(
                       "rounded-full border px-2.5 py-1 text-xs font-semibold transition",
                       m === modeloActual
-                        ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
+                        ? "border-brand-500 bg-brand-50 text-brand-800 dark:border-brand-300/60 dark:bg-brand-300/10 dark:text-brand-200"
                         : "border-slate-200 text-slate-600 hover:border-brand-300 dark:border-slate-700 dark:text-slate-300",
                     )}
                   >
@@ -911,7 +940,7 @@ export default function Ajustes({
       {tab === "busqueda" ? <AjustesBusqueda notify={notify} /> : null}
 
       {tab === "perfil" ? (
-        <form className="card space-y-4 p-4" onSubmit={guardarPerfil}>
+        <form className="card space-y-4 p-5" onSubmit={guardarPerfil}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Nombre">
               <input
@@ -1003,7 +1032,7 @@ export default function Ajustes({
       ) : null}
 
       {tab === "objetivos" ? (
-        <form className="card space-y-4 p-4" onSubmit={guardarObjetivos}>
+        <form className="card space-y-4 p-5" onSubmit={guardarObjetivos}>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Deja vacío lo que no quieras fijar. Las metas se usan como
             referencia en la pantalla Hoy.
@@ -1083,7 +1112,7 @@ export default function Ajustes({
       ) : null}
 
       {tab === "actividad" ? (
-        <form className="card space-y-4 p-4" onSubmit={guardarActividad}>
+        <form className="card space-y-4 p-5" onSubmit={guardarActividad}>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Tu actividad habitual ayuda a estimar el gasto diario cuando un día
             no tiene actividad específica registrada.
@@ -1202,11 +1231,14 @@ export default function Ajustes({
         </form>
       ) : null}
 
-      {tab === "datos" ? (
+      {tab === "apariencia" ? (
         <div className="space-y-4">
-          <div className="card p-4">
-            <p className="mb-3 text-sm font-bold text-slate-800 dark:text-white">
-              Apariencia
+          <div className="card p-5">
+            <p className="mb-1 font-display text-base font-extrabold text-slate-900 dark:text-white">
+              Tema
+            </p>
+            <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+              El tema oscuro es el de la marca; el claro es cómodo con mucha luz.
             </p>
             <div className="flex flex-wrap gap-2">
               {TEMAS.map((t) => (
@@ -1218,7 +1250,7 @@ export default function Ajustes({
                   className={cx(
                     "rounded-xl border px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
                     tema === t.value
-                      ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
+                      ? "border-brand-500 bg-brand-50 text-brand-800 dark:border-brand-300/60 dark:bg-brand-300/10 dark:text-brand-200"
                       : "border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300",
                   )}
                 >
@@ -1228,8 +1260,13 @@ export default function Ajustes({
             </div>
           </div>
 
-          <div className="card p-4">
-            <p className="mb-2 text-sm font-bold text-slate-800 dark:text-white">
+        </div>
+      ) : null}
+
+      {tab === "datos" ? (
+        <div className="space-y-4">
+          <div className="card p-5">
+            <p className="mb-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
               Carpeta de datos
             </p>
             <p className="break-all rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -1253,8 +1290,8 @@ export default function Ajustes({
             </p>
           </div>
 
-          <div className="card p-4">
-            <p className="mb-2 text-sm font-bold text-slate-800 dark:text-white">
+          <div className="card p-5">
+            <p className="mb-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
               Reportes
             </p>
             <div className="flex flex-wrap gap-2">
@@ -1282,7 +1319,28 @@ export default function Ajustes({
           </div>
         </div>
       ) : null}
+
+      {tab === "acerca" ? (
+        <div className="card overflow-hidden">
+          <div className="bg-slate-950 px-6 py-8">
+            <img src={BANNER} alt="NutritionAgent" width="700" height="263" className="mx-auto w-full max-w-md" />
+          </div>
+          <div className="space-y-3 p-5 text-sm text-slate-600 dark:text-slate-300">
+            <p>
+              <strong className="text-slate-900 dark:text-white">NutritionAgent {paquete.version}</strong>
+              {" · "}Tu agente de nutrición, local y privado.
+            </p>
+            <p>
+              Tus datos viven en tu equipo como Markdown. Los cálculos los hace la
+              app, no el modelo; el agente solo interpreta lo que le dices y busca
+              en internet cuando se lo pides.
+            </p>
+          </div>
+        </div>
+      ) : null}
       </div>
+      </div>
+    </div>
     </div>
   );
 }
