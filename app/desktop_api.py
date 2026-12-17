@@ -762,7 +762,7 @@ class DesktopApi:
             if proveedor is None or ajustes.proveedor != "openai_compatible":
                 return {"modelo": modelo, "ok": True, "de_pago": False, "cuota": False, "error": None}
             try:
-                proveedor.check_model(modelo, timeout_s=30.0)
+                proveedor.check_model(modelo, timeout_s=60.0)
                 return {"modelo": modelo, "ok": True, "de_pago": False, "cuota": False, "error": None}
             except ProveedorError as exc:
                 return {

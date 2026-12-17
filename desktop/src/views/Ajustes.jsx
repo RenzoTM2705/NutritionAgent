@@ -240,7 +240,21 @@ export default function Ajustes({
     }
   };
 
-  const guardarIA = () => guardarConfigIA(cfg);
+  const guardarIA = async () => {
+    const guardado = await guardarConfigIA(cfg);
+    // Una clave pegada y conectada antes de aceptar el aviso se guarda ahora,
+    // junto con la URL de su proveedor.
+    const clave = apiKey.trim();
+    if (guardado && clave && cfg.proveedor === "openai_compatible") {
+      try {
+        await call("guardar_api_key", clave);
+        setApiKey("");
+        setCfg((c) => ({ ...c, api_key_configurada: true }));
+      } catch (e) {
+        notify(e.message, "error");
+      }
+    }
+  };
 
   const guardarPerfil = async (e) => {
     e?.preventDefault?.();
@@ -478,11 +492,28 @@ export default function Ajustes({
         error: null,
       });
 
+      const resumen = data.modelos?.length
+        ? `${data.nombre} · ${data.modelos.length} modelos`
+        : data.nombre;
+
+      // La clave y la URL de su proveedor se guardan juntas: una clave de
+      // Google con la URL de OpenRouter guardada da 401 en el chat.
+      if (!nueva.aviso_privacidad_aceptado) {
+        if (clave) setApiKey(clave);
+        notify(
+          `Conectado con ${resumen}. Acepta el aviso de privacidad y guarda.`,
+          "info",
+        );
+        return;
+      }
       if (clave) {
         await call("guardar_api_key", clave);
         setApiKey("");
         setCfg((c) => ({ ...c, api_key_configurada: true }));
       }
+      const guardado = await guardarConfigIA(nueva, { silencioso: true });
+      if (!guardado) return;
+      if (data.aviso) notify(data.aviso, "info");
 
       // El modelo elegido automáticamente también puede ser de pago.
       if (nueva.openai.model && data.modelos?.length) {
@@ -493,24 +524,11 @@ export default function Ajustes({
         setEstadoModelos({ [nueva.openai.model]: v.ok ? "ok" : v.de_pago ? "pago" : v.cuota ? "cuota" : "error" });
         if (!v.ok) {
           setEstadoIA({ proveedor: "openai_compatible", modelo: nueva.openai.model, disponible: false, error: v.error });
-          notify(`${v.error} Elige otro modelo en la lista.`, "error");
+          notify(`Conectado y guardado: ${resumen}. Pero ${v.error} Elige otro modelo en la lista.`, "error");
           return;
         }
       }
-
-      const resumen = data.modelos?.length
-        ? `${data.nombre} · ${data.modelos.length} modelos`
-        : data.nombre;
-      if (data.aviso) notify(data.aviso, "info");
-      if (!nueva.aviso_privacidad_aceptado) {
-        notify(
-          `Conectado con ${resumen}. Acepta el aviso de privacidad y guarda.`,
-          "info",
-        );
-        return;
-      }
-      const guardado = await guardarConfigIA(nueva, { silencioso: true });
-      if (guardado) notify(`Conectado y guardado: ${resumen}`);
+      notify(`Conectado y guardado: ${resumen}`);
     } catch (e) {
       notify(e.message, "error");
     } finally {

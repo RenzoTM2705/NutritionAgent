@@ -72,12 +72,14 @@ CATALOGO: tuple[ProveedorConocido, ...] = (
         (
             # Los alias «latest» siguen al modelo gratuito vigente; los
             # concretos se retiran (gemini-2.5-flash ya da 404 a claves nuevas).
-            "models/gemini-flash-latest",
-            "gemini-flash-latest",
+            # Los «lite» responden en 1-3 s; gemini-flash-latest razona
+            # mucho y tarda ~40 s por mensaje.
             "models/gemini-flash-lite-latest",
             "gemini-flash-lite-latest",
             "models/gemini-3.5-flash-lite",
             "models/gemini-3.1-flash-lite",
+            "models/gemini-flash-latest",
+            "gemini-flash-latest",
             "models/gemini-2.5-flash",
             "gemini-2.5-flash",
         ),
