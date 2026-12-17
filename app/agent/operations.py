@@ -182,8 +182,37 @@ class BuscarAlimentoOp(_BaseOp):
     unidad: Optional[Unidad] = None
 
 
+class InvestigarOp(_BaseOp):
+    """Pregunta de nutrición que se responde con fuentes de la web.
+
+    ``tema`` obliga al modelo a clasificar la pregunta; fuera de estos temas
+    debe usar «responder» para declinar.
+    """
+
+    tipo: Literal["investigar"]
+    pregunta: str = Field(min_length=3, max_length=200)
+    tema: Literal["nutricion", "alimento", "actividad", "salud", "receta"] = "nutricion"
+
+
+class BuscarRecetaWebOp(_BaseOp):
+    """Busca una receta en la web y la propone; solo se guarda si el usuario quiere."""
+
+    tipo: Literal["buscar_receta_web"]
+    consulta: str = Field(min_length=2, max_length=100)
+
+
+class SugerirOp(_BaseOp):
+    """Qué comer para acercarse a los objetivos del día (cálculo en la app)."""
+
+    tipo: Literal["sugerir"]
+    fecha: Optional[str] = None
+
+
 Operacion = Annotated[
     Union[
+        InvestigarOp,
+        BuscarRecetaWebOp,
+        SugerirOp,
         AgregarItemOp,
         AgregarRecetaOp,
         EliminarItemOp,

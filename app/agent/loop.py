@@ -46,7 +46,10 @@ from app.agent.operations import (
     AgregarRecetaOp,
     AltaAlimentoOp,
     BuscarAlimentoOp,
+    BuscarRecetaWebOp,
     ConsultarAlimentosOp,
+    InvestigarOp,
+    SugerirOp,
     ConsultarTotalesOp,
     EditarItemOp,
     EliminarItemOp,
@@ -375,6 +378,21 @@ def _ejecutar_operacion(
         return reg_nuevo, True
 
     
+    if isinstance(op, SugerirOp):
+        from app.core.sugerencias import sugerir
+
+        fecha = parsear_fecha(op.fecha)
+        reg = registro if fecha == registro.fecha else _nuevo_registro(fecha, vault)
+        console.print(Panel(sugerir(vault, reg)["mensaje"], border_style="green"))
+        return registro, False
+
+    if isinstance(op, (InvestigarOp, BuscarRecetaWebOp)):
+        console.print(
+            "[yellow]Investigar y buscar recetas en internet está disponible "
+            "en la app de escritorio.[/yellow]"
+        )
+        return registro, False
+
     if isinstance(op, ResponderOp):
         console.print(Panel(op.mensaje, border_style="blue"))
         return registro, False

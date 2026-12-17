@@ -71,6 +71,8 @@ class AjustesApp(BaseModel):
     carpeta_datos: str | None = None
     aviso_privacidad_aceptado: bool = False
     busqueda: AjustesBusqueda = Field(default_factory=AjustesBusqueda)
+    # El chat propone qué comer al abrirse si falta buena parte del objetivo.
+    sugerencias_proactivas: bool = True
 
     def a_ai_settings(self) -> AISettings:
         return AISettings(
