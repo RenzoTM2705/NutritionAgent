@@ -101,6 +101,8 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
   }, [historialPedido]);
 
   useEffect(() => {
+    // En la bienvenida no: el avatar y el saludo deben verse primero.
+    if (!mensajes.length && !enviando) return;
     fin.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [mensajes, pendiente, enviando]);
 
@@ -196,7 +198,7 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
           aria-live="polite"
           aria-label="Mensajes"
         >
-          <div className={cx("mx-auto w-full max-w-[760px]", vacio ? "flex h-full flex-col justify-center pb-10" : "space-y-6 pb-6 pt-2")}>
+          <div className={cx("mx-auto w-full max-w-[760px]", vacio ? "flex min-h-full flex-col justify-center py-6" : "space-y-6 pb-6 pt-2")}>
             {vacio ? (
               <Bienvenida
                 estado={estadoAvatar}

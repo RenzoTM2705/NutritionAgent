@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-12. `v0.2.0` (app de escritorio) publicada en GitHub Releases y fusionada en `main`. 508 pruebas pasan.
+Última actualización: 2026-12-16. `v0.3.0` (NutritionAgent: rediseño, chat con avatar y agente investigador) lista en `develop`. 539 pruebas pasan.
 
 ## Entorno
 
@@ -14,7 +14,7 @@
 - Ollama: 0.40.16
 - PyInstaller: 6.x
 - Inno Setup: 6.x
-- Node.js + npm para compilar `desktop/` (React + Vite + Tailwind)
+- Node.js + pnpm para compilar `desktop/` (React + Vite + Tailwind)
 
 ## Fases completadas
 
@@ -148,6 +148,27 @@ del asistente (últimos 6 turnos y botón «Registrar … hoy»).
   - `base.py`: tipos comunes.
 - Ajustes → Búsqueda (`desktop/src/views/AjustesBusqueda.jsx`).
 
+## Versión 0.3.0 — NutritionAgent, rediseño y agente investigador (2026-12-16)
+
+- **Renombrado** a NutritionAgent. `app/entorno.py` centraliza el nombre,
+  lee las variables `NUTRITIONAGENT_*` con respaldo en `NUTRICIONAGENT_*` y
+  copia (sin mover ni borrar) la carpeta `%LOCALAPPDATA%\NutricionAgent`.
+  `app/security/credentials.py` copia las claves del servicio de llavero
+  antiguo la primera vez que se leen. El instalador mantiene el AppId.
+- **Interfaz**: tres pestañas (Chat, Alimentación, Configuración), paleta
+  negro + verde neón (`DESIGN.md`), Inter + Nunito empaquetadas, tema
+  oscuro por defecto. Hoy y Registro pasan a `components/PanelDia.jsx` y
+  `components/Historial.jsx` (cajón). pnpm sustituye a npm.
+- **Avatar Lottie** generado por `tools/avatar/build_lottie.py` (7 estados);
+  recursos de marca con `tools/brand/build_assets.py`.
+- **Agente**: operaciones `investigar`, `buscar_receta_web` y `sugerir`
+  (`app/agent/investigacion.py`, `app/core/sugerencias.py`) y guardarraíl
+  de tema (`app/agent/tema.py` + reglas del prompt). Sugerencia proactiva
+  en el chat vacío (`sugerencia_proactiva`), desactivable.
+- **Desarrollo**: `tools/dev/bridge.py` expone la API por HTTP para
+  probar la interfaz en el navegador (`pnpm dev:bridge`).
+- 539 pruebas pasan.
+
 ### Auditoría de `develop` (2026-12-11)
 
 Diez correcciones sobre `ce2c2e1`, fusionadas con `--no-ff`: foco y
@@ -170,8 +191,12 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - BMR: Mifflin-St Jeor. Factores de actividad 1.2 / 1.375 / 1.55 / 1.725.
 - Actividad del día > actividad habitual > nada. Si se usa la habitual,
   el balance es `PARCIAL` y se nota.
+- Las sugerencias de qué comer se calculan en Python con la bóveda; el
+  modelo no aporta cifras. En las respuestas investigadas, las cifras que
+  no aparecen en las páginas se avisan y las citas inválidas se quitan.
 - Todo vive en la bóveda. Desde 0.2.0, la única consulta externa es la
-  búsqueda de alimentos, y solo cuando el usuario la pide. Va primero a
+  búsqueda (alimentos y, desde 0.3.0, preguntas y recetas del agente), y
+  solo cuando el usuario la pide. Va primero a
   USDA FoodData Central y Open Food Facts; la web (Tavily) solo con petición
   expresa y clave propia (la IA es opcional). El resultado no se guarda hasta
   que el usuario elige una opción.
@@ -218,13 +243,13 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - **`test_balance_calculado` y `test_flujo_completo`** esperaban
   `CALCULADO` con actividad habitual. Actualizados a `PARCIAL`.
 
-## Ideas para la 0.3.0 (sin empezar)
+## Ideas para la 0.4.0 (sin empezar)
 
-- Hoy: un solo selector de alimentos con búsqueda al escribir.
+- Panel del día: un solo selector de alimentos con búsqueda al escribir.
 - Ofrecer unidades (unidad, porción) solo si el alimento tiene
   `peso_referencia_g`.
-- Quitar el botón «Columnas» y unir pestañas de Ajustes.
-- Botones de sugerencia en el asistente.
+- Completar desde el chat los ingredientes de una receta web que no
+  estaban guardados (buscarlos y guardarlos en un paso).
 - Tablas peruanas del INS/CENAN como fuente (revisar antes la licencia).
 - Lint pendiente: `B905` en `app/core/reports.py:44`.
 

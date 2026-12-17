@@ -2,6 +2,27 @@
 
 Todas las versiones notables de NutritionAgent.
 
+## [0.3.0] - 2026-12-16
+
+### Cambiado
+
+- **Nuevo nombre: NutritionAgent** (antes NutricionAgent). Al actualizar, la app copia sola los datos, los ajustes y las claves del llavero de la instalación anterior; no borra nada de la carpeta antigua. Las variables de entorno `NUTRICIONAGENT_*` siguen funcionando como respaldo de las nuevas `NUTRITIONAGENT_*`. El instalador actualiza la versión 0.2.0 y quita sus accesos directos.
+- **Rediseño completo** con la identidad de la marca: negro y verde neón, tipografías Inter y Nunito incluidas en la app (sin CDN), tema oscuro por defecto y tema claro revisado.
+- **Tres pestañas**: Chat, Alimentación y Configuración.
+  - **Chat** es la pantalla principal, al estilo de los asistentes conversacionales, con el avatar animado del agente y el **resumen del día** en un panel lateral plegable (calorías, macros, balance y comidas, con editar y borrar). El historial y los reportes se abren desde ese panel.
+  - **Alimentación** reúne Alimentos y Recetas con lista y ficha: valores por 100 g y por unidad, reparto de macros, uso en recetas, desglose por ingrediente y botones para registrar o preguntar al agente.
+  - **Configuración** agrupa Perfil, Objetivos, Actividad, Inteligencia artificial, Búsqueda, Apariencia, Datos y Acerca de.
+- Nuevo logo, icono, favicon y pantalla de arranque con el banner.
+- La interfaz se compila con pnpm.
+
+### Añadido
+
+- **Avatar animado** (Lottie, vectorial y sin dependencias externas) que reacciona a la conversación: saluda, piensa, investiga, habla, celebra un registro y muestra los errores. Respeta «reducir movimiento».
+- **Preguntas de nutrición con fuentes** (operación `investigar`): el agente busca en la web, resume con citas numeradas y enlaza cada página. Se quitan las citas a fuentes inexistentes y se avisa de las cifras que no aparecen en las páginas consultadas.
+- **Recetas de la web** (operación `buscar_receta_web`): el agente propone la receta con sus ingredientes emparejados con tus alimentos guardados. Cantidades y porciones solo se aceptan si están escritas en la página. Se guarda solo si pulsas «Guardar receta».
+- **Sugerencias de qué comer** (operación `sugerir`), calculadas con tus objetivos, alimentos y recetas, sin IA ni internet. Al abrir el chat, si te falta más de una cuarta parte de las calorías del día, aparece una sugerencia; se desactiva en Configuración → Búsqueda.
+- **Guardarraíl de tema**: el agente solo atiende alimentación, nutrición, recetas, actividad física y el uso de la app. Los temas ajenos se declinan sin usar la web.
+
 ## [0.2.0] - 2026-12-12
 
 ### Añadido
