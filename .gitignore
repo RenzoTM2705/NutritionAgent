@@ -58,3 +58,5 @@ build/
 *.spec.bak
 NutritionAgent-Setup-*.exe
 *.sha256
+# Registro local de skills instaladas
+skills-lock.json
