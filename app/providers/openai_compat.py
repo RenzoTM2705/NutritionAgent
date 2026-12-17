@@ -25,6 +25,7 @@ from app.providers.base import (
     ProveedorRespuestaError,
     ProveedorTimeout,
 )
+from app.providers.errores import error_http
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +67,7 @@ class OpenAICompatibleClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "NutritionAgent/0.2",
+            "User-Agent": "NutritionAgent/0.3",
         }
         if "openrouter.ai" in self._base:
             # OpenRouter lo usa solo para atribuir el consumo en su panel.
@@ -106,7 +107,8 @@ class OpenAICompatibleClient:
                 f"No se puede conectar con {self._base}. Revisa la URL y la red."
             ) from exc
         if not resp.ok:
-            raise ProveedorHTTPError(resp.status_code, resp.text, url)
+            modelo = json_body.get("model") if isinstance(json_body, dict) else None
+            raise error_http(resp.status_code, resp.text, url, modelo)
         return resp
 
     # --- API pública ---

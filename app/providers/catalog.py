@@ -69,7 +69,14 @@ CATALOGO: tuple[ProveedorConocido, ...] = (
         "Google Gemini",
         "https://generativelanguage.googleapis.com/v1beta/openai",
         ("AIza",),
-        ("gemini-2.0-flash",),
+        (
+            "models/gemini-2.5-flash",
+            "gemini-2.5-flash",
+            "models/gemini-2.5-flash-lite",
+            "gemini-2.5-flash-lite",
+            "models/gemini-2.0-flash",
+            "gemini-2.0-flash",
+        ),
     ),
     ProveedorConocido(
         "together",
@@ -97,6 +104,11 @@ _TERMINOS_NO_CONVERSACIONALES = (
     "audio",
     "image",
     "ocr",
+    "veo",
+    "aqa",
+    "-live",
+    "computer-use",
+    "robotics",
 )
 
 
@@ -238,6 +250,12 @@ def detectar_proveedor(
             continue
         finally:
             cliente.close()
+
+        # Solo modelos para conversar (fuera embeddings, imagen, vídeo, voz…).
+        conversables = [m for m in disponibles if modelo_utilizable(m.id)]
+        if conversables:
+            disponibles = conversables
+            modelos = [m.id for m in conversables]
 
         if modelos:
             elegido = _resolver_modelo(
