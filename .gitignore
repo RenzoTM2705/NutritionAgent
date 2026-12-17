@@ -60,3 +60,6 @@ NutritionAgent-Setup-*.exe
 *.sha256
 # Registro local de skills instaladas
 skills-lock.json
+
+# Datos del puente de desarrollo (tools/dev/bridge.py)
+.dev-data/
