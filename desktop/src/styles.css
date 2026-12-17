@@ -1,3 +1,6 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/nunito";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -18,54 +21,148 @@ html.dark {
   }
 
   body {
-    @apply bg-slate-100 text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-200;
+    @apply bg-slate-100 font-sans text-slate-800 antialiased dark:bg-slate-950 dark:text-slate-200;
+    font-feature-settings: "cv11", "ss01";
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display tracking-[-0.015em];
+    text-wrap: balance;
   }
 
   ::selection {
-    @apply bg-brand-200 text-brand-900;
+    @apply bg-brand-300 text-slate-950;
+  }
+
+  input,
+  textarea {
+    caret-color: theme("colors.brand.600");
+  }
+
+  html.dark input,
+  html.dark textarea {
+    caret-color: theme("colors.brand.300");
+  }
+
+  a {
+    @apply underline-offset-2;
   }
 }
 
 @layer components {
+  /* Superficie elevada: el fondo cambia de tono, sin borde + sombra a la vez. */
   .card {
-    @apply rounded-2xl border border-slate-200/80 bg-white shadow-card dark:border-slate-800 dark:bg-slate-900;
+    @apply rounded-2xl bg-white shadow-card dark:bg-slate-900 dark:shadow-none dark:ring-1 dark:ring-white/[0.04];
+  }
+
+  .surface {
+    @apply rounded-2xl bg-slate-50 dark:bg-slate-900/70;
   }
 
   .input {
-    @apply w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 dark:border-slate-700 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500;
+    @apply w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-500 focus:ring-2 focus:ring-brand-400/25 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-500 dark:hover:border-slate-700 dark:focus:border-brand-300/70 dark:focus:ring-brand-300/20;
   }
 
   .label {
-    @apply mb-1.5 block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400;
+    @apply mb-1.5 block text-[13px] font-semibold text-slate-600 dark:text-slate-300;
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 dark:focus:ring-offset-slate-900;
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-3.5 py-2 text-sm font-semibold transition duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-white active:translate-y-px disabled:cursor-not-allowed disabled:opacity-50 dark:focus-visible:ring-offset-slate-950;
   }
 
+  /* El neón es el color de la acción principal: texto tinta encima. */
   .btn-primary {
-    @apply btn bg-brand-700 text-white hover:bg-brand-800 focus:ring-brand-500;
+    @apply btn bg-brand-300 text-slate-950 hover:bg-brand-200 focus-visible:ring-brand-500 dark:focus-visible:ring-brand-300;
   }
 
   .btn-ghost {
-    @apply btn border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 focus:ring-slate-300 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800 dark:focus:ring-slate-600;
+    @apply btn bg-slate-100 text-slate-700 hover:bg-slate-200 focus-visible:ring-slate-400 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:bg-slate-800 dark:focus-visible:ring-slate-500;
+  }
+
+  .btn-quiet {
+    @apply btn text-slate-600 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-slate-400 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white;
   }
 
   .btn-danger {
-    @apply btn bg-rose-600 text-white hover:bg-rose-700 focus:ring-rose-500;
+    @apply btn bg-rose-600 text-white hover:bg-rose-700 focus-visible:ring-rose-500;
   }
 
   .btn-icon {
-    @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-200;
+    @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100;
   }
 
   .btn-icon-danger {
     @apply inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-500/50 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-rose-950/40 dark:hover:text-rose-300;
   }
+
+  /* Control segmentado (subpestañas de Alimentación, filtros). */
+  .segmented {
+    @apply inline-flex rounded-xl bg-slate-200/70 p-1 dark:bg-slate-900;
+  }
+
+  .segmented > button {
+    @apply rounded-lg px-3.5 py-1.5 text-sm font-semibold text-slate-600 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 dark:text-slate-400;
+  }
+
+  .segmented > button[aria-selected="true"],
+  .segmented > button[aria-pressed="true"] {
+    @apply bg-white text-slate-900 shadow-sm dark:bg-slate-800 dark:text-white;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Barra fina de progreso (kcal y macros). */
+  .meter {
+    @apply h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800;
+  }
+
+  .meter > span {
+    @apply block h-full rounded-full transition-[width] duration-500 ease-out;
+  }
+
+  /* Texto del agente: Markdown ligero. */
+  .prosa {
+    @apply text-[15px] leading-7 text-slate-800 dark:text-slate-200;
+  }
+
+  .prosa p + p,
+  .prosa p + ul,
+  .prosa ul + p,
+  .prosa p + ol,
+  .prosa ol + p {
+    @apply mt-3;
+  }
+
+  .prosa ul {
+    @apply list-disc space-y-1 pl-5 marker:text-brand-600 dark:marker:text-brand-300;
+  }
+
+  .prosa ol {
+    @apply list-decimal space-y-1 pl-5 marker:text-slate-500;
+  }
+
+  .prosa strong {
+    @apply font-semibold text-slate-950 dark:text-white;
+  }
+
+  .prosa a {
+    @apply font-medium text-brand-700 underline decoration-brand-500/40 hover:decoration-brand-500 dark:text-brand-300 dark:decoration-brand-300/40;
+  }
+
+  .prosa code {
+    @apply rounded bg-slate-100 px-1 py-0.5 text-[13px] dark:bg-slate-800;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-fade-up {
+  .animate-fade-up,
+  .animate-slide-in,
+  .animate-visor-scan {
     animation: none;
   }
 
@@ -73,6 +170,7 @@ html.dark {
   *::before,
   *::after {
     scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
   }
 }
 
@@ -82,7 +180,11 @@ html.dark {
 }
 
 ::-webkit-scrollbar-thumb {
-  @apply rounded-full bg-slate-300 dark:bg-slate-700;
+  @apply rounded-full border-[3px] border-solid border-transparent bg-slate-300 bg-clip-padding dark:bg-slate-700;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  @apply bg-slate-400 dark:bg-slate-600;
 }
 
 ::-webkit-scrollbar-track {

@@ -37,6 +37,27 @@ const PATHS = {
   columnas: "M4 5h16v14H4V5Zm5 0v14m6-14v14",
   calendario:
     "M7 3v3m10-3v3M4 8h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z",
+  izquierda: "m15 5-7 7 7 7",
+  arriba: "M12 19V5m-6 6 6-6 6 6",
+  enviar: "M12 19V5m-6 6 6-6 6 6",
+  detener: "M7 7h10v10H7z",
+  manzana:
+    "M12 7.5c-1.3-1-2.7-1.5-4-1.2C5.4 6.8 4 9.2 4 12c0 4.2 2.9 9 5.3 9 .9 0 1.6-.6 2.7-.6s1.8.6 2.7.6C17.1 21 20 16.2 20 12c0-2.8-1.4-5.2-4-5.7-1.3-.3-2.7.2-4 1.2Zm0 0c0-2 .8-3.7 2.5-4.5",
+  plato: "M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0Zm4 0a5 5 0 1 0 10 0 5 5 0 0 0-10 0Z",
+  panel: "M4 5h16v14H4V5Zm11 0v14",
+  historial: "M3 12a9 9 0 1 0 3-6.7L3 8m0-5v5h5m4-1v5l3 2",
+  mundo:
+    "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm-9-9h18M12 3c2.3 2.5 3.5 5.5 3.5 9s-1.2 6.5-3.5 9c-2.3-2.5-3.5-5.5-3.5-9S9.7 5.5 12 3Z",
+  chispa: "M12 3v4m0 10v4M3 12h4m10 0h4M6.3 6.3l2.5 2.5m6.4 6.4 2.5 2.5m0-11.4-2.5 2.5m-6.4 6.4-2.5 2.5",
+  usuario: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 9a7 7 0 0 1 14 0",
+  objetivo: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-4a5 5 0 1 0 0-10 5 5 0 0 0 0 10Zm0-4a1 1 0 1 0 0-2 1 1 0 0 0 0 2Z",
+  actividad: "M3 12h4l3-8 4 16 3-8h4",
+  cerebro: "M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5 3 3 0 0 0 6 1V5a3 3 0 0 0-3-1Zm6 0a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5 3 3 0 0 1-6 1",
+  paleta: "M12 21a9 9 0 1 1 9-9c0 2-1.5 3-3 3h-2a2 2 0 0 0-1.4 3.4c.6.7.2 2.6-2.6 2.6ZM7.5 11h.01M10 7.5h.01M14.5 7.5h.01",
+  datos: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3Zm0 0v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
+  libro: "M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2V5Zm0 15a2 2 0 0 0 2 2h13v-4",
+  enlace: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
+  mas: "M12 5v14M5 12h14",
 };
 
 export function Icon({ name, size = 18, className = "" }) {
@@ -63,7 +84,8 @@ export function Pill({ children, tone = "slate", className = "", ...rest }) {
   const tones = {
     slate: "bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300",
     brand:
-      "bg-brand-100 text-brand-700 dark:bg-brand-900/40 dark:text-brand-200",
+      "bg-brand-100 text-brand-800 dark:bg-brand-300/10 dark:text-brand-300",
+    visor: "bg-cyan-50 text-cyan-800 dark:bg-visor-400/10 dark:text-visor-300",
     amber:
       "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-200",
     rose: "bg-rose-100 text-rose-700 dark:bg-rose-900/40 dark:text-rose-200",
@@ -84,7 +106,7 @@ export function Pill({ children, tone = "slate", className = "", ...rest }) {
 
 export function Stat({ icon, label, value, unit, hint, tone = "brand" }) {
   const tones = {
-    brand: "bg-brand-50 text-brand-600 dark:bg-brand-900/30 dark:text-brand-300",
+    brand: "bg-brand-50 text-brand-700 dark:bg-brand-300/10 dark:text-brand-300",
     sky: "bg-sky-50 text-sky-600 dark:bg-sky-900/30 dark:text-sky-300",
     amber: "bg-amber-50 text-amber-600 dark:bg-amber-900/30 dark:text-amber-300",
     rose: "bg-rose-50 text-rose-600 dark:bg-rose-900/30 dark:text-rose-300",
@@ -93,7 +115,7 @@ export function Stat({ icon, label, value, unit, hint, tone = "brand" }) {
     <div className="card p-4">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+          <p className="text-[13px] font-semibold text-slate-500 dark:text-slate-400">
             {label}
           </p>
           <p className="mt-2 flex items-baseline gap-1">
@@ -110,9 +132,11 @@ export function Stat({ icon, label, value, unit, hint, tone = "brand" }) {
             <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">{hint}</p>
           ) : null}
         </div>
-        <span className={cx("rounded-xl p-2", tones[tone])}>
-          <Icon name={icon} size={20} />
-        </span>
+        {icon ? (
+          <span className={cx("rounded-xl p-2", tones[tone])}>
+            <Icon name={icon} size={20} />
+          </span>
+        ) : null}
       </div>
     </div>
   );
@@ -134,10 +158,10 @@ export function Spinner({ className = "" }) {
 export function Empty({ icon = "info", title, children }) {
   return (
     <div className="flex flex-col items-center justify-center gap-2 px-4 py-12 text-center">
-      <span className="rounded-2xl bg-slate-100 p-3 text-slate-400 dark:bg-slate-800 dark:text-slate-500">
+      <span className="rounded-2xl bg-slate-100 p-3 text-slate-500 dark:bg-slate-900 dark:text-slate-400">
         <Icon name={icon} size={26} />
       </span>
-      <p className="font-semibold text-slate-700 dark:text-slate-200">{title}</p>
+      <p className="font-display text-base font-bold text-slate-800 dark:text-slate-100">{title}</p>
       {children ? (
         <div className="max-w-md text-sm text-slate-500 dark:text-slate-400">
           {children}
@@ -265,13 +289,13 @@ export function Modal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div
-        className="absolute inset-0 bg-slate-950/50 backdrop-blur-sm"
+        className="absolute inset-0 bg-slate-950/60 animate-fade-up"
         onClick={onClose}
       />
       <div
         ref={panel}
         className={cx(
-          "relative z-10 max-h-[90vh] w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl outline-none dark:border-slate-700 dark:bg-slate-900",
+          "relative z-10 max-h-[90vh] w-full animate-fade-up overflow-hidden rounded-2xl bg-white shadow-pop outline-none dark:bg-slate-900 dark:ring-1 dark:ring-white/[0.06]",
           wide ? "max-w-3xl" : compact ? "max-w-md" : "max-w-xl",
         )}
         role={role}
@@ -283,7 +307,7 @@ export function Modal({
         <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4 dark:border-slate-800">
           <h2
             id={tituloId}
-            className="text-base font-bold text-slate-800 dark:text-white"
+            className="font-display text-lg font-bold text-slate-900 dark:text-white"
           >
             {title}
           </h2>
@@ -327,7 +351,7 @@ export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hech
         return (
           <li
             key={clave}
-            className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-3 py-2.5 dark:border-slate-700 dark:bg-slate-900"
+            className="flex flex-wrap items-center gap-3 rounded-xl bg-slate-100/80 px-3 py-2.5 dark:bg-slate-950/60"
           >
             <div className="min-w-0 flex-1">
               <p className="flex min-w-0 items-center gap-2 text-sm font-semibold text-slate-800 dark:text-slate-100">
@@ -357,7 +381,7 @@ export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hech
                 {fmtValor(c.carbo_g_por_100)} — por 100 {c.unidad_base === "ml" ? "ml" : "g"}
               </p>
               {c.evidencia ? (
-                <blockquote className="mt-1.5 border-l-2 border-amber-400 pl-2 text-[11px] italic text-slate-600 dark:border-amber-500 dark:text-slate-300">
+                <blockquote className="mt-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[11px] italic text-slate-700 dark:bg-amber-400/[0.07] dark:text-slate-300">
                   “{c.evidencia}”
                 </blockquote>
               ) : null}
@@ -427,7 +451,7 @@ export function PieBusqueda({ resultado, onBuscarWeb, buscandoWeb = false }) {
         ) : (
           <p className="text-[11px] text-slate-500 dark:text-slate-400">
             ¿No está? Para buscar en la web configura tu clave gratuita de Tavily
-            en Ajustes → Búsqueda.
+            en Configuración → Búsqueda.
           </p>
         )
       ) : null}
@@ -535,16 +559,15 @@ export function Toast({ toast, onClose }) {
   }, [toast, onClose]);
   if (!toast) return null;
   const tones = {
-    ok: "border-brand-200 bg-brand-50 text-brand-800 dark:border-brand-800 dark:bg-brand-950/60 dark:text-brand-200",
-    error:
-      "border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200",
-    info: "border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
+    ok: "bg-slate-950 text-white dark:bg-slate-800 [&>svg]:text-brand-300",
+    error: "bg-rose-700 text-white",
+    info: "bg-slate-950 text-white dark:bg-slate-800",
   };
   return (
     <div className="pointer-events-none fixed bottom-5 right-5 z-[60] w-full max-w-sm px-4 sm:px-0">
       <div
         className={cx(
-          "pointer-events-auto flex items-start gap-2 rounded-xl border px-4 py-3 text-sm shadow-lg",
+          "pointer-events-auto flex animate-fade-up items-start gap-2 rounded-xl px-4 py-3 text-sm shadow-pop",
           tones[toast.type] || tones.info,
         )}
         role="status"
@@ -552,7 +575,7 @@ export function Toast({ toast, onClose }) {
         aria-atomic="true"
       >
         <Icon
-          name={toast.type === "error" ? "alerta" : "check"}
+          name={toast.type === "error" ? "alerta" : toast.type === "info" ? "info" : "check"}
           size={18}
           className="mt-0.5 shrink-0"
         />
@@ -574,7 +597,7 @@ export function SectionHeader({ title, subtitle, actions }) {
   return (
     <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+        <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white">
           {title}
         </h1>
         {subtitle ? (

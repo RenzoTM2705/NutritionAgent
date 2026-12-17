@@ -33,7 +33,7 @@ def test_defaults_si_no_hay_archivo(tmp_path: Path):
     ajustes = cargar_ajustes(s)
     assert ajustes.proveedor == "ollama"
     assert ajustes.ollama.model == "qwen3"
-    assert ajustes.tema == "sistema"
+    assert ajustes.tema == "oscuro"
 
 
 def test_guardar_y_cargar(tmp_path: Path):
