@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any
 
 import requests
@@ -25,8 +26,15 @@ from app.providers.base import (
     ProveedorRespuestaError,
     ProveedorTimeout,
 )
+from app.providers.errores import error_http
 
 logger = logging.getLogger(__name__)
+
+
+_GEMINI_HOST = "generativelanguage.googleapis.com"
+
+# Segundos de espera antes de cada reintento con 502/503.
+_ESPERAS_SATURADO = (1.5, 4.0)
 
 
 class OpenAICompatibleClient:
@@ -43,6 +51,7 @@ class OpenAICompatibleClient:
         self._api_key = (api_key or "").strip()
         self._session = session or requests.Session()
         self._base = settings.base_url.rstrip("/")
+        self._dormir = time.sleep
 
     @property
     def model(self) -> str:
@@ -66,11 +75,11 @@ class OpenAICompatibleClient:
         headers = {
             "Content-Type": "application/json",
             "Accept": "application/json",
-            "User-Agent": "NutricionAgent/0.2",
+            "User-Agent": "NutritionAgent/0.3",
         }
         if "openrouter.ai" in self._base:
             # OpenRouter lo usa solo para atribuir el consumo en su panel.
-            headers["X-Title"] = "NutricionAgent"
+            headers["X-Title"] = "NutritionAgent"
         if self._api_key:
             headers["Authorization"] = f"Bearer {self._api_key}"
         elif self._settings.requiere_api_key:
@@ -86,28 +95,97 @@ class OpenAICompatibleClient:
         *,
         json_body: dict[str, Any] | None = None,
         timeout: float | None = None,
+        url: str | None = None,
+        headers: dict[str, str] | None = None,
+        modelo: str | None = None,
     ) -> requests.Response:
-        url = self._url(path)
+        url = url or self._url(path)
         t = timeout if timeout is not None else self._settings.timeout_s
-        try:
-            resp = self._session.request(
-                method,
-                url,
-                headers=self._headers(),
-                json=json_body,
-                timeout=t,
-            )
-        except requests.exceptions.Timeout as exc:
-            raise ProveedorTimeout(
-                f"Timeout ({t}s) contactando {url}."
-            ) from exc
-        except requests.exceptions.ConnectionError as exc:
-            raise ProveedorNoDisponible(
-                f"No se puede conectar con {self._base}. Revisa la URL y la red."
-            ) from exc
+        for intento in range(len(_ESPERAS_SATURADO) + 1):
+            try:
+                resp = self._session.request(
+                    method,
+                    url,
+                    headers=headers or self._headers(),
+                    json=json_body,
+                    timeout=t,
+                )
+            except requests.exceptions.Timeout as exc:
+                raise ProveedorTimeout(
+                    f"Timeout ({t}s) contactando {url}."
+                ) from exc
+            except requests.exceptions.ConnectionError as exc:
+                raise ProveedorNoDisponible(
+                    f"No se puede conectar con {self._base}. Revisa la URL y la red."
+                ) from exc
+            # Un proveedor saturado (Google da 503 a menudo) suele responder
+            # al poco: se reintenta antes de mostrar el error.
+            if resp.status_code not in (502, 503) or intento == len(_ESPERAS_SATURADO):
+                break
+            self._dormir(_ESPERAS_SATURADO[intento])
         if not resp.ok:
-            raise ProveedorHTTPError(resp.status_code, resp.text, url)
+            if modelo is None and isinstance(json_body, dict):
+                modelo = json_body.get("model")
+            raise error_http(resp.status_code, resp.text, url, modelo)
         return resp
+
+    # --- URL Context (solo Google Gemini) ---
+    @property
+    def admite_url_context(self) -> bool:
+        """Si el proveedor puede leer páginas web enteras (Google Gemini)."""
+        return _GEMINI_HOST in self._base and bool(self._api_key)
+
+    def leer_urls(
+        self, prompt: str, *, timeout: float | None = None, max_tokens: int = 4096
+    ) -> tuple[str, dict[str, str]]:
+        """Genera con la herramienta URL Context de Gemini.
+
+        El modelo abre las URL que aparecen en ``prompt`` y lee las páginas
+        completas, no solo los fragmentos del buscador. Usa la API nativa de
+        Gemini (la compatible con OpenAI no expone la herramienta).
+        Devuelve el texto y el estado de lectura de cada URL.
+        """
+        if not self.admite_url_context:
+            raise ProveedorConfigError("URL Context solo está disponible con Google Gemini.")
+        modelo = (self._settings.model or "").removeprefix("models/")
+        raiz = self._base.removesuffix("/openai")
+        body = {
+            "contents": [{"role": "user", "parts": [{"text": prompt}]}],
+            "tools": [{"url_context": {}}],
+            "generationConfig": {"temperature": 0, "maxOutputTokens": max_tokens},
+        }
+        resp = self._request(
+            "POST",
+            "",
+            url=f"{raiz}/models/{modelo}:generateContent",
+            headers={
+                "Content-Type": "application/json",
+                "Accept": "application/json",
+                "User-Agent": "NutritionAgent/0.3",
+                "x-goog-api-key": self._api_key,
+            },
+            json_body=body,
+            timeout=timeout,
+            modelo=modelo,
+        )
+        try:
+            datos = resp.json()
+            candidato = (datos.get("candidates") or [{}])[0]
+            partes = (candidato.get("content") or {}).get("parts") or []
+        except (ValueError, AttributeError, IndexError) as exc:
+            raise ProveedorRespuestaError("Gemini devolvió una respuesta ilegible.") from exc
+        texto = "".join(p.get("text", "") for p in partes if isinstance(p, dict) and not p.get("thought"))
+        meta = candidato.get("urlContextMetadata") or candidato.get("url_context_metadata") or {}
+        estados = {
+            str(m.get("retrievedUrl") or m.get("retrieved_url") or ""): str(
+                m.get("urlRetrievalStatus") or m.get("url_retrieval_status") or ""
+            )
+            for m in (meta.get("urlMetadata") or meta.get("url_metadata") or [])
+            if isinstance(m, dict)
+        }
+        if not texto.strip():
+            raise ProveedorRespuestaError("Gemini no devolvió texto al leer las páginas.")
+        return texto, estados
 
     # --- API pública ---
     def ping(self) -> bool:
@@ -313,7 +391,9 @@ class OpenAICompatibleClient:
         text = self.generate(
             "Responde solo con la palabra: ok",
             model=name,
-            options={"temperature": 0.0, "num_predict": 8},
+            # Margen para los modelos que razonan antes de responder: con
+            # pocos tokens los gastan pensando y la respuesta llega vacía.
+            options={"temperature": 0.0, "num_predict": 512},
             timeout=timeout_s,
         )
         if not text.strip():

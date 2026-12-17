@@ -1,12 +1,12 @@
 # -*- mode: python ; coding: utf-8 -*-
-"""Spec de PyInstaller para NutricionAgent.
+"""Spec de PyInstaller para NutritionAgent.
 
-Genera una carpeta dist/NutricionAgent/ con NutricionAgent.exe y sus
+Genera una carpeta dist/NutritionAgent/ con NutritionAgent.exe y sus
 dependencias. Los datos del usuario NO se incluyen: van a
-%LOCALAPPDATA%\\NutricionAgent en runtime (ver app/config.py).
+%LOCALAPPDATA%\\NutritionAgent en runtime (ver app/config.py).
 
 Build:
-    pyinstaller nutricionagent.spec --noconfirm
+    pyinstaller nutritionagent.spec --noconfirm
 """
 
 from PyInstaller.utils.hooks import collect_submodules
@@ -56,8 +56,8 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name="NutricionAgent",
-    icon="assets/nutricionagent.ico",
+    name="NutritionAgent",
+    icon="assets/nutritionagent.ico",
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -78,5 +78,5 @@ coll = COLLECT(
     strip=False,
     upx=False,
     upx_exclude=[],
-    name="NutricionAgent",
+    name="NutritionAgent",
 )

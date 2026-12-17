@@ -45,7 +45,12 @@ from app.search.lector import es_relevante, leer_valores
 logger = logging.getLogger(__name__)
 
 URL_TAVILY = "https://api.tavily.com/search"
+SUFIJO_NUTRICION = (
+    "información nutricional calorías proteínas grasas carbohidratos por 100 g"
+)
 _MAX_FRAGMENTO = 1500
+# Texto completo de una página en la búsqueda profunda (≈ 5 000 tokens).
+_MAX_TEXTO_COMPLETO = 20000
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
 _INVISIBLES = re.compile("[​‌‍⁠﻿]")
 
@@ -105,22 +110,32 @@ def consultar_tavily(
     consulta: str,
     api_key: str,
     *,
+    sufijo: str = SUFIJO_NUTRICION,
+    profundo: bool = False,
     timeout_s: float = 20.0,
     session: requests.Session | None = None,
 ) -> list[dict[str, str]]:
-    """Fragmentos de páginas sobre el alimento (sin interpretar)."""
+    """Fragmentos de páginas (sin interpretar).
+
+    ``sufijo`` orienta la búsqueda: por defecto, a la tabla nutricional del
+    alimento; el agente lo cambia para preguntas generales o recetas.
+
+    ``profundo`` (investigación del agente) usa la búsqueda avanzada de
+    Tavily, que gasta 2 créditos en vez de 1, y trae además el texto completo
+    de cada página en ``texto``.
+    """
     sesion = session or requests.Session()
+    consulta_final = f"{consulta} {sufijo}".strip()
     try:
         resp = sesion.post(
             URL_TAVILY,
             json={
-                "query": f"{consulta} información nutricional calorías proteínas "
-                "grasas carbohidratos por 100 g",
-                "search_depth": "basic",
-                "max_results": 5,
+                "query": consulta_final,
+                "search_depth": "advanced" if profundo else "basic",
+                "max_results": 6 if profundo else 5,
                 "chunks_per_source": 3,
                 "include_answer": False,
-                "include_raw_content": False,
+                "include_raw_content": "markdown" if profundo else False,
             },
             headers={
                 "Authorization": f"Bearer {api_key}",
@@ -154,13 +169,15 @@ def consultar_tavily(
         contenido = _INVISIBLES.sub("", str(r.get("content") or "")).strip()
         url = str(r.get("url") or "").strip()
         if contenido and url:
-            salida.append(
-                {
-                    "url": url,
-                    "titulo": str(r.get("title") or "").strip(),
-                    "contenido": contenido[:_MAX_FRAGMENTO],
-                }
-            )
+            pagina = {
+                "url": url,
+                "titulo": str(r.get("title") or "").strip(),
+                "contenido": contenido[:_MAX_FRAGMENTO],
+            }
+            completo = _INVISIBLES.sub("", str(r.get("raw_content") or "")).strip()
+            if profundo and completo:
+                pagina["texto"] = completo[:_MAX_TEXTO_COMPLETO]
+            salida.append(pagina)
     return salida
 
 

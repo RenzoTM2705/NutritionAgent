@@ -31,11 +31,25 @@ class ProveedorTimeout(ProveedorNoDisponible):
 class ProveedorHTTPError(ProveedorError):
     """El proveedor devolvió una respuesta HTTP no exitosa."""
 
-    def __init__(self, status_code: int, body: str, url: str) -> None:
-        super().__init__(f"HTTP {status_code} en {url}: {body[:300]}")
+    def __init__(
+        self, status_code: int, body: str, url: str, mensaje: str | None = None
+    ) -> None:
+        super().__init__(mensaje or f"HTTP {status_code} en {url}: {body[:300]}")
         self.status_code = status_code
         self.body = body
         self.url = url
+
+
+class ProveedorModeloDePago(ProveedorHTTPError):
+    """El modelo existe pero la clave (plan gratuito) no puede usarlo."""
+
+
+class ProveedorCuotaAgotada(ProveedorHTTPError):
+    """Se superó el límite de peticiones del plan (por minuto o por día)."""
+
+
+class ProveedorClaveInvalida(ProveedorHTTPError):
+    """El proveedor rechazó la API Key."""
 
 
 class ProveedorRespuestaError(ProveedorError):

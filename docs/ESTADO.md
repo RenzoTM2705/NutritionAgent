@@ -1,12 +1,12 @@
-# Estado de NutricionAgent
+# Estado de NutritionAgent
 
-Última actualización: 2026-12-12. `v0.2.0` (app de escritorio) publicada en GitHub Releases y fusionada en `main`. 508 pruebas pasan.
+Última actualización: 2026-12-16. `v0.3.0` (NutritionAgent: rediseño, chat con avatar y agente investigador) publicada. 556 pruebas pasan.
 
 ## Entorno
 
-- Proyecto: E:\Proyectos\NutricionAgent
-- Bóveda desarrollo: E:\Proyectos\NutricionAgent\data\vault
-- Bóveda ejecutable: %LOCALAPPDATA%\NutricionAgent\data\vault
+- Proyecto: E:\Proyectos\NutritionAgent
+- Bóveda desarrollo: E:\Proyectos\NutritionAgent\data\vault
+- Bóveda ejecutable: %LOCALAPPDATA%\NutritionAgent\data\vault
 - Backups: <data_dir>.parent\backups
 - Modelos Ollama: E:\Ollama\models (variable OLLAMA_MODELS)
 - Modelo activo: qwen3:4b-instruct-2507-q4_K_M (2.5 GB, Q4_K_M)
@@ -14,7 +14,7 @@
 - Ollama: 0.40.16
 - PyInstaller: 6.x
 - Inno Setup: 6.x
-- Node.js + npm para compilar `desktop/` (React + Vite + Tailwind)
+- Node.js + pnpm para compilar `desktop/` (React + Vite + Tailwind)
 
 ## Fases completadas
 
@@ -92,18 +92,18 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
   `requirements-dev.txt` con PyInstaller.
 - **10.2** — `app/config.py` adaptado a modo congelado:
   - Detecta `sys.frozen` y `sys._MEIPASS`.
-  - `data_dir`: `%LOCALAPPDATA%\NutricionAgent\data\vault` por defecto
-    en modo congelado. `NUTRICIONAGENT_DATA_DIR` sigue teniendo prioridad.
-  - `.env`: `%LOCALAPPDATA%\NutricionAgent\.env`, creado desde
+  - `data_dir`: `%LOCALAPPDATA%\NutritionAgent\data\vault` por defecto
+    en modo congelado. `NUTRITIONAGENT_DATA_DIR` sigue teniendo prioridad.
+  - `.env`: `%LOCALAPPDATA%\NutritionAgent\.env`, creado desde
     `.env.example` la primera vez.
   - `backup_root = data_dir.parent / "backups"`.
 - **10.3** — PyInstaller:
-  - `nutricionagent.spec` (onedir, sin UPX). Desde 0.2.0, con
-    `console=False` e icono `assets/nutricionagent.ico`.
+  - `nutritionagent.spec` (onedir, sin UPX). Desde 0.2.0, con
+    `console=False` e icono `assets/nutritionagent.ico`.
   - `run.py` como entry point.
-  - Ejecutable generado en `dist/NutricionAgent/`.
+  - Ejecutable generado en `dist/NutritionAgent/`.
   - Probado en local: arranca, asistente, perfil guardado en
-    `%LOCALAPPDATA%\NutricionAgent\data\vault\01-Perfil\perfil.md`,
+    `%LOCALAPPDATA%\NutritionAgent\data\vault\01-Perfil\perfil.md`,
     `.env` creado a partir de `.env.example`.
 - **10.4** — Inno Setup: `installer.iss`, instalador por usuario,
   accesos directos, aviso de Ollama, preservación de datos.
@@ -118,7 +118,7 @@ fijo. Cambiado a `data_dir.parent` para soportar bóvedas fuera del proyecto.
 ## Versión 0.2.0 — App de escritorio (publicada el 2026-12-12)
 
 Tag `v0.2.0` sobre `develop`, release en GitHub con
-`NutricionAgent-Setup-0.2.0.exe` (SHA256 en `docs/RELEASE.md`). Además de
+`NutritionAgent-Setup-0.2.0.exe` (SHA256 en `docs/RELEASE.md`). Además de
 lo de abajo incluye: formularios simples con id automático, búsqueda en
 USDA, Open Food Facts y web (Tavily), conversación persistente y memoria
 del asistente (últimos 6 turnos y botón «Registrar … hoy»).
@@ -130,8 +130,8 @@ del asistente (últimos 6 turnos y botón «Registrar … hoy»).
 - `app/providers/`: Ollama, API compatible con OpenAI (catálogo de
   proveedores detectados por la API Key) y modo solo memoria.
 - `app/security/credentials.py`: API Key en el llavero de Windows.
-- `app/settings_store.py`: ajustes en `%LOCALAPPDATA%\NutricionAgent\settings.json`.
-- Logo de `assets/nutricionagent.ico` en el `.exe`, el instalador, el
+- `app/settings_store.py`: ajustes en `%LOCALAPPDATA%\NutritionAgent\settings.json`.
+- Logo de `assets/nutritionagent.ico` en el `.exe`, el instalador, el
   favicon, la barra lateral y la pantalla de carga (`desktop/public/`).
 - `app/search/`: búsqueda de alimentos.
   - `usda.py`: USDA FoodData Central, con `DEMO_KEY` o la clave del
@@ -147,6 +147,35 @@ del asistente (últimos 6 turnos y botón «Registrar … hoy»).
     paralelo, da avisos por fuente y guarda una caché de 10 minutos.
   - `base.py`: tipos comunes.
 - Ajustes → Búsqueda (`desktop/src/views/AjustesBusqueda.jsx`).
+
+## Versión 0.3.0 — NutritionAgent, rediseño y agente investigador (2026-12-16)
+
+- **Renombrado** a NutritionAgent. `app/entorno.py` centraliza el nombre,
+  lee las variables `NUTRITIONAGENT_*` con respaldo en `NUTRICIONAGENT_*` y
+  copia (sin mover ni borrar) la carpeta `%LOCALAPPDATA%\NutricionAgent`.
+  `app/security/credentials.py` copia las claves del servicio de llavero
+  antiguo la primera vez que se leen. El instalador mantiene el AppId.
+- **Interfaz**: tres pestañas (Chat, Alimentación, Configuración), paleta
+  negro + verde neón (`DESIGN.md`), Inter + Nunito empaquetadas, tema
+  oscuro por defecto. Hoy y Registro pasan a `components/PanelDia.jsx` y
+  `components/Historial.jsx` (cajón). pnpm sustituye a npm.
+- **Avatar Lottie** generado por `tools/avatar/build_lottie.py` (7 estados);
+  recursos de marca con `tools/brand/build_assets.py`.
+- **Agente**: operaciones `investigar`, `buscar_receta_web` y `sugerir`
+  (`app/agent/investigacion.py`, `app/core/sugerencias.py`) y guardarraíl
+  de tema (`app/agent/tema.py` + reglas del prompt). Sugerencia proactiva
+  en el chat vacío (`sugerencia_proactiva`), desactivable.
+- **Proveedores**: claves de Google AI Studio (`AIza` y `AQ.`),
+  `app/providers/errores.py` distingue modelo de pago, cuota agotada,
+  clave rechazada y proveedor saturado; `verificar_modelo` prueba cada
+  modelo elegido en Configuración. Reintentos ante 502/503.
+- **Búsqueda profunda**: el agente usa Tavily avanzado con el texto
+  completo de cada página y, con Gemini, la herramienta URL Context
+  (`OpenAICompatibleClient.leer_urls`, API nativa de Gemini). Con la web
+  como única fuente activa, la búsqueda de alimentos la usa directamente.
+- **Desarrollo**: `tools/dev/bridge.py` expone la API por HTTP para
+  probar la interfaz en el navegador (`pnpm dev:bridge`).
+- 556 pruebas pasan.
 
 ### Auditoría de `develop` (2026-12-11)
 
@@ -170,15 +199,19 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - BMR: Mifflin-St Jeor. Factores de actividad 1.2 / 1.375 / 1.55 / 1.725.
 - Actividad del día > actividad habitual > nada. Si se usa la habitual,
   el balance es `PARCIAL` y se nota.
+- Las sugerencias de qué comer se calculan en Python con la bóveda; el
+  modelo no aporta cifras. En las respuestas investigadas, las cifras que
+  no aparecen en las páginas se avisan y las citas inválidas se quitan.
 - Todo vive en la bóveda. Desde 0.2.0, la única consulta externa es la
-  búsqueda de alimentos, y solo cuando el usuario la pide. Va primero a
+  búsqueda (alimentos y, desde 0.3.0, preguntas y recetas del agente), y
+  solo cuando el usuario la pide. Va primero a
   USDA FoodData Central y Open Food Facts; la web (Tavily) solo con petición
   expresa y clave propia (la IA es opcional). El resultado no se guarda hasta
   que el usuario elige una opción.
 - El modelo nunca escribe valores nutricionales de memoria. En la web los
   extrae de páginas reales, pero cada número tiene que aparecer en el texto
   de la página; la conversión a 100 g la hace la app.
-- Las claves de USDA y Tavily nunca caen a `NUTRICIONAGENT_API_KEY`, que es
+- Las claves de USDA y Tavily nunca caen a `NUTRITIONAGENT_API_KEY`, que es
   la clave de la IA.
 - El modelo nunca decide la fecha “porque sí”: si la incluye, es porque
   el usuario la mencionó; el bucle la valida con `parsear_fecha`.
@@ -196,7 +229,7 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
   `develop` y vuelven con `--no-ff` (o por pull request).
 - Commits en español, con un título corto (`tipo(ámbito): resumen`) y una
   descripción que explica el porqué.
-- Remoto: `origin` (GitHub, `RenzoTM2705/NutricionAgent`).
+- Remoto: `origin` (GitHub, `RenzoTM2705/NutritionAgent`).
 - `.agents/`, `.claude/`, `.codex/`, `.dsh/`, `.opencode/` y `PRODUCT.md`
   son de los asistentes de IA y están en `.gitignore`.
 
@@ -218,15 +251,16 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - **`test_balance_calculado` y `test_flujo_completo`** esperaban
   `CALCULADO` con actividad habitual. Actualizados a `PARCIAL`.
 
-## Ideas para la 0.3.0 (sin empezar)
+## Ideas para la 0.4.0 (sin empezar)
 
-- Hoy: un solo selector de alimentos con búsqueda al escribir.
+- Panel del día: un solo selector de alimentos con búsqueda al escribir.
 - Ofrecer unidades (unidad, porción) solo si el alimento tiene
   `peso_referencia_g`.
-- Quitar el botón «Columnas» y unir pestañas de Ajustes.
-- Botones de sugerencia en el asistente.
+- Completar desde el chat los ingredientes de una receta web que no
+  estaban guardados (buscarlos y guardarlos en un paso).
 - Tablas peruanas del INS/CENAN como fuente (revisar antes la licencia).
 - Lint pendiente: `B905` en `app/core/reports.py:44`.
+- URL Context también en la búsqueda de alimentos web (hoy solo el agente).
 
 ## Próximos pasos tras Fase 10
 
@@ -243,5 +277,5 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
   repositorio; la verificación se hace con `pytest`.
 - `data/` real del proyecto contiene el perfil del usuario y los datos
   que haya generado. No se versiona.
-- `%LOCALAPPDATA%\NutricionAgent\` contiene los datos del ejecutable.
+- `%LOCALAPPDATA%\NutritionAgent\` contiene los datos del ejecutable.
   No se versiona.

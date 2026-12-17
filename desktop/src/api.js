@@ -16,7 +16,7 @@ export function esperarApi(timeoutMs = 12000) {
         clearInterval(timer);
         reject(
           new Error(
-            "No se pudo conectar con el backend de NutricionAgent. " +
+            "No se pudo conectar con el backend de NutritionAgent. " +
               "Inicia la app con 'python -m app.desktop'.",
           ),
         );

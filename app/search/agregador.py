@@ -88,6 +88,10 @@ class BuscadorAlimentos:
         # habituales; con IA se leen además las páginas menos estructuradas.
         return bool(self._opciones().web and self._clave("tavily"))
 
+    def clave(self, servicio: str) -> Optional[str]:
+        """API Key de un servicio de búsqueda (None si no está configurada)."""
+        return self._clave(servicio)
+
     def web_con_ia(self) -> bool:
         return self._proveedor is not None
 
@@ -111,12 +115,16 @@ class BuscadorAlimentos:
         texto = " ".join((consulta or "").split())
         if not texto:
             raise BusquedaError("Escribe qué alimento quieres buscar.")
+        opciones = self._opciones()
+        # Con la web como única fuente activa no hace falta pedirla aparte:
+        # se busca en ella directamente.
+        if opciones.web and not opciones.usda and not opciones.open_food_facts:
+            web = True
         clave_cache = (texto.casefold(), bool(web))
         guardado = self._cache.get(clave_cache)
         if guardado and time.monotonic() - guardado[0] < _TTL_CACHE_S:
             return guardado[1]
 
-        opciones = self._opciones()
         resultado = ResultadoBusqueda(consulta=texto, web_disponible=self.web_disponible())
         tareas: dict[str, Callable[[], list[CandidatoAlimento]]] = {}
 

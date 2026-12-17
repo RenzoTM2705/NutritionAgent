@@ -604,10 +604,10 @@ def llavero(monkeypatch):
 def test_claves_de_busqueda_no_usan_la_clave_de_ia(monkeypatch, llavero):
     from app.security.credentials import leer_api_key
 
-    monkeypatch.setenv("NUTRICIONAGENT_API_KEY", "clave-de-la-ia")
+    monkeypatch.setenv("NUTRITIONAGENT_API_KEY", "clave-de-la-ia")
     assert leer_api_key("tavily") is None
     assert leer_api_key("usda") is None
-    monkeypatch.setenv("NUTRICIONAGENT_API_KEY_TAVILY", "tvly-entorno")
+    monkeypatch.setenv("NUTRITIONAGENT_API_KEY_TAVILY", "tvly-entorno")
     assert leer_api_key("tavily") == "tvly-entorno"
 
 
@@ -644,7 +644,7 @@ def test_api_opciones_y_claves_de_busqueda(api, llavero):
     assert estado["tavily_clave"] is False and estado["web_disponible"] is False
 
     _ok(api.guardar_clave_busqueda("tavily", "tvly-abc"))
-    assert ("NutricionAgent", "api_key:tavily") in llavero.datos
+    assert ("NutritionAgent", "api_key:tavily") in llavero.datos
     estado = _ok(api.estado_busqueda())
     assert estado["tavily_clave"] is True
     # Sin proveedor de IA («ninguno») la web funciona igual con el lector sin IA.
@@ -664,3 +664,22 @@ def test_api_guardar_ajustes_conserva_las_opciones_de_busqueda(api):
     actuales.pop("busqueda", None)
     _ok(api.guardar_ajustes({k: v for k, v in actuales.items() if k in ("proveedor", "tema")}))
     assert _ok(api.estado_busqueda())["opciones"]["usda"] is False
+
+
+def test_con_la_web_como_unica_fuente_se_busca_en_ella_sin_pedirlo():
+    res = _buscador(
+        opciones=lambda: OpcionesBusqueda(open_food_facts=False, usda=False, web=True),
+        clave=lambda s: "tvly-1" if s == "tavily" else None,
+    ).buscar("causa")
+    assert res.web_usada is True
+    assert [c.nombre for c in res.candidatos] == ["Web 1"]
+
+
+def test_tavily_profundo_trae_el_texto_completo():
+    sesion = _Sesion(
+        _Resp({"results": [{"title": "T", "url": "https://a.pe", "content": "trozo", "raw_content": "página entera"}]})
+    )
+    [r] = consultar_tavily("quinua", "tvly-1", profundo=True, session=sesion)
+    assert r["texto"] == "página entera"
+    cuerpo = sesion.llamadas[0][2]["json"]
+    assert cuerpo["search_depth"] == "advanced" and cuerpo["include_raw_content"] == "markdown"

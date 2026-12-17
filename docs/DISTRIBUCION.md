@@ -1,33 +1,33 @@
-# Distribución de NutricionAgent
+# Distribución de NutritionAgent
 
 Documento de decisiones para el empaquetado y la distribución en Windows.
 
 ## Resumen
 
-- Ejecutable sin consola generado con PyInstaller, en modo carpeta (`dist\NutricionAgent\`), con `nutricionagent.spec`.
+- Ejecutable sin consola generado con PyInstaller, en modo carpeta (`dist\NutritionAgent\`), con `nutritionagent.spec`.
 - Instalador con Inno Setup (`installer.iss`).
 - Publicación en GitHub Releases.
 - Ollama es una dependencia externa y opcional. El instalador ofrece descargarlo, con la opción desmarcada por defecto.
-- Los datos del usuario viven fuera del ejecutable, en `%LOCALAPPDATA%\NutricionAgent\`.
+- Los datos del usuario viven fuera del ejecutable, en `%LOCALAPPDATA%\NutritionAgent\`.
 - Sin firma de código en esta fase.
 
 ## Dentro del ejecutable
 
 - Código Python (`app/`).
-- Interfaz compilada (`app/web/dist`, generada con `npm run build` en `desktop/`), con el logo y el favicon de `desktop/public/`.
+- Interfaz compilada (`app/web/dist`, generada con `pnpm build` en `desktop/`), con el logo y el favicon de `desktop/public/`.
 - `.env.example` (plantilla, para crear `.env` la primera vez).
-- Icono `assets/nutricionagent.ico`. Lo usa el `.exe` y, a través de él, la ventana y la barra de tareas (pywebview toma el icono del ejecutable). El instalador lo usa con `SetupIconFile`.
+- Icono `assets/nutritionagent.ico`. Lo usa el `.exe` y, a través de él, la ventana y la barra de tareas (pywebview toma el icono del ejecutable). El instalador lo usa con `SetupIconFile`.
 - Metadatos de versión.
 
 ## Fuera del ejecutable
 
-- `data/vault/` del usuario: `%LOCALAPPDATA%\NutricionAgent\data\vault\`.
-- `data/backups/`: `%LOCALAPPDATA%\NutricionAgent\data\backups\`.
-- `.env`: `%LOCALAPPDATA%\NutricionAgent\.env`.
-- `settings.json`: `%LOCALAPPDATA%\NutricionAgent\settings.json`.
+- `data/vault/` del usuario: `%LOCALAPPDATA%\NutritionAgent\data\vault\`.
+- `data/backups/`: `%LOCALAPPDATA%\NutritionAgent\data\backups\`.
+- `.env`: `%LOCALAPPDATA%\NutritionAgent\.env`.
+- `settings.json`: `%LOCALAPPDATA%\NutritionAgent\settings.json`.
 - Ollama: instalación aparte, `https://ollama.com/download/windows`.
 - Modelos de IA: gestionados por Ollama (`OLLAMA_MODELS`).
-- Claves (Administrador de credenciales de Windows, servicio `NutricionAgent`):
+- Claves (Administrador de credenciales de Windows, servicio `NutritionAgent`):
   `api_key:openai_compatible` (IA remota), `api_key:usda` y `api_key:tavily`
   (búsqueda de alimentos).
 
@@ -64,26 +64,26 @@ En `app/config.py`:
 
 - `PROJECT_ROOT` = `sys._MEIPASS` si `getattr(sys, "frozen", False)`, si no, `Path(__file__).resolve().parents[1]`.
 - `data_dir`:
-  - Si `NUTRICIONAGENT_DATA_DIR` está definida, se usa esa.
-  - Si no, `%LOCALAPPDATA%\NutricionAgent\data\vault`.
+  - Si `NUTRITIONAGENT_DATA_DIR` está definida, se usa esa.
+  - Si no, `%LOCALAPPDATA%\NutritionAgent\data\vault`.
   - En desarrollo (no congelado, sin variable), `PROJECT_ROOT/data/vault` como hasta ahora.
 - `backup_root` = `data_dir.parent / "backups"`.
 - `.env`:
-  - Si existe `%LOCALAPPDATA%\NutricionAgent\.env`, se carga.
+  - Si existe `%LOCALAPPDATA%\NutritionAgent\.env`, se carga.
   - Si no, se carga `.env` en `PROJECT_ROOT` (modo desarrollo).
   - Si no existe ninguno, se usan valores por defecto.
-  - El instalador crea `%LOCALAPPDATA%\NutricionAgent\.env` a partir de `.env.example`.
+  - El instalador crea `%LOCALAPPDATA%\NutritionAgent\.env` a partir de `.env.example`.
 
 ## Detección de Ollama
 
 - En la app de escritorio, **Ajustes → Inteligencia artificial** prueba el proveedor (Ollama o API remota) y muestra si responde.
 - Si no hay proveedor disponible, se puede elegir **Solo memoria**: los registros y cálculos siguen funcionando sin asistente.
-- En la CLI (`NUTRICIONAGENT_CLI=1`), `app/setup/checks.py` comprueba Ollama y el asistente de configuración ofrece el modo solo memoria.
+- En la CLI (`NUTRITIONAGENT_CLI=1`), `app/setup/checks.py` comprueba Ollama y el asistente de configuración ofrece el modo solo memoria.
 - Al final, el instalador ofrece abrir la página de descarga de Ollama. El README lo explica.
 
 ## Preservación de datos
 
-- El instalador nunca borra `%LOCALAPPDATA%\NutricionAgent\`.
+- El instalador nunca borra `%LOCALAPPDATA%\NutritionAgent\`.
 - Al desinstalar, pregunta si borrar datos. Por defecto, no.
 - Las actualizaciones sobrescriben el ejecutable y los recursos, no los datos.
 
@@ -97,11 +97,11 @@ No entran en `requirements.txt` de runtime. Se documentan en `requirements-dev.t
 
 ## Estructura del instalador
 
-- Nombre: `NutricionAgent-Setup-<version>.exe`.
-- Instala en `%LOCALAPPDATA%\Programs\NutricionAgent\` (por usuario, sin admin).
+- Nombre: `NutritionAgent-Setup-<version>.exe`.
+- Instala en `%LOCALAPPDATA%\Programs\NutritionAgent\` (por usuario, sin admin).
 - Crea accesos directos en Menú Inicio y Escritorio (opcional).
-- Crea `%LOCALAPPDATA%\NutricionAgent\.env` a partir de `.env.example`.
-- Crea `%LOCALAPPDATA%\NutricionAgent\data\vault\` con la estructura mínima.
+- Crea `%LOCALAPPDATA%\NutritionAgent\.env` a partir de `.env.example`.
+- Crea `%LOCALAPPDATA%\NutritionAgent\data\vault\` con la estructura mínima.
 - Al desinstalar, ofrece borrar datos.
 
 ## Versionado
@@ -115,7 +115,7 @@ No entran en `requirements.txt` de runtime. Se documentan en `requirements-dev.t
 VM o usuario de Windows sin Python ni VS Code:
 
 1. Instalar el Setup.
-2. Abrir NutricionAgent desde el Menú Inicio.
+2. Abrir NutritionAgent desde el Menú Inicio.
 3. Comprobar que el logo aparece en el instalador, en el acceso directo, en la ventana y en la barra lateral.
 4. Completar el perfil en Ajustes y elegir un proveedor de IA (Ollama, API remota o solo memoria).
 5. Buscar un alimento en internet (por ejemplo, «palta») y guardar una opción

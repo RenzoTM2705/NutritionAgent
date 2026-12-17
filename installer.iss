@@ -1,13 +1,13 @@
-; Inno Setup script para NutricionAgent
+; Inno Setup script para NutritionAgent
 ; Build:
 ;   iscc installer.iss
-; Requiere: dist\NutricionAgent\ generado por PyInstaller.
+; Requiere: dist\NutritionAgent\ generado por PyInstaller.
 
-#define MyAppName "NutricionAgent"
-#define MyAppVersion "0.2.0"
-#define MyAppPublisher "NutricionAgent"
-#define MyAppURL "https://github.com/RenzoTM2705/NutricionAgent"
-#define MyAppExeName "NutricionAgent.exe"
+#define MyAppName "NutritionAgent"
+#define MyAppVersion "0.3.0"
+#define MyAppPublisher "NutritionAgent"
+#define MyAppURL "https://github.com/RenzoTM2705/NutritionAgent"
+#define MyAppExeName "NutritionAgent.exe"
 
 [Setup]
 AppId={{8D3B5C1E-9A2F-4B7D-8C1E-5F6A7B8C9D0E}}
@@ -21,13 +21,13 @@ DefaultDirName={localappdata}\Programs\{#MyAppName}
 DefaultGroupName={#MyAppName}
 DisableProgramGroupPage=yes
 OutputDir=dist
-OutputBaseFilename=NutricionAgent-Setup-{#MyAppVersion}
+OutputBaseFilename=NutritionAgent-Setup-{#MyAppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
 PrivilegesRequired=lowest
 ArchitecturesInstallIn64BitMode=x64compatible
-SetupIconFile=assets\nutricionagent.ico
+SetupIconFile=assets\nutritionagent.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 DisableDirPage=no
 UsePreviousAppDir=yes
@@ -39,7 +39,14 @@ Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
 Name: "desktopicon"; Description: "Crear un acceso directo en el escritorio"; GroupDescription: "Accesos directos:"; Flags: unchecked
 
 [Files]
-Source: "dist\NutricionAgent\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "dist\NutritionAgent\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
+
+; Restos de la versión 0.2.x, cuando la app se llamaba NutricionAgent. Al
+; mantener el mismo AppId, la actualización reutiliza la carpeta anterior.
+[InstallDelete]
+Type: files; Name: "{app}\NutricionAgent.exe"
+Type: filesandordirs; Name: "{autoprograms}\NutricionAgent"
+Type: files; Name: "{autodesktop}\NutricionAgent.lnk"
 
 [Icons]
 Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
@@ -58,7 +65,7 @@ var
 begin
   if CurStep = ssPostInstall then
   begin
-    ConfigDir := ExpandConstant('{localappdata}\NutricionAgent');
+    ConfigDir := ExpandConstant('{localappdata}\NutritionAgent');
     EnvFile := ConfigDir + '\.env';
     ExampleEnv := ExpandConstant('{app}\.env.example');
     VaultDir := ConfigDir + '\data\vault';
@@ -78,17 +85,23 @@ end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 var
-  ConfigDir: string;
+  ConfigDir, OldDir: string;
 begin
   if CurUninstallStep = usPostUninstall then
   begin
-    ConfigDir := ExpandConstant('{localappdata}\NutricionAgent');
+    ConfigDir := ExpandConstant('{localappdata}\NutritionAgent');
+    OldDir := ExpandConstant('{localappdata}\NutricionAgent');
+    if DirExists(OldDir) and not DirExists(ConfigDir) then
+      ConfigDir := OldDir;
     if DirExists(ConfigDir) then
     begin
-      if MsgBox('¿Quieres borrar también tus datos de NutricionAgent?' + #13#10 +
+      if MsgBox('¿Quieres borrar también tus datos de NutritionAgent?' + #13#10 +
                 '(' + ConfigDir + ')', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
       begin
         DelTree(ConfigDir, True, True, True);
+        // Copia de la 0.2.x que la app dejó intacta al migrar.
+        if DirExists(OldDir) then
+          DelTree(OldDir, True, True, True);
       end;
     end;
   end;

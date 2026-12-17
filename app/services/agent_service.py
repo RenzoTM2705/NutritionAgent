@@ -23,14 +23,17 @@ from app.agent.operations import (
     AgregarRecetaOp,
     AltaAlimentoOp,
     BuscarAlimentoOp,
+    BuscarRecetaWebOp,
     ConsultarAlimentosOp,
     ConsultarTotalesOp,
     EditarItemOp,
     EliminarItemOp,
+    InvestigarOp,
     ListarItemsOp,
     Operacion,
     RegistrarActividadOp,
     ResponderOp,
+    SugerirOp,
     parsear_fecha,
 )
 from app.agent.tools import (
@@ -53,8 +56,14 @@ from app.models.domain import (
     Receta,
     RegistroDiario,
 )
+from app.agent.investigacion import buscar_receta_web, investigar
+from app.agent.tema import MENSAJE_FUERA_DE_TEMA, fuera_de_tema
+from app.core.nutrition import calcular_receta
+from app.core.sugerencias import sugerir
+from app.models.domain import IngredienteReceta
 from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
 from app.search import BuscadorAlimentos, BusquedaError, ResultadoBusqueda
+from app.search.web import consultar_tavily
 from app.storage.vault import Vault
 
 
@@ -82,11 +91,14 @@ class AgentService:
         *,
         hoy: Callable[[], date] = date.today,
         buscador: BuscadorAlimentos | None = None,
+        buscar_web: Callable[..., list[dict[str, str]]] = consultar_tavily,
     ) -> None:
         self.vault = vault
         self.proveedor = proveedor
         self._hoy = hoy
         self.buscador = buscador or BuscadorAlimentos(proveedor=proveedor)
+        # Búsqueda web en bruto (Tavily) para investigar y leer recetas.
+        self._buscar_web = buscar_web
 
     def buscar_en_internet(
         self,
@@ -446,6 +458,17 @@ class AgentService:
         if isinstance(op, BuscarAlimentoOp):
             return self._buscar_en_internet(op)
 
+        if isinstance(op, InvestigarOp):
+            return self._investigar(op)
+
+        if isinstance(op, BuscarRecetaWebOp):
+            return self._buscar_receta_web(op)
+
+        if isinstance(op, SugerirOp):
+            fecha = parsear_fecha(op.fecha, hoy=hoy)
+            datos = self.sugerir(fecha, registro=self._registro_en(fecha, actual))
+            return Resultado(mensaje=datos.pop("mensaje"), datos=datos, operacion=op)
+
         return Resultado(
             mensaje=f"Operación no soportada: {type(op).__name__}.",
             operacion=op,
@@ -617,6 +640,115 @@ class AgentService:
             operacion=op,
             datos=datos,
         )
+
+    # --- investigación y sugerencias ---
+    def sugerir(
+        self, fecha: date | None = None, *, registro: RegistroDiario | None = None
+    ) -> dict[str, Any]:
+        """Qué comer para cuadrar el día (sin IA: todo sale de la bóveda)."""
+        reg = registro or self.registro(fecha)
+        try:
+            with self.vault.cache_lecturas():
+                return sugerir(self.vault, reg)
+        except NutritionError as exc:
+            return {
+                "mensaje": f"No pude calcular tus totales de hoy: {exc}",
+                "sugerencias": [],
+                "faltan": None,
+                "proactiva": False,
+            }
+
+    def _web_lista(self, op: Operacion, consulta: str) -> Resultado | None:
+        """Resultado que corta la búsqueda (fuera de tema o sin web), o None."""
+        if fuera_de_tema(consulta):
+            return Resultado(mensaje=MENSAJE_FUERA_DE_TEMA, operacion=op)
+        motivo = self.buscador.motivo_web_no_disponible()
+        if motivo:
+            return Resultado(mensaje=motivo, operacion=op, error="busqueda")
+        return None
+
+    def _investigar(self, op: InvestigarOp) -> Resultado:
+        corte = self._web_lista(op, op.pregunta)
+        if corte is not None:
+            return corte
+        try:
+            datos = investigar(
+                op.pregunta,
+                api_key=self.buscador.clave("tavily"),
+                proveedor=self.proveedor,
+                buscar=self._buscar_web,
+            )
+        except BusquedaError as exc:
+            return Resultado(mensaje=str(exc), operacion=op, error="busqueda")
+        return Resultado(
+            mensaje=datos.pop("respuesta"),
+            datos={**datos, "investigacion": True},
+            operacion=op,
+        )
+
+    def _buscar_receta_web(self, op: BuscarRecetaWebOp) -> Resultado:
+        corte = self._web_lista(op, f"receta {op.consulta}")
+        if corte is not None:
+            return corte
+        try:
+            datos = buscar_receta_web(
+                op.consulta,
+                api_key=self.buscador.clave("tavily"),
+                proveedor=self.proveedor,
+                alimentos=self.vault.read_alimentos(),
+                buscar=self._buscar_web,
+            )
+        except BusquedaError as exc:
+            return Resultado(mensaje=str(exc), operacion=op, error="busqueda")
+        receta = datos.get("receta")
+        if receta is None:
+            return Resultado(
+                mensaje=f"No encontré una receta clara de «{op.consulta}». Prueba con otro nombre.",
+                datos={"fuentes": datos["fuentes"], "avisos": datos["avisos"]},
+                operacion=op,
+            )
+        receta["kcal_porcion"] = self._kcal_porcion(receta)
+        guardables = sum(1 for g in receta["ingredientes"] if g["alimento_id"] and g["cantidad"])
+        lineas = [
+            f"Encontré **{receta['nombre']}** en {receta['fuente']} [1]. "
+            f"{guardables} de {len(receta['ingredientes'])} ingredientes ya están en tus alimentos."
+        ]
+        if receta["pasos"]:
+            lineas.append("")
+            lineas.extend(f"{i}. {paso}" for i, paso in enumerate(receta["pasos"], 1))
+        return Resultado(
+            mensaje="\n".join(lineas),
+            datos={"receta": receta, "fuentes": datos["fuentes"], "avisos": datos["avisos"]},
+            operacion=op,
+        )
+
+    def _kcal_porcion(self, receta: dict[str, Any]) -> float | None:
+        """Kcal por porción con los ingredientes que se pueden calcular.
+
+        Solo se da si todos los ingredientes están emparejados y con cantidad;
+        con una parte, la cifra engañaría.
+        """
+        ingredientes = receta["ingredientes"]
+        if not ingredientes or not all(g["alimento_id"] and g["cantidad"] for g in ingredientes):
+            return None
+        try:
+            calc = calcular_receta(
+                Receta(
+                    id="propuesta",
+                    nombre=receta["nombre"],
+                    ingredientes=[
+                        IngredienteReceta(
+                            alimento_id=g["alimento_id"], cantidad=g["cantidad"], unidad=g["unidad"]
+                        )
+                        for g in ingredientes
+                    ],
+                    rendimiento_porciones=receta["porciones"] or 1.0,
+                ),
+                self.vault,
+            )
+        except (NutritionError, ValueError):
+            return None
+        return calc.por_porcion.kcal
 
     def _alimento_desde_op(self, op: AltaAlimentoOp) -> Alimento:
         return op.a_alimento(a.id for a in self.vault.read_alimentos())

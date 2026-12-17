@@ -10,7 +10,7 @@ from app.config import OllamaSettings
 @pytest.fixture(autouse=True)
 def _aislar_ajustes(tmp_path, monkeypatch):
     """Cada prueba usa su propio directorio de ajustes, nunca el del usuario."""
-    monkeypatch.setenv("NUTRICIONAGENT_SETTINGS_DIR", str(tmp_path / "config"))
+    monkeypatch.setenv("NUTRITIONAGENT_SETTINGS_DIR", str(tmp_path / "config"))
     yield
 
 

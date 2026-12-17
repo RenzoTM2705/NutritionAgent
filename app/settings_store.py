@@ -1,13 +1,13 @@
 """Ajustes persistentes de la aplicación.
 
 Los ajustes de IA y de la interfaz se guardan en el directorio de datos
-de la aplicación del sistema (``%LOCALAPPDATA%\\NutricionAgent`` en
+de la aplicación del sistema (``%LOCALAPPDATA%\\NutritionAgent`` en
 Windows), nunca junto a la bóveda. Así mover o borrar la carpeta de datos
 no arrastra la configuración ni deja un ``settings.json`` dentro de una
 bóveda de Obsidian. La API Key no se guarda aquí: vive en el llavero del
 sistema (ver ``app.security.credentials``).
 
-``NUTRICIONAGENT_SETTINGS_DIR`` permite redirigir el directorio (lo usan
+``NUTRITIONAGENT_SETTINGS_DIR`` permite redirigir el directorio (lo usan
 las pruebas). Si existe un ``settings.json`` antiguo junto a la carpeta
 de datos, se migra en la primera lectura.
 
@@ -32,6 +32,7 @@ from app.config import (
     OpenAICompatSettings,
     Settings,
 )
+from app.entorno import NOMBRE_APP, getenv_app
 from app.storage.fs import atomic_write_text
 
 logger = logging.getLogger(__name__)
@@ -63,13 +64,15 @@ class AjustesApp(BaseModel):
     proveedor: Literal["ollama", "openai_compatible", "ninguno"] = "ollama"
     ollama: OllamaSettings = Field(default_factory=OllamaSettings)
     openai: OpenAICompatSettings = Field(default_factory=OpenAICompatSettings)
-    tema: Literal["sistema", "claro", "oscuro"] = "sistema"
+    tema: Literal["sistema", "claro", "oscuro"] = "oscuro"
     columnas_alimentos: list[str] = Field(
         default_factory=lambda: list(COLUMNAS_ALIMENTOS)
     )
     carpeta_datos: str | None = None
     aviso_privacidad_aceptado: bool = False
     busqueda: AjustesBusqueda = Field(default_factory=AjustesBusqueda)
+    # El chat propone qué comer al abrirse si falta buena parte del objetivo.
+    sugerencias_proactivas: bool = True
 
     def a_ai_settings(self) -> AISettings:
         return AISettings(
@@ -81,14 +84,14 @@ class AjustesApp(BaseModel):
 
 def _appdata_dir() -> Path:
     """Directorio de configuración de la app en el sistema."""
-    override = os.getenv("NUTRICIONAGENT_SETTINGS_DIR", "").strip()
+    override = getenv_app("SETTINGS_DIR").strip()
     if override:
         return Path(override).expanduser()
     if os.name == "nt":
         base = os.getenv("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
     else:
         base = os.getenv("XDG_CONFIG_HOME") or str(Path.home() / ".config")
-    return Path(base) / "NutricionAgent"
+    return Path(base) / NOMBRE_APP
 
 
 def _ruta_ajustes_antigua(settings: Settings) -> Path:

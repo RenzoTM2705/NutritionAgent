@@ -4,7 +4,7 @@ Abre una ventana nativa (WebView2 en Windows) que carga la SPA de React
 y se comunica con Python mediante ``window.pywebview.api``.
 
 Desarrollo:
-    NUTRICIONAGENT_WEB_URL=http://localhost:5173 python -m app.desktop
+    NUTRITIONAGENT_WEB_URL=http://localhost:5173 python -m app.desktop
 Producción:
     python -m app.desktop  (usa app/web/dist)
 """
@@ -16,18 +16,19 @@ import sys
 from pathlib import Path
 
 from app.bootstrap import construir_contexto
+from app.entorno import NOMBRE_APP, getenv_app
 from app.desktop_api import DesktopApi
 
 
 def _frontend() -> tuple[str, bool]:
-    dev_url = os.getenv("NUTRICIONAGENT_WEB_URL", "").strip()
+    dev_url = getenv_app("WEB_URL").strip()
     if dev_url:
         return dev_url, False
     dist = Path(__file__).resolve().parent / "web" / "dist" / "index.html"
     if not dist.exists():
         raise FileNotFoundError(
             "No se encontró el frontend compilado en app/web/dist. "
-            "Ejecuta 'npm install && npm run build' dentro de 'desktop/'."
+            "Ejecuta 'pnpm install && pnpm build' dentro de 'desktop/'."
         )
     return str(dist), True
 
@@ -36,7 +37,7 @@ def main() -> int:
     try:
         url, usar_servidor = _frontend()
     except FileNotFoundError as exc:
-        print(f"[NutricionAgent] {exc}", file=sys.stderr)
+        print(f"[{NOMBRE_APP}] {exc}", file=sys.stderr)
         return 1
 
     import webview
@@ -44,7 +45,7 @@ def main() -> int:
     ctx = construir_contexto()
     api = DesktopApi(ctx)
     webview.create_window(
-        "NutricionAgent",
+        NOMBRE_APP,
         url=url,
         js_api=api,
         width=1280,
@@ -53,7 +54,7 @@ def main() -> int:
     )
     try:
         webview.start(
-            debug=os.getenv("NUTRICIONAGENT_DEBUG", "") == "1",
+            debug=getenv_app("DEBUG") == "1",
             http_server=usar_servidor,
         )
     finally:

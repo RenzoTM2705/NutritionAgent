@@ -72,6 +72,15 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
         // Avisos por fuente y si se puede ampliar a la web.
         busqueda:
           resultado.operacion?.tipo === "buscar_alimento" ? resultado.datos : null,
+        // Investigación y recetas de la web: enlaces citados y avisos de
+        // verificación; sugerencias: frases listas para enviar.
+        fuentes: resultado.datos?.fuentes?.length ? resultado.datos.fuentes : null,
+        avisos:
+          resultado.operacion?.tipo !== "buscar_alimento" && resultado.datos?.avisos?.length
+            ? resultado.datos.avisos
+            : null,
+        receta: resultado.datos?.receta || null,
+        sugerencias: resultado.datos?.sugerencias?.length ? resultado.datos.sugerencias : null,
       });
       if (resultado.requiere_confirmacion && resultado.operacion) {
         setPendiente(resultado);
@@ -226,6 +235,48 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     [agregar, notify, onRefresh],
   );
 
+  // Guarda la receta que el agente encontró en la web. Solo con los
+  // ingredientes que ya están en Alimentación y tienen cantidad.
+  const guardarReceta = useCallback(
+    async (receta, clave) => {
+      const ingredientes = (receta.ingredientes || [])
+        .filter((g) => g.alimento_id && g.cantidad && g.unidad)
+        .map((g) => ({ alimento_id: g.alimento_id, cantidad: g.cantidad, unidad: g.unidad }));
+      if (!ingredientes.length) return;
+      setGuardandoClave(clave);
+      try {
+        const faltan = (receta.ingredientes || []).filter((g) => !(g.alimento_id && g.cantidad));
+        const notas = [
+          receta.url ? `Fuente: ${receta.url}` : null,
+          faltan.length ? `Sin guardar: ${faltan.map((g) => g.texto || g.nombre).join("; ")}` : null,
+          receta.pasos?.length ? receta.pasos.map((p, i) => `${i + 1}. ${p}`).join("\n") : null,
+        ]
+          .filter(Boolean)
+          .join("\n")
+          .slice(0, 1000);
+        const guardada = await call("guardar_receta", {
+          nombre: receta.nombre,
+          ingredientes,
+          rendimiento_porciones: receta.porciones || 1,
+          notas: notas || null,
+        });
+        setGuardados((g) => [...g, clave]);
+        agregar({
+          rol: "sistema",
+          texto: `Receta «${guardada.nombre}» guardada en Alimentación.`,
+          paraModelo: `El usuario guardó la receta «${guardada.nombre}» (id: ${guardada.id}).`,
+        });
+        onRefresh?.();
+        notify(`Receta «${guardada.nombre}» guardada`);
+      } catch (e) {
+        notify(e.message, "error");
+      } finally {
+        setGuardandoClave(null);
+      }
+    },
+    [agregar, notify, onRefresh],
+  );
+
   // Botón «Registrar 188 g hoy»: registra la cantidad que el usuario ya dijo,
   // sin volver a preguntarle ni pasar por el modelo.
   const registrarCantidad = useCallback(
@@ -288,6 +339,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     confirmar,
     cancelar,
     guardarCandidato,
+    guardarReceta,
     registrarCantidad,
     buscarEnWeb,
     limpiar,

@@ -1,6 +1,40 @@
 # Changelog
 
-Todas las versiones notables de NutricionAgent.
+Todas las versiones notables de NutritionAgent.
+
+## [0.3.0] - 2026-12-16
+
+### Cambiado
+
+- **Nuevo nombre: NutritionAgent** (antes NutricionAgent). Al actualizar, la app copia sola los datos, los ajustes y las claves del llavero de la instalación anterior; no borra nada de la carpeta antigua. Las variables de entorno `NUTRICIONAGENT_*` siguen funcionando como respaldo de las nuevas `NUTRITIONAGENT_*`. El instalador actualiza la versión 0.2.0 y quita sus accesos directos.
+- **Rediseño completo** con la identidad de la marca: negro y verde neón, tipografías Inter y Nunito incluidas en la app (sin CDN), tema oscuro por defecto y tema claro revisado.
+- **Tres pestañas**: Chat, Alimentación y Configuración.
+  - **Chat** es la pantalla principal, al estilo de los asistentes conversacionales, con el avatar animado del agente y el **resumen del día** en un panel lateral plegable (calorías, macros, balance y comidas, con editar y borrar). El historial y los reportes se abren desde ese panel.
+  - **Alimentación** reúne Alimentos y Recetas con lista y ficha: valores por 100 g y por unidad, reparto de macros, uso en recetas, desglose por ingrediente y botones para registrar o preguntar al agente.
+  - **Configuración** agrupa Perfil, Objetivos, Actividad, Inteligencia artificial, Búsqueda, Apariencia, Datos y Acerca de.
+- Nuevo logo, icono, favicon y pantalla de arranque con el banner.
+- La interfaz se compila con pnpm.
+
+### Añadido
+
+- **Avatar animado** (Lottie, vectorial y sin dependencias externas) que reacciona a la conversación: saluda, piensa, investiga, habla, celebra un registro y muestra los errores. Respeta «reducir movimiento».
+- **Preguntas de nutrición con fuentes** (operación `investigar`): el agente busca en la web, resume con citas numeradas y enlaza cada página. Se quitan las citas a fuentes inexistentes y se avisa de las cifras que no aparecen en las páginas consultadas.
+- **Recetas de la web** (operación `buscar_receta_web`): el agente propone la receta con sus ingredientes emparejados con tus alimentos guardados. Cantidades y porciones solo se aceptan si están escritas en la página. Se guarda solo si pulsas «Guardar receta».
+- **Sugerencias de qué comer** (operación `sugerir`), calculadas con tus objetivos, alimentos y recetas, sin IA ni internet. Al abrir el chat, si te falta más de una cuarta parte de las calorías del día, aparece una sugerencia; se desactiva en Configuración → Búsqueda.
+- **Google AI Studio (Gemini) con solo la clave**, incluidas las claves nuevas que empiezan por `AQ.`. La lista de modelos muestra solo los que sirven para conversar y el modelo por defecto es `gemini-flash-lite-latest`, gratuito y rápido.
+- **Aviso de modelo de pago**: al elegir un modelo, la app lo prueba y lo marca con ✓ o como **de pago** (Google: cuota gratuita 0; OpenRouter: sin créditos). También distingue una clave rechazada, el límite gratuito agotado y el proveedor saturado.
+- **Investigación más profunda**: búsqueda avanzada de Tavily con el texto completo de cada página (2 créditos por búsqueda) y, con Gemini, lectura de las páginas con la herramienta **URL Context**. Respuestas más completas, con las cifras comprobadas contra la página entera.
+- Con la web como **única fuente activa**, la búsqueda de alimentos la usa sin pedirlo aparte.
+- **Guardarraíl de tema**: el agente solo atiende alimentación, nutrición, recetas, actividad física y el uso de la app. Los temas ajenos se declinan sin usar la web.
+
+### Corregido
+
+- Al conectar una clave nueva se guardan a la vez la clave, la URL de su proveedor y el modelo. Antes, si fallaba la prueba del modelo, quedaba la clave nueva con la URL anterior y el chat respondía «rechazó la API Key».
+- Una clave no se prueba contra la URL guardada de otro proveedor: OpenRouter lista sus modelos sin pedir clave y daba por buena una clave ajena.
+- La prueba de un modelo deja margen a los modelos que razonan antes de responder, que antes daban una respuesta vacía.
+- Reintentos automáticos cuando el proveedor responde 502 o 503.
+- Los errores de USDA ya no muestran la dirección de la consulta, que incluía la API Key.
+- Las citas agrupadas («[1, 2]») se separan para que cada una enlace a su fuente.
 
 ## [0.2.0] - 2026-12-12
 
@@ -62,7 +96,7 @@ Todas las versiones notables de NutricionAgent.
 - Reportes diarios, semanales y mensuales en Markdown.
 - Bóveda Markdown compatible con Obsidian (opcional).
 - Ejecutable Windows (PyInstaller) e instalador (Inno Setup).
-- Datos del usuario en `%LOCALAPPDATA%\NutricionAgent\`, independientes del ejecutable.
+- Datos del usuario en `%LOCALAPPDATA%\NutritionAgent\`, independientes del ejecutable.
 
 ### Notas
 

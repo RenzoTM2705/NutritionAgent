@@ -1,17 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "../api.js";
 import { cx } from "../utils.js";
-import { Field, Icon, SectionHeader, Spinner, useConfirmar } from "../ui.jsx";
+import { Field, Icon, Spinner, useConfirmar } from "../ui.jsx";
 import AjustesBusqueda from "./AjustesBusqueda.jsx";
+import paquete from "../../package.json";
 
 const TABS = [
-  { id: "ia", label: "Inteligencia artificial", icon: "ajustes" },
-  { id: "busqueda", label: "Búsqueda", icon: "search" },
-  { id: "perfil", label: "Perfil", icon: "registro" },
-  { id: "objetivos", label: "Objetivos", icon: "balanza" },
-  { id: "actividad", label: "Actividad", icon: "fuego" },
-  { id: "datos", label: "Apariencia y datos", icon: "folder" },
+  { id: "perfil", label: "Perfil", icon: "usuario", grupo: "Tú" },
+  { id: "objetivos", label: "Objetivos", icon: "objetivo", grupo: "Tú" },
+  { id: "actividad", label: "Actividad", icon: "actividad", grupo: "Tú" },
+  { id: "ia", label: "Inteligencia artificial", icon: "cerebro", grupo: "Agente" },
+  { id: "busqueda", label: "Búsqueda en internet", icon: "mundo", grupo: "Agente" },
+  { id: "apariencia", label: "Apariencia", icon: "paleta", grupo: "App" },
+  { id: "datos", label: "Datos y reportes", icon: "datos", grupo: "App" },
+  { id: "acerca", label: "Acerca de", icon: "info", grupo: "App" },
 ];
+
+const BANNER = `${import.meta.env.BASE_URL}brand/banner.png`;
 
 const SEXOS = [
   { value: "no_especificado", label: "No especificado" },
@@ -83,8 +88,13 @@ export default function Ajustes({
   onSettingsSaved,
   tema,
   setTema,
+  seccion,
 }) {
-  const [tab, setTab] = useState("ia");
+  const [tab, setTab] = useState(seccion || "perfil");
+
+  useEffect(() => {
+    if (seccion) setTab(seccion);
+  }, [seccion]);
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState("");
@@ -96,6 +106,9 @@ export default function Ajustes({
 
   const [apiKey, setApiKey] = useState("");
   const [modelos, setModelos] = useState([]);
+  // Resultado de probar cada modelo remoto: "ok", "pago", "cuota" o "error".
+  const [estadoModelos, setEstadoModelos] = useState({});
+  const [verificando, setVerificando] = useState(null);
   const [probando, setProbando] = useState(false);
   const [detectando, setDetectando] = useState(false);
   const [deteccion, setDeteccion] = useState(null);
@@ -227,7 +240,21 @@ export default function Ajustes({
     }
   };
 
-  const guardarIA = () => guardarConfigIA(cfg);
+  const guardarIA = async () => {
+    const guardado = await guardarConfigIA(cfg);
+    // Una clave pegada y conectada antes de aceptar el aviso se guarda ahora,
+    // junto con la URL de su proveedor.
+    const clave = apiKey.trim();
+    if (guardado && clave && cfg.proveedor === "openai_compatible") {
+      try {
+        await call("guardar_api_key", clave);
+        setApiKey("");
+        setCfg((c) => ({ ...c, api_key_configurada: true }));
+      } catch (e) {
+        notify(e.message, "error");
+      }
+    }
+  };
 
   const guardarPerfil = async (e) => {
     e?.preventDefault?.();
@@ -302,6 +329,18 @@ export default function Ajustes({
     }
   };
 
+  const cambiarSugerencias = async () => {
+    const nuevo = cfg.sugerencias_proactivas === false;
+    setCfg((c) => ({ ...c, sugerencias_proactivas: nuevo }));
+    try {
+      await call("guardar_sugerencias_proactivas", nuevo);
+      notify(nuevo ? "Sugerencias activadas" : "Sugerencias desactivadas", "info");
+    } catch (e) {
+      setCfg((c) => ({ ...c, sugerencias_proactivas: !nuevo }));
+      notify(e.message, "error");
+    }
+  };
+
   const cambiarTema = async (nuevo) => {
     const anterior = tema;
     setTema(nuevo);
@@ -370,6 +409,9 @@ export default function Ajustes({
       const id = ++pruebaId.current;
       const estado = await call("probar_proveedor", overridesPrueba());
       if (id === pruebaId.current) setEstadoIA(estado);
+      if (estado.modelo && (estado.de_pago || estado.disponible)) {
+        setEstadoModelos((e) => ({ ...e, [estado.modelo]: estado.de_pago ? "pago" : "ok" }));
+      }
       if (estado.disponible) {
         notify(`Proveedor disponible (${estado.modelo})`);
       } else {
@@ -392,10 +434,29 @@ export default function Ajustes({
     }
   };
 
-  const elegirModelo = (modelo) => {
+  // En proveedores remotos se prueba el modelo al elegirlo: los de pago
+  // aparecen en la lista igual que los gratuitos y solo fallan al usarlos.
+  const elegirModelo = async (modelo) => {
     const grupo = cfg.proveedor === "ollama" ? "ollama" : "openai";
     setCampo(grupo, "model", modelo);
-    notify(`Modelo seleccionado: ${modelo}. Guarda los ajustes.`, "info");
+    if (grupo !== "openai") {
+      notify(`Modelo seleccionado: ${modelo}. Guarda los ajustes.`, "info");
+      return;
+    }
+    setVerificando(modelo);
+    try {
+      const r = await call("verificar_modelo", modelo, {
+        ...overridesPrueba(),
+        openai: { ...overridesPrueba().openai, model: modelo },
+      });
+      setEstadoModelos((e) => ({ ...e, [modelo]: r.ok ? "ok" : r.de_pago ? "pago" : r.cuota ? "cuota" : "error" }));
+      if (r.ok) notify(`«${modelo}» responde con tu clave. Guarda los ajustes.`);
+      else notify(r.error, "error");
+    } catch (e) {
+      notify(e.message, "error");
+    } finally {
+      setVerificando(null);
+    }
   };
 
   const conectar = async () => {
@@ -422,6 +483,7 @@ export default function Ajustes({
       };
       setCfg(nueva);
       setModelos(data.modelos || []);
+      setEstadoModelos({});
       setDeteccion(data);
       setEstadoIA({
         proveedor: "openai_compatible",
@@ -430,25 +492,43 @@ export default function Ajustes({
         error: null,
       });
 
-      if (clave) {
-        await call("guardar_api_key", clave);
-        setApiKey("");
-        setCfg((c) => ({ ...c, api_key_configurada: true }));
-      }
-
       const resumen = data.modelos?.length
         ? `${data.nombre} · ${data.modelos.length} modelos`
         : data.nombre;
-      if (data.aviso) notify(data.aviso, "info");
+
+      // La clave y la URL de su proveedor se guardan juntas: una clave de
+      // Google con la URL de OpenRouter guardada da 401 en el chat.
       if (!nueva.aviso_privacidad_aceptado) {
+        if (clave) setApiKey(clave);
         notify(
           `Conectado con ${resumen}. Acepta el aviso de privacidad y guarda.`,
           "info",
         );
         return;
       }
+      if (clave) {
+        await call("guardar_api_key", clave);
+        setApiKey("");
+        setCfg((c) => ({ ...c, api_key_configurada: true }));
+      }
       const guardado = await guardarConfigIA(nueva, { silencioso: true });
-      if (guardado) notify(`Conectado y guardado: ${resumen}`);
+      if (!guardado) return;
+      if (data.aviso) notify(data.aviso, "info");
+
+      // El modelo elegido automáticamente también puede ser de pago.
+      if (nueva.openai.model && data.modelos?.length) {
+        const v = await call("verificar_modelo", nueva.openai.model, {
+          proveedor: "openai_compatible",
+          openai: nueva.openai,
+        });
+        setEstadoModelos({ [nueva.openai.model]: v.ok ? "ok" : v.de_pago ? "pago" : v.cuota ? "cuota" : "error" });
+        if (!v.ok) {
+          setEstadoIA({ proveedor: "openai_compatible", modelo: nueva.openai.model, disponible: false, error: v.error });
+          notify(`Conectado y guardado: ${resumen}. Pero ${v.error} Elige otro modelo en la lista.`, "error");
+          return;
+        }
+      }
+      notify(`Conectado y guardado: ${resumen}`);
     } catch (e) {
       notify(e.message, "error");
     } finally {
@@ -472,8 +552,8 @@ export default function Ajustes({
     const ids = TABS.map((t) => t.id);
     const i = ids.indexOf(tab);
     let j = null;
-    if (e.key === "ArrowRight") j = (i + 1) % ids.length;
-    else if (e.key === "ArrowLeft") j = (i - 1 + ids.length) % ids.length;
+    if (e.key === "ArrowDown") j = (i + 1) % ids.length;
+    else if (e.key === "ArrowUp") j = (i - 1 + ids.length) % ids.length;
     else if (e.key === "Home") j = 0;
     else if (e.key === "End") j = ids.length - 1;
     if (j === null) return;
@@ -482,58 +562,77 @@ export default function Ajustes({
     document.getElementById(`tab-${ids[j]}`)?.focus();
   };
 
-  return (
-    <div className="space-y-4">
-      <SectionHeader
-        title="Ajustes"
-        subtitle="Configura el proveedor de IA, tus datos y la apariencia."
-      />
+  const grupos = [...new Set(TABS.map((t) => t.grupo))];
 
+  return (
+    <div className="h-full overflow-y-auto">
+    <div className="mx-auto grid max-w-6xl gap-8 px-6 pb-12 pt-6 md:grid-cols-[220px_1fr]">
+      <div>
+        <h1 className="font-display text-[28px] font-extrabold leading-tight text-slate-950 dark:text-white">
+          Configuración
+        </h1>
+        <div
+          className="mt-6 space-y-5 md:sticky md:top-6"
+          role="tablist"
+          aria-orientation="vertical"
+          aria-label="Secciones de configuración"
+        >
+          {grupos.map((g) => (
+            <div key={g} className="space-y-0.5">
+              <p className="px-3 pb-1 text-xs font-semibold text-slate-500 dark:text-slate-500">{g}</p>
+              {TABS.filter((t) => t.grupo === g).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  role="tab"
+                  id={`tab-${t.id}`}
+                  aria-selected={tab === t.id}
+                  aria-controls="panel-ajustes"
+                  tabIndex={tab === t.id ? 0 : -1}
+                  onKeyDown={moverTab}
+                  onClick={() => setTab(t.id)}
+                  className={cx(
+                    "flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60",
+                    tab === t.id
+                      ? "bg-white text-slate-950 shadow-card dark:bg-slate-900 dark:text-white dark:shadow-none"
+                      : "text-slate-600 hover:bg-slate-200/50 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-900/60 dark:hover:text-white",
+                  )}
+                >
+                  <Icon
+                    name={t.icon}
+                    size={17}
+                    className={tab === t.id ? "text-brand-600 dark:text-brand-300" : ""}
+                  />
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="min-w-0 md:pt-[52px]">
+      <h2 className="mb-4 font-display text-xl font-extrabold text-slate-900 dark:text-white">
+        {TABS.find((t) => t.id === tab)?.label}
+      </h2>
       {error ? (
-        <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
+        <div className="mb-4 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:bg-rose-500/10 dark:text-rose-200">
           {error}
         </div>
       ) : null}
 
       <div
-        className="flex flex-wrap gap-1.5 rounded-2xl border border-slate-200 bg-white p-1.5 dark:border-slate-800 dark:bg-slate-900"
-        role="tablist"
-        aria-label="Secciones de ajustes"
-      >
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            role="tab"
-            id={`tab-${t.id}`}
-            aria-selected={tab === t.id}
-            aria-controls="panel-ajustes"
-            tabIndex={tab === t.id ? 0 : -1}
-            onKeyDown={moverTab}
-            onClick={() => setTab(t.id)}
-            className={cx(
-              "flex items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
-              tab === t.id
-                ? "bg-brand-700 text-white"
-                : "text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
-            )}
-          >
-            <Icon name={t.icon} size={16} /> {t.label}
-          </button>
-        ))}
-      </div>
-
-      <div
         id="panel-ajustes"
         role="tabpanel"
         aria-labelledby={`tab-${tab}`}
-        tabIndex={0}
-        className="space-y-4 outline-none focus-visible:ring-2 focus-visible:ring-brand-500/40"
+        tabIndex={-1}
+        className="animate-fade-up space-y-4 outline-none"
+        key={tab}
       >
       {tab === "ia" ? (
         <div className="space-y-4">
-          <div className="card p-4">
-            <p className="mb-3 text-sm font-bold text-slate-800 dark:text-white">
+          <div className="card p-5">
+            <p className="mb-3 font-display text-base font-extrabold text-slate-900 dark:text-white">
               Proveedor de IA
             </p>
             <div className="grid gap-3 sm:grid-cols-3">
@@ -546,7 +645,7 @@ export default function Ajustes({
                   className={cx(
                     "rounded-xl border p-3 text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
                     cfg.proveedor === clave
-                      ? "border-brand-500 bg-brand-50 dark:border-brand-600 dark:bg-brand-900/30"
+                      ? "border-brand-500 bg-brand-50 dark:border-brand-300/60 dark:bg-brand-300/10"
                       : "border-slate-200 hover:border-slate-300 dark:border-slate-700 dark:hover:border-slate-600",
                   )}
                 >
@@ -579,7 +678,7 @@ export default function Ajustes({
                     "text-xs font-semibold",
                     estadoIA.disponible
                       ? "text-brand-700 dark:text-brand-300"
-                      : "text-amber-600 dark:text-amber-300",
+                      : "text-red-600 dark:text-red-400",
                   )}
                 >
                   {estadoIA.disponible
@@ -591,8 +690,8 @@ export default function Ajustes({
           </div>
 
           {cfg.proveedor === "ollama" ? (
-            <div className="card p-4">
-              <p className="mb-3 text-sm font-bold text-slate-800 dark:text-white">
+            <div className="card p-5">
+              <p className="mb-3 font-display text-base font-extrabold text-slate-900 dark:text-white">
                 Ollama (local)
               </p>
               <div className="grid gap-3 sm:grid-cols-2">
@@ -653,7 +752,7 @@ export default function Ajustes({
           ) : null}
 
           {esRemoto ? (
-            <div className="card space-y-4 p-4">
+            <div className="card space-y-4 p-5">
               <div>
                 <p className="text-sm font-bold text-slate-800 dark:text-white">
                   Conéctalo con tu API Key
@@ -670,7 +769,7 @@ export default function Ajustes({
                   <>
                     <label
                       htmlFor="api-key"
-                      className="mb-2 block text-xs font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400"
+                      className="mb-2 block text-[13px] font-semibold text-slate-600 dark:text-slate-300"
                     >
                       API Key
                     </label>
@@ -865,7 +964,7 @@ export default function Ajustes({
           ) : null}
 
           {modelos.length > 0 ? (
-            <div className="card p-4">
+            <div className="card p-5">
               <div className="mb-2 flex items-center justify-between gap-2">
                 <p className="text-sm font-bold text-slate-800 dark:text-white">
                   Modelos detectados
@@ -875,20 +974,36 @@ export default function Ajustes({
                 </span>
               </div>
               <div className="flex max-h-36 flex-wrap gap-1.5 overflow-y-auto">
-                {modelos.slice(0, 60).map((m) => (
-                  <button
-                    key={m}
-                    onClick={() => elegirModelo(m)}
-                    className={cx(
-                      "rounded-full border px-2.5 py-1 text-xs font-semibold transition",
-                      m === modeloActual
-                        ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
-                        : "border-slate-200 text-slate-600 hover:border-brand-300 dark:border-slate-700 dark:text-slate-300",
-                    )}
-                  >
-                    {m}
-                  </button>
-                ))}
+                {modelos.slice(0, 60).map((m) => {
+                  const estadoM = estadoModelos[m];
+                  return (
+                    <button
+                      key={m}
+                      onClick={() => elegirModelo(m)}
+                      disabled={Boolean(verificando)}
+                      title={
+                        estadoM === "pago"
+                          ? "De pago: tu clave no tiene cuota gratuita para este modelo"
+                          : estadoM === "cuota"
+                            ? "Límite gratuito superado por ahora"
+                            : undefined
+                      }
+                      className={cx(
+                        "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-semibold transition disabled:cursor-wait",
+                        estadoM === "pago"
+                          ? "border-amber-300 text-amber-800 dark:border-amber-500/50 dark:text-amber-200"
+                          : m === modeloActual
+                            ? "border-brand-500 bg-brand-50 text-brand-800 dark:border-brand-300/60 dark:bg-brand-300/10 dark:text-brand-200"
+                            : "border-slate-200 text-slate-600 hover:border-brand-300 dark:border-slate-700 dark:text-slate-300",
+                      )}
+                    >
+                      {verificando === m ? <Spinner className="!h-3 !w-3" /> : null}
+                      {m.replace(/^models\//, "")}
+                      {estadoM === "pago" ? <span className="text-[10px] uppercase">de pago</span> : null}
+                      {estadoM === "ok" ? <Icon name="check" size={12} /> : null}
+                    </button>
+                  );
+                })}
               </div>
               {modelos.length > 60 ? (
                 <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
@@ -908,10 +1023,43 @@ export default function Ajustes({
         </div>
       ) : null}
 
-      {tab === "busqueda" ? <AjustesBusqueda notify={notify} /> : null}
+      {tab === "busqueda" ? (
+        <div className="space-y-4">
+          <AjustesBusqueda notify={notify} />
+          <div className="card flex items-start justify-between gap-4 p-5">
+            <div>
+              <p className="font-display text-base font-extrabold text-slate-900 dark:text-white">
+                Sugerencias al abrir el chat
+              </p>
+              <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                Si te falta más de una cuarta parte de tus calorías del día, el agente propone qué comer con tus
+                alimentos y recetas. Se calcula en tu equipo, sin internet.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={cfg.sugerencias_proactivas !== false}
+              aria-label="Sugerencias al abrir el chat"
+              onClick={cambiarSugerencias}
+              className={cx(
+                "relative mt-1 h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
+                cfg.sugerencias_proactivas !== false ? "bg-brand-500 dark:bg-brand-300" : "bg-slate-300 dark:bg-slate-700",
+              )}
+            >
+              <span
+                className={cx(
+                  "absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all dark:bg-slate-950",
+                  cfg.sugerencias_proactivas !== false ? "left-[22px]" : "left-0.5",
+                )}
+              />
+            </button>
+          </div>
+        </div>
+      ) : null}
 
       {tab === "perfil" ? (
-        <form className="card space-y-4 p-4" onSubmit={guardarPerfil}>
+        <form className="card space-y-4 p-5" onSubmit={guardarPerfil}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Nombre">
               <input
@@ -1003,7 +1151,7 @@ export default function Ajustes({
       ) : null}
 
       {tab === "objetivos" ? (
-        <form className="card space-y-4 p-4" onSubmit={guardarObjetivos}>
+        <form className="card space-y-4 p-5" onSubmit={guardarObjetivos}>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Deja vacío lo que no quieras fijar. Las metas se usan como
             referencia en la pantalla Hoy.
@@ -1083,7 +1231,7 @@ export default function Ajustes({
       ) : null}
 
       {tab === "actividad" ? (
-        <form className="card space-y-4 p-4" onSubmit={guardarActividad}>
+        <form className="card space-y-4 p-5" onSubmit={guardarActividad}>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             Tu actividad habitual ayuda a estimar el gasto diario cuando un día
             no tiene actividad específica registrada.
@@ -1202,11 +1350,14 @@ export default function Ajustes({
         </form>
       ) : null}
 
-      {tab === "datos" ? (
+      {tab === "apariencia" ? (
         <div className="space-y-4">
-          <div className="card p-4">
-            <p className="mb-3 text-sm font-bold text-slate-800 dark:text-white">
-              Apariencia
+          <div className="card p-5">
+            <p className="mb-1 font-display text-base font-extrabold text-slate-900 dark:text-white">
+              Tema
+            </p>
+            <p className="mb-4 text-sm text-slate-500 dark:text-slate-400">
+              El tema oscuro es el de la marca; el claro es cómodo con mucha luz.
             </p>
             <div className="flex flex-wrap gap-2">
               {TEMAS.map((t) => (
@@ -1218,7 +1369,7 @@ export default function Ajustes({
                   className={cx(
                     "rounded-xl border px-3 py-2 text-sm font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
                     tema === t.value
-                      ? "border-brand-500 bg-brand-50 text-brand-700 dark:bg-brand-900/30 dark:text-brand-200"
+                      ? "border-brand-500 bg-brand-50 text-brand-800 dark:border-brand-300/60 dark:bg-brand-300/10 dark:text-brand-200"
                       : "border-slate-200 text-slate-600 hover:border-slate-300 dark:border-slate-700 dark:text-slate-300",
                   )}
                 >
@@ -1228,8 +1379,13 @@ export default function Ajustes({
             </div>
           </div>
 
-          <div className="card p-4">
-            <p className="mb-2 text-sm font-bold text-slate-800 dark:text-white">
+        </div>
+      ) : null}
+
+      {tab === "datos" ? (
+        <div className="space-y-4">
+          <div className="card p-5">
+            <p className="mb-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
               Carpeta de datos
             </p>
             <p className="break-all rounded-xl bg-slate-50 px-3 py-2 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
@@ -1253,8 +1409,8 @@ export default function Ajustes({
             </p>
           </div>
 
-          <div className="card p-4">
-            <p className="mb-2 text-sm font-bold text-slate-800 dark:text-white">
+          <div className="card p-5">
+            <p className="mb-2 font-display text-base font-extrabold text-slate-900 dark:text-white">
               Reportes
             </p>
             <div className="flex flex-wrap gap-2">
@@ -1282,7 +1438,28 @@ export default function Ajustes({
           </div>
         </div>
       ) : null}
+
+      {tab === "acerca" ? (
+        <div className="card overflow-hidden">
+          <div className="bg-slate-950 px-6 py-8">
+            <img src={BANNER} alt="NutritionAgent" width="700" height="263" className="mx-auto w-full max-w-md" />
+          </div>
+          <div className="space-y-3 p-5 text-sm text-slate-600 dark:text-slate-300">
+            <p>
+              <strong className="text-slate-900 dark:text-white">NutritionAgent {paquete.version}</strong>
+              {" · "}Tu agente de nutrición, local y privado.
+            </p>
+            <p>
+              Tus datos viven en tu equipo como Markdown. Los cálculos los hace la
+              app, no el modelo; el agente solo interpreta lo que le dices y busca
+              en internet cuando se lo pides.
+            </p>
+          </div>
+        </div>
+      ) : null}
       </div>
+      </div>
+    </div>
     </div>
   );
 }

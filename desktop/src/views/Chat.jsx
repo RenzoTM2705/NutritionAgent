@@ -1,208 +1,548 @@
-import { useEffect, useRef } from "react";
-import { cx } from "../utils.js";
-import {
-  Empty,
-  ErrorBox,
-  Icon,
-  ListaCandidatos,
-  PieBusqueda,
-  SectionHeader,
-  Spinner,
-  useConfirmar,
-} from "../ui.jsx";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { call } from "../api.js";
+import { cx, kcal, num } from "../utils.js";
+import { Icon, ListaCandidatos, PieBusqueda, Spinner, useConfirmar } from "../ui.jsx";
+import Avatar from "../components/Avatar.jsx";
+import Markdown from "../components/Markdown.jsx";
+import PanelDia from "../components/PanelDia.jsx";
+import Historial from "../components/Historial.jsx";
 
-const SUGERENCIAS = [
-  "Agregué 150 g de arroz blanco",
-  "¿Cuántas calorías llevo hoy?",
-  "Muéstrame el registro de hoy",
-  "Busca en internet las calorías de la quinua",
-  "Borré el último item",
-];
+const ICONO = `${import.meta.env.BASE_URL}brand/icono-128.png`;
+const CLAVE_PANEL = "nutritionagent.panelDia";
+
+// Mensajes que suelen terminar en una búsqueda en internet: el avatar y el
+// visor pasan a cian («investigando») mientras se espera la respuesta.
+const INVESTIGA = /\b(internet|web|busca|búscal|investiga|fuentes?|receta de|estudios?)\b/i;
+
+function saludo() {
+  const h = new Date().getHours();
+  if (h < 12) return "Buenos días";
+  if (h < 19) return "Buenas tardes";
+  return "Buenas noches";
+}
+
+function sugerencias() {
+  const h = new Date().getHours();
+  const comida =
+    h < 11
+      ? "Desayuné 2 huevos revueltos y una tostada integral"
+      : h < 16
+        ? "Almorcé 150 g de arroz con 120 g de pollo"
+        : "Cené una ensalada con 100 g de atún";
+  return [
+    { icon: "plus", texto: comida },
+    { icon: "objetivo", texto: "¿Qué me falta comer hoy para llegar a mis metas?" },
+    { icon: "mundo", texto: "Busca en internet si la quinua tiene gluten" },
+    { icon: "libro", texto: "Busca una receta de ceviche y propónmela" },
+  ];
+}
+
+function panelInicial() {
+  const guardado = window.localStorage?.getItem(CLAVE_PANEL);
+  if (guardado === "1") return true;
+  if (guardado === "0") return false;
+  return window.innerWidth >= 1180;
+}
 
 // La conversación vive en App (useConversacion): esta vista solo la pinta.
 // Así, cambiar de pestaña no corta la petición en curso ni borra el chat.
-export default function Chat({ conversacion }) {
+export default function Chat({ conversacion, proveedor, historialPedido, ...props }) {
   const {
     mensajes,
     texto,
     setTexto,
     enviando,
     pendiente,
-    error,
     guardados,
     guardandoClave,
     enviar,
     confirmar,
     cancelar,
     guardarCandidato,
+    guardarReceta,
     registrarCantidad,
     buscarEnWeb,
     limpiar,
   } = conversacion;
   const confirmarModal = useConfirmar();
   const fin = useRef(null);
+  const entrada = useRef(null);
+  const [panel, setPanel] = useState(panelInicial);
+  const [historial, setHistorial] = useState(false);
+  const [pulso, setPulso] = useState({ estado: "saludo", n: 0 });
+
+  const sinIA = proveedor?.proveedor === "ninguno";
+  const ultimoUsuario = useMemo(
+    () => [...mensajes].reverse().find((m) => m.rol === "user")?.texto || "",
+    [mensajes],
+  );
+  const investigando = enviando && INVESTIGA.test(ultimoUsuario);
+
+  // El avatar reacciona a la última respuesta: celebra un cambio guardado,
+  // «habla» al responder y muestra el error si algo falló.
+  const ultimo = mensajes[mensajes.length - 1];
+  useEffect(() => {
+    if (!ultimo || ultimo.rol === "user") return;
+    const estado = ultimo.error ? "error" : ultimo.cambio || ultimo.accion?.hecho ? "feliz" : "hablando";
+    setPulso((p) => ({ estado, n: p.n + 1 }));
+  }, [ultimo]);
 
   useEffect(() => {
+    if (pulso.estado !== "error") return undefined;
+    const t = setTimeout(() => setPulso((p) => ({ estado: "idle", n: p.n + 1 })), 4000);
+    return () => clearTimeout(t);
+  }, [pulso]);
+
+  useEffect(() => {
+    if (historialPedido) {
+      setPanel(true);
+      setHistorial(true);
+    }
+  }, [historialPedido]);
+
+  useEffect(() => {
+    // En la bienvenida no: el avatar y el saludo deben verse primero.
+    if (!mensajes.length && !enviando) return;
     fin.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [mensajes, pendiente, enviando]);
+
+  // Altura automática del compositor (hasta ~8 líneas).
+  useLayoutEffect(() => {
+    const el = entrada.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [texto]);
+
+  useEffect(() => {
+    if (!enviando) entrada.current?.focus();
+  }, [enviando]);
+
+  const alternarPanel = () => {
+    setPanel((v) => {
+      window.localStorage?.setItem(CLAVE_PANEL, v ? "0" : "1");
+      return !v;
+    });
+  };
 
   const pedirLimpieza = async () => {
     if (enviando) return;
     const ok = await confirmarModal({
-      titulo: "Limpiar conversación",
+      titulo: "Nueva conversación",
       mensaje:
-        "Se borrarán los mensajes de esta conversación. Tus registros y alimentos no cambian.",
-      accion: "Limpiar",
-      peligro: true,
+        "Se borrarán los mensajes de esta conversación. Tus registros, alimentos y recetas no cambian.",
+      accion: "Empezar de nuevo",
     });
-    if (ok) limpiar();
+    if (ok) {
+      limpiar();
+      setPulso((p) => ({ estado: "saludo", n: p.n + 1 }));
+    }
   };
 
+  const estadoAvatar = enviando ? (investigando ? "investigando" : "pensando") : pulso.estado;
+  const vacio = mensajes.length === 0;
+
   return (
-    <div className="flex h-[calc(100vh-10.5rem)] min-h-[360px] flex-col space-y-3">
-      <SectionHeader
-        title="Asistente"
-        subtitle="Habla en lenguaje natural. La conversación se mantiene aunque cambies de pestaña."
-        actions={
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={pedirLimpieza}
-            disabled={enviando || mensajes.length === 0}
-            title={
-              enviando
-                ? "Espera a que el asistente termine de responder"
-                : "Borrar los mensajes de esta conversación"
-            }
-          >
-            <Icon name="trash" size={16} /> Limpiar conversación
-          </button>
-        }
-      />
+    <div className="flex h-full min-h-0">
+      <section className="flex min-w-0 flex-1 flex-col" aria-label="Conversación">
+        <header className="flex h-14 shrink-0 items-center gap-3 px-5">
+          {!vacio ? (
+            <>
+              <Avatar key={`h-${pulso.n}`} estado={estadoAvatar} size={38} decorativo />
+              <div className="min-w-0">
+                <p className="font-display text-[15px] font-extrabold leading-tight text-slate-900 dark:text-white">
+                  NutritionAgent
+                </p>
+                <p className="text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
+                  {enviando
+                    ? investigando
+                      ? "Buscando en internet…"
+                      : "Pensando…"
+                    : sinIA
+                      ? "Modo solo memoria"
+                      : proveedor && !proveedor.disponible
+                        ? "IA sin conexión"
+                        : "Listo para ayudarte"}
+                </p>
+              </div>
+            </>
+          ) : null}
+          <div className="ml-auto flex items-center gap-1">
+            {!vacio ? (
+              <button
+                type="button"
+                className="btn-quiet !px-3 !py-1.5"
+                onClick={pedirLimpieza}
+                disabled={enviando}
+                title={enviando ? "Espera a que el agente termine" : "Borrar esta conversación"}
+              >
+                <Icon name="plus" size={16} /> Nueva conversación
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className={cx("btn-icon h-9 w-9", panel && "bg-slate-200/70 text-slate-900 dark:bg-slate-800 dark:text-white")}
+              onClick={alternarPanel}
+              aria-pressed={panel}
+              aria-label={panel ? "Ocultar el resumen del día" : "Mostrar el resumen del día"}
+              title={panel ? "Ocultar el resumen del día" : "Mostrar el resumen del día"}
+            >
+              <Icon name="panel" size={18} />
+            </button>
+          </div>
+        </header>
 
-      {error ? <ErrorBox>{error}</ErrorBox> : null}
-
-      <div className="card flex min-h-0 flex-1 flex-col overflow-hidden">
         <div
-          className={cx(
-            "flex-1 space-y-3 overflow-y-auto p-4",
-            mensajes.length === 0 && "flex flex-col justify-center",
-          )}
+          className="min-h-0 flex-1 overflow-y-auto px-5"
           role="log"
           aria-live="polite"
-          aria-label="Conversación con el asistente"
+          aria-label="Mensajes"
         >
-          {mensajes.length === 0 ? (
-            <Empty icon="chat" title="¿Qué comiste hoy?">
-              Escribe o elige una sugerencia. Ejemplo: “agregué 150 g de arroz y
-              2 huevos”.
-            </Empty>
-          ) : (
-            mensajes.map((m) => (
-              <Burbuja
-                key={m.id}
-                mensaje={m}
-                onGuardar={guardarCandidato}
-                guardados={guardados}
-                guardando={guardandoClave}
-                onBuscarWeb={buscarEnWeb}
-                onRegistrar={registrarCantidad}
+          <div className={cx("mx-auto w-full max-w-[760px]", vacio ? "flex min-h-full flex-col justify-center py-6" : "space-y-6 pb-6 pt-2")}>
+            {vacio ? (
+              <Bienvenida
+                estado={estadoAvatar}
+                pulso={pulso.n}
+                sinIA={sinIA}
+                onElegir={(t) => enviar(t)}
                 ocupado={enviando}
+                onConfigurar={() => props.onNavigate?.("configuracion", "ia")}
+                diaHoy={props.diaHoy}
+                refreshKey={props.refreshKey}
               />
-            ))
-          )}
+            ) : (
+              mensajes.map((m) => (
+                <Mensaje
+                  key={m.id}
+                  mensaje={m}
+                  onGuardar={guardarCandidato}
+                  onGuardarReceta={guardarReceta}
+                  guardados={guardados}
+                  guardando={guardandoClave}
+                  onBuscarWeb={buscarEnWeb}
+                  onRegistrar={registrarCantidad}
+                  onPreguntar={(t) => enviar(t)}
+                  ocupado={enviando}
+                />
+              ))
+            )}
 
-          {enviando ? (
-            <div className="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-              <Spinner className="text-brand-500" /> Pensando… puedes cambiar de
-              pestaña, la respuesta te esperará aquí.
-            </div>
-          ) : null}
-
-          {pendiente ? (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-3 dark:border-amber-900/60 dark:bg-amber-950/40">
-              <div className="flex items-start gap-2 text-sm text-amber-900 dark:text-amber-100">
-                <Icon name="alerta" size={18} className="mt-0.5 shrink-0" />
-                <p className="flex-1 font-medium">{pendiente.confirmacion}</p>
+            {enviando ? (
+              <div className="flex items-center gap-3 text-sm text-slate-500 dark:text-slate-400">
+                <img src={ICONO} alt="" width="28" height="28" className="h-7 w-7" />
+                <span className="flex items-center gap-2">
+                  {investigando ? "Buscando y contrastando fuentes" : "Pensando"}
+                  <span className="flex gap-1" aria-hidden="true">
+                    {[0, 1, 2].map((i) => (
+                      <span
+                        key={i}
+                        className={cx(
+                          "h-1.5 w-1.5 animate-pulse rounded-full",
+                          investigando ? "bg-visor-400" : "bg-brand-500 dark:bg-brand-300",
+                        )}
+                        style={{ animationDelay: `${i * 160}ms` }}
+                      />
+                    ))}
+                  </span>
+                </span>
               </div>
-              <div className="mt-3 flex justify-end gap-2">
-                <button type="button" className="btn-ghost" onClick={cancelar}>
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  className="btn-primary"
-                  onClick={confirmar}
-                  disabled={enviando}
-                >
-                  <Icon name="check" size={16} /> Confirmar
-                </button>
-              </div>
-            </div>
-          ) : null}
+            ) : null}
 
-          <div ref={fin} />
+            {pendiente ? (
+              <div className="ml-10 rounded-2xl bg-amber-50 p-4 dark:bg-amber-400/[0.07]">
+                <div className="flex items-start gap-2 text-sm text-amber-950 dark:text-amber-100">
+                  <Icon name="alerta" size={18} className="mt-0.5 shrink-0 text-amber-600 dark:text-amber-300" />
+                  <p className="flex-1 font-medium">{pendiente.confirmacion}</p>
+                </div>
+                <div className="mt-3 flex justify-end gap-2">
+                  <button type="button" className="btn-ghost" onClick={cancelar}>
+                    Cancelar
+                  </button>
+                  <button type="button" className="btn-primary" onClick={confirmar} disabled={enviando}>
+                    <Icon name="check" size={16} /> Confirmar
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            <div ref={fin} />
+          </div>
         </div>
 
-        <div className="border-t border-slate-100 p-3 dark:border-slate-800">
-          <div className="mb-2 flex flex-wrap gap-1.5">
-            {SUGERENCIAS.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => enviar(s)}
-                disabled={enviando}
-                className="rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-600 transition hover:border-brand-300 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50 disabled:opacity-50 dark:border-slate-700 dark:text-slate-300 dark:hover:border-brand-700 dark:hover:text-brand-300"
-              >
-                {s}
-              </button>
-            ))}
-          </div>
+        <div className="shrink-0 px-5 pb-4 pt-1">
           <form
-            className="flex items-end gap-2"
+            className="mx-auto w-full max-w-[760px]"
             onSubmit={(e) => {
               e.preventDefault();
               enviar();
             }}
           >
-            <textarea
-              className="input min-h-[42px] max-h-32 resize-y"
-              rows={1}
-              value={texto}
-              onChange={(e) => setTexto(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  enviar();
-                }
-              }}
-              placeholder="Escribe un mensaje… (Enter para enviar)"
-              aria-label="Mensaje para el asistente"
-              disabled={enviando}
-            />
-            <button
-              type="submit"
-              className="btn-primary h-[42px]"
-              disabled={enviando || !texto.trim()}
-              aria-label="Enviar mensaje"
+            <div
+              className={cx(
+                "relative flex items-end gap-2 rounded-[26px] bg-white p-2 pl-5 shadow-card ring-1 ring-slate-200 transition focus-within:ring-brand-500/60 dark:bg-slate-900 dark:shadow-none dark:ring-slate-800 dark:focus-within:shadow-visor dark:focus-within:ring-transparent",
+                enviando && "dark:shadow-none",
+              )}
             >
-              <Icon name="derecha" size={17} />
-            </button>
+              {enviando ? (
+                <span
+                  aria-hidden="true"
+                  className={cx(
+                    "pointer-events-none absolute inset-x-8 -top-px h-[2px] animate-visor-scan rounded-full bg-no-repeat",
+                    investigando
+                      ? "bg-[linear-gradient(90deg,transparent,#4FD8E3,transparent)]"
+                      : "bg-[linear-gradient(90deg,transparent,#6FF29A,transparent)]",
+                  )}
+                  style={{ backgroundSize: "40% 100%" }}
+                />
+              ) : null}
+              <textarea
+                ref={entrada}
+                className="max-h-[220px] min-h-[24px] flex-1 resize-none self-center bg-transparent py-1.5 text-[15px] leading-6 text-slate-900 outline-none placeholder:text-slate-400 disabled:opacity-60 dark:text-slate-100 dark:placeholder:text-slate-500"
+                rows={1}
+                value={texto}
+                onChange={(e) => setTexto(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    enviar();
+                  }
+                }}
+                placeholder={sinIA ? "El agente está desactivado (modo solo memoria)" : "Pregunta, registra o pide una receta…"}
+                aria-label="Mensaje para NutritionAgent"
+                disabled={enviando}
+              />
+              <button
+                type="submit"
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-300 text-slate-950 transition hover:bg-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:bg-slate-200 disabled:text-slate-400 dark:focus-visible:ring-offset-slate-900 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
+                disabled={enviando || !texto.trim()}
+                aria-label="Enviar mensaje"
+              >
+                {enviando ? <Spinner className="!h-4 !w-4" /> : <Icon name="enviar" size={19} />}
+              </button>
+            </div>
+            <p className="mt-2 text-center text-[11px] text-slate-500 dark:text-slate-500">
+              Enter envía · Mayús+Enter salto de línea · Revisa los valores antes de guardarlos.
+            </p>
           </form>
         </div>
+      </section>
+
+      {panel ? (
+        <aside
+          className="w-[340px] shrink-0 animate-slide-in bg-slate-200/40 dark:bg-[#0B100E]"
+          aria-label="Resumen del día"
+        >
+          <PanelDia {...props} onHistorial={() => setHistorial(true)} />
+        </aside>
+      ) : null}
+
+      <Historial
+        open={historial}
+        onClose={() => setHistorial(false)}
+        refreshKey={props.refreshKey}
+        setDiaHoy={props.setDiaHoy}
+      />
+    </div>
+  );
+}
+
+function Bienvenida({ estado, pulso, sinIA, onElegir, ocupado, onConfigurar, diaHoy, refreshKey }) {
+  const opciones = useMemo(sugerencias, []);
+  const proactiva = useSugerenciaProactiva(diaHoy, refreshKey, !sinIA);
+  return (
+    <div className="flex flex-col items-center text-center">
+      <Avatar key={`b-${pulso}`} estado={estado} size={176} />
+      <h1 className="mt-2 font-display text-[32px] font-extrabold leading-tight text-slate-950 dark:text-white">
+        {saludo()}. ¿Qué comiste hoy?
+      </h1>
+      <p className="mt-2 max-w-md text-[15px] text-slate-500 dark:text-slate-400">
+        Cuéntamelo y lo registro. También busco valores nutricionales, recetas y
+        respuestas con fuentes, solo sobre tu alimentación.
+      </p>
+      {sinIA ? (
+        <p className="mt-4 rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900 dark:bg-amber-400/[0.07] dark:text-amber-100">
+          Estás en modo solo memoria.{" "}
+          <button type="button" className="font-semibold underline underline-offset-2" onClick={onConfigurar}>
+            Conecta un proveedor de IA
+          </button>{" "}
+          para hablar con el agente.
+        </p>
+      ) : null}
+      {proactiva ? (
+        <div className="mt-7 w-full rounded-2xl bg-brand-50 px-4 py-3.5 text-left dark:bg-brand-300/[0.06]">
+          <div className="flex gap-3">
+            <Icon name="chispa" size={17} className="mt-1 shrink-0 text-brand-700 dark:text-brand-300" />
+            <div className="min-w-0 flex-1 text-sm">
+              <Markdown texto={proactiva.mensaje} />
+              {proactiva.sugerencias?.length ? (
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  {proactiva.sugerencias.map((s) => (
+                    <button
+                      key={s}
+                      type="button"
+                      onClick={() => onElegir(s)}
+                      disabled={ocupado}
+                      className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-brand-200"
+                    >
+                      {s}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+            </div>
+          </div>
+        </div>
+      ) : null}
+      <div className={cx("grid w-full gap-2 sm:grid-cols-2", proactiva ? "mt-3" : "mt-8")}>
+        {opciones.map((s) => (
+          <button
+            key={s.texto}
+            type="button"
+            onClick={() => onElegir(s.texto)}
+            disabled={ocupado || sinIA}
+            className="group flex items-start gap-3 rounded-2xl bg-white px-4 py-3 text-left text-sm text-slate-700 shadow-card transition hover:-translate-y-px hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-300 dark:shadow-none dark:hover:bg-slate-800/80 dark:hover:text-white"
+          >
+            <Icon
+              name={s.icon}
+              size={17}
+              className="mt-0.5 shrink-0 text-brand-600 transition group-hover:text-brand-700 dark:text-brand-300"
+            />
+            {s.texto}
+          </button>
+        ))}
       </div>
     </div>
   );
 }
 
-function Burbuja({ mensaje, onGuardar, guardados, guardando, onBuscarWeb, onRegistrar, ocupado }) {
+// Sugerencia de qué comer al abrir el chat (cálculo local, sin IA ni web).
+// Devuelve null si está desactivada en Configuración o no hace falta.
+function useSugerenciaProactiva(diaHoy, refreshKey, activa) {
+  const [datos, setDatos] = useState(null);
+  useEffect(() => {
+    if (!activa || !diaHoy) {
+      setDatos(null);
+      return undefined;
+    }
+    let vigente = true;
+    call("sugerencia_proactiva", diaHoy)
+      .then((d) => vigente && setDatos(d || null))
+      .catch(() => vigente && setDatos(null));
+    return () => {
+      vigente = false;
+    };
+  }, [activa, diaHoy, refreshKey]);
+  return datos;
+}
+
+function Avisos({ avisos }) {
+  return (
+    <ul className="mt-2.5 space-y-1">
+      {avisos.map((a) => (
+        <li key={a} className="flex items-start gap-1.5 text-xs text-amber-800 dark:text-amber-200/90">
+          <Icon name="alerta" size={13} className="mt-0.5 shrink-0" />
+          <span>{a}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Fuentes({ fuentes }) {
+  return (
+    <ol className="mt-3 flex flex-wrap gap-1.5">
+      {fuentes.map((f, i) => {
+        let host = f.url;
+        try {
+          host = new URL(f.url).hostname.replace(/^www\./, "");
+        } catch {
+          /* url no válida: se muestra tal cual */
+        }
+        return (
+          <li key={f.url}>
+            <a
+              href={f.url}
+              target="_blank"
+              rel="noreferrer"
+              title={f.titulo || f.url}
+              className="inline-flex max-w-[240px] items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 transition hover:bg-slate-200 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+            >
+              <span className="tabular font-semibold text-visor-700 dark:text-visor-300">{i + 1}</span>
+              <span className="truncate">{host}</span>
+            </a>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+const guardable = (g) => Boolean(g.alimento_id && g.cantidad && g.unidad);
+
+function RecetaPropuesta({ receta, guardada, onGuardar, ocupado }) {
+  return (
+    <div className="mt-3 rounded-2xl bg-slate-100/80 p-4 dark:bg-slate-900">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-display text-base font-extrabold text-slate-900 dark:text-white">{receta.nombre}</p>
+          <p className="tabular text-xs text-slate-500 dark:text-slate-400">
+            {receta.porciones ? `${num(receta.porciones, 0)} porciones` : "Porciones sin indicar"}
+            {receta.kcal_porcion != null ? ` · ${kcal(receta.kcal_porcion)} kcal por porción` : ""}
+          </p>
+        </div>
+        <button
+          type="button"
+          className={guardada ? "btn-ghost" : "btn-primary"}
+          onClick={onGuardar}
+          disabled={guardada || ocupado || !receta.ingredientes?.some(guardable)}
+        >
+          <Icon name={guardada ? "check" : "plus"} size={15} />
+          {guardada ? "Guardada" : "Guardar receta"}
+        </button>
+      </div>
+      <ul className="mt-3 space-y-1 text-sm">
+        {receta.ingredientes?.map((g, i) => (
+          <li key={i} className="flex items-baseline justify-between gap-3">
+            <span className={cx("min-w-0 truncate", guardable(g) ? "text-slate-700 dark:text-slate-200" : "text-slate-500 dark:text-slate-400")}>
+              {g.nombre}
+              {!g.alimento_id ? (
+                <span className="ml-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">sin datos guardados</span>
+              ) : !g.cantidad ? (
+                <span className="ml-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-300">sin cantidad</span>
+              ) : null}
+            </span>
+            <span className="tabular shrink-0 text-xs text-slate-500 dark:text-slate-400" title={g.texto || undefined}>
+              {g.cantidad != null
+                ? `${num(g.cantidad, 0)} ${g.unidad === "unidad" ? "ud." : g.unidad || ""}`
+                : g.texto || "—"}
+            </span>
+          </li>
+        ))}
+      </ul>
+      {receta.ingredientes?.some((g) => !guardable(g)) ? (
+        <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
+          Solo se guardan los ingredientes que ya tienes en Alimentación y con cantidad. Pide al agente que busque los demás.
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+function Mensaje({
+  mensaje,
+  onGuardar,
+  onGuardarReceta,
+  guardados,
+  guardando,
+  onBuscarWeb,
+  onRegistrar,
+  onPreguntar,
+  ocupado,
+}) {
   if (mensaje.rol === "sistema") {
     const accion = mensaje.accion;
     return (
-      <div className="flex flex-col items-center gap-1.5">
-        <p className="text-center text-xs text-slate-400 dark:text-slate-500">
-          {mensaje.texto}
-        </p>
+      <div className="flex flex-col items-center gap-2">
+        <p className="text-center text-xs text-slate-500 dark:text-slate-400">{mensaje.texto}</p>
         {accion ? (
           <button
             type="button"
@@ -219,28 +559,61 @@ function Burbuja({ mensaje, onGuardar, guardados, guardando, onBuscarWeb, onRegi
       </div>
     );
   }
-  const esUsuario = mensaje.rol === "user";
+
+  if (mensaje.rol === "user") {
+    return (
+      <div className="flex justify-end">
+        <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-slate-200/80 px-4 py-2.5 text-[15px] leading-6 text-slate-900 dark:bg-slate-800 dark:text-slate-100">
+          {mensaje.texto}
+        </p>
+      </div>
+    );
+  }
+
   return (
-    <div className={cx("flex", esUsuario ? "justify-end" : "justify-start")}>
-      <div
-        className={cx(
-          "rounded-2xl px-3.5 py-2 text-sm",
-          mensaje.candidatos ? "w-full max-w-2xl" : "max-w-[80%]",
-          esUsuario
-            ? "bg-brand-700 text-white"
-            : mensaje.error
-              ? "border border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-200"
-              : "border border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200",
+    <div className="flex gap-3">
+      <img src={ICONO} alt="" width="28" height="28" className="mt-0.5 h-7 w-7 shrink-0" />
+      <div className="min-w-0 flex-1">
+        {mensaje.error ? (
+          <p className="flex items-start gap-2 rounded-2xl bg-rose-50 px-4 py-3 text-sm text-rose-800 dark:bg-rose-500/10 dark:text-rose-200">
+            <Icon name="alerta" size={17} className="mt-0.5 shrink-0" />
+            <span className="whitespace-pre-wrap">{mensaje.texto}</span>
+          </p>
+        ) : (
+          <Markdown texto={mensaje.texto} />
         )}
-      >
-        <p className="whitespace-pre-wrap break-words">{mensaje.texto}</p>
         {mensaje.cambio ? (
-          <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-semibold opacity-80">
-            <Icon name="check" size={12} /> Registro actualizado
+          <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-2.5 py-1 text-xs font-semibold text-brand-800 dark:bg-brand-300/10 dark:text-brand-300">
+            <Icon name="check" size={13} /> Registro actualizado
           </span>
         ) : null}
+        {mensaje.avisos?.length ? <Avisos avisos={mensaje.avisos} /> : null}
+        {mensaje.fuentes?.length ? <Fuentes fuentes={mensaje.fuentes} /> : null}
+        {mensaje.receta ? (
+          <RecetaPropuesta
+            receta={mensaje.receta}
+            guardada={guardados.includes(`${mensaje.id}-receta`)}
+            ocupado={ocupado || guardando === `${mensaje.id}-receta`}
+            onGuardar={() => onGuardarReceta?.(mensaje.receta, `${mensaje.id}-receta`)}
+          />
+        ) : null}
+        {mensaje.sugerencias?.length ? (
+          <div className="mt-3 flex flex-wrap gap-1.5">
+            {mensaje.sugerencias.map((s) => (
+              <button
+                key={s}
+                type="button"
+                className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-brand-100 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-brand-300/10 dark:hover:text-brand-200"
+                onClick={() => onPreguntar(s)}
+                disabled={ocupado}
+              >
+                {s}
+              </button>
+            ))}
+          </div>
+        ) : null}
         {mensaje.candidatos ? (
-          <div className="mt-2.5">
+          <div className="mt-3">
             <ListaCandidatos
               candidatos={mensaje.candidatos}
               onElegir={(c, clave) => onGuardar(c, `${mensaje.id}-${clave}`, mensaje.busqueda)}
@@ -248,9 +621,7 @@ function Burbuja({ mensaje, onGuardar, guardados, guardando, onBuscarWeb, onRegi
                 .filter((g) => g.startsWith(`${mensaje.id}-`))
                 .map((g) => g.slice(`${mensaje.id}-`.length))}
               ocupado={
-                guardando?.startsWith(`${mensaje.id}-`)
-                  ? guardando.slice(`${mensaje.id}-`.length)
-                  : null
+                guardando?.startsWith(`${mensaje.id}-`) ? guardando.slice(`${mensaje.id}-`.length) : null
               }
             />
             <p className="mt-1.5 text-[11px] text-slate-500 dark:text-slate-400">
@@ -262,11 +633,7 @@ function Burbuja({ mensaje, onGuardar, guardados, guardando, onBuscarWeb, onRegi
           <div className="mt-2.5">
             <PieBusqueda
               resultado={mensaje.busqueda}
-              onBuscarWeb={
-                ocupado
-                  ? undefined
-                  : () => onBuscarWeb(mensaje.busqueda.consulta, mensaje.busqueda)
-              }
+              onBuscarWeb={ocupado ? undefined : () => onBuscarWeb(mensaje.busqueda.consulta, mensaje.busqueda)}
             />
           </div>
         ) : null}

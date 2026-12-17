@@ -38,7 +38,12 @@ from app.models.domain import (
     Unidad,
     validar_unidad_base,
 )
-from app.providers.base import ProveedorError, nombre_de_modelo
+from app.providers.base import (
+    ProveedorCuotaAgotada,
+    ProveedorError,
+    ProveedorModeloDePago,
+    nombre_de_modelo,
+)
 from app.providers.catalog import detectar_proveedor
 from app.providers.factory import crear_proveedor
 from app.search import BusquedaError
@@ -532,6 +537,31 @@ class DesktopApi:
 
         return self._safe(accion)
 
+    def sugerencia_proactiva(self, fecha: str | None = None) -> dict[str, Any]:
+        """Sugerencia para el chat vacío, o None si está desactivada o no hace falta.
+
+        No usa la IA ni la web: es un cálculo con los datos del usuario.
+        """
+
+        def accion():
+            if not self._ctx.ajustes.sugerencias_proactivas:
+                return None
+            datos = self._ctx.servicio.sugerir(self._fecha(fecha))
+            return datos if datos.get("proactiva") else None
+
+        return self._safe(accion)
+
+    def guardar_sugerencias_proactivas(self, activas: bool) -> dict[str, Any]:
+        def accion():
+            ajustes = self._ctx.ajustes.model_copy(
+                update={"sugerencias_proactivas": bool(activas)}
+            )
+            guardar_ajustes_en_disco(self._ctx.settings, ajustes)
+            self._ctx.ajustes = ajustes
+            return {"sugerencias_proactivas": ajustes.sugerencias_proactivas}
+
+        return self._safe(accion)
+
     def confirmar(
         self, operacion: dict[str, Any], fecha: str | None = None
     ) -> dict[str, Any]:
@@ -602,6 +632,7 @@ class DesktopApi:
                 "columnas_alimentos": ajustes.columnas_alimentos,
                 "carpeta_datos": str(self._ctx.data_dir),
                 "aviso_privacidad_aceptado": ajustes.aviso_privacidad_aceptado,
+                "sugerencias_proactivas": ajustes.sugerencias_proactivas,
                 "keyring_disponible": keyring_disponible(),
                 "api_key_requerida": ajustes.openai.requiere_api_key,
                 "api_key_configurada": api_key_configurada(
@@ -618,6 +649,9 @@ class DesktopApi:
             # opciones de búsqueda volverían a sus valores por defecto.
             datos.setdefault(
                 "busqueda", self._ctx.ajustes.busqueda.model_dump(mode="json")
+            )
+            datos.setdefault(
+                "sugerencias_proactivas", self._ctx.ajustes.sugerencias_proactivas
             )
             ajustes = AjustesApp.model_validate(datos)
             self._ctx.guardar_ajustes(ajustes)
@@ -686,10 +720,18 @@ class DesktopApi:
                                 f"El modelo '{modelo}' no está disponible en "
                                 "el proveedor. Pulsa Conectar para detectarlo."
                             )
+                if disponible and ajustes.proveedor == "openai_compatible":
+                    # Listar modelos no basta: un modelo de pago aparece en la
+                    # lista y solo falla al usarlo. Una respuesta mínima lo aclara.
+                    proveedor.check_model(modelo or "", timeout_s=30.0)
                 if not disponible and error is None:
                     error = "El proveedor no responde."
             except ProveedorError as exc:
+                disponible = False
                 error = str(exc)
+                de_pago = isinstance(exc, ProveedorModeloDePago)
+            else:
+                de_pago = False
             finally:
                 proveedor.close()
             return {
@@ -697,7 +739,41 @@ class DesktopApi:
                 "modelo": modelo,
                 "disponible": disponible,
                 "error": error,
+                "de_pago": de_pago,
             }
+
+        return self._safe(accion)
+
+    def verificar_modelo(
+        self, modelo: str, overrides: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """Comprueba que un modelo remoto responde con la clave actual.
+
+        Hace una petición mínima (pocas palabras). Devuelve ``ok``,
+        ``de_pago`` (el plan gratuito no lo incluye), ``cuota`` (límite
+        superado, basta esperar) y ``error`` con el mensaje para el usuario.
+        """
+
+        def accion():
+            ajustes = self._ajustes_de_prueba(overrides)
+            proveedor = crear_proveedor(
+                ajustes, api_key=self._clave_de_prueba(overrides, ajustes)
+            )
+            if proveedor is None or ajustes.proveedor != "openai_compatible":
+                return {"modelo": modelo, "ok": True, "de_pago": False, "cuota": False, "error": None}
+            try:
+                proveedor.check_model(modelo, timeout_s=60.0)
+                return {"modelo": modelo, "ok": True, "de_pago": False, "cuota": False, "error": None}
+            except ProveedorError as exc:
+                return {
+                    "modelo": modelo,
+                    "ok": False,
+                    "de_pago": isinstance(exc, ProveedorModeloDePago),
+                    "cuota": isinstance(exc, ProveedorCuotaAgotada),
+                    "error": str(exc),
+                }
+            finally:
+                proveedor.close()
 
         return self._safe(accion)
 
