@@ -11,5 +11,7 @@ export default defineConfig({
   build: {
     outDir: "../app/web/dist",
     emptyOutDir: true,
+    // Lottie y las animaciones del avatar van en el bundle (app de escritorio).
+    chunkSizeWarningLimit: 1200,
   },
 });
