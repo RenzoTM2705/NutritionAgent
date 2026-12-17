@@ -76,7 +76,8 @@ def buscar_en_usda(
                 timeout=timeout_s,
             )
         except requests.RequestException as exc:
-            logger.warning("USDA no respondió (intento %s): %s", intento, exc)
+            # El texto de la excepción lleva la URL con la clave: no se registra.
+            logger.warning("USDA no respondió (intento %s): %s", intento, type(exc).__name__)
             if intento == 2:
                 raise BusquedaError("USDA no respondió. Revisa tu conexión.") from exc
             continue
@@ -93,11 +94,15 @@ def buscar_en_usda(
         raise BusquedaError("USDA: límite de consultas alcanzado; espera una hora.")
     if resp.status_code in (401, 403):
         raise BusquedaError("USDA rechazó la API Key. Revísala en Ajustes → Búsqueda.")
+    # Sin el texto de requests: incluye la URL, y en ella la API Key.
+    if resp.status_code >= 400:
+        raise BusquedaError(
+            f"USDA devolvió un error (HTTP {resp.status_code}). Vuelve a intentarlo más tarde."
+        )
     try:
-        resp.raise_for_status()
         alimentos = resp.json().get("foods") or []
-    except (requests.RequestException, ValueError) as exc:
-        raise BusquedaError(f"USDA devolvió un error: {exc}") from exc
+    except ValueError as exc:
+        raise BusquedaError("USDA devolvió una respuesta que no se pudo leer.") from exc
 
     # Primero los alimentos de referencia (crudos, cocidos) y después los
     # platos de encuestas (FNDDS: "avocado dressing"). sorted() es estable:

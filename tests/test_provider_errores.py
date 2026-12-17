@@ -158,3 +158,40 @@ def test_no_se_prueba_la_url_guardada_de_otro_proveedor():
     assert [u for _, u in urls_candidatas("clave-rara", base_url_actual="http://localhost:1234/v1")] == [
         "http://localhost:1234/v1"
     ]
+
+
+def test_reintenta_cuando_el_proveedor_esta_saturado():
+    from types import SimpleNamespace
+
+    from app.config import OpenAICompatSettings
+    from app.providers.openai_compat import OpenAICompatibleClient
+
+    respuestas = [
+        SimpleNamespace(ok=False, status_code=503, text='{"error":{"code":503}}'),
+        SimpleNamespace(ok=True, status_code=200, text="{}"),
+    ]
+    sesion = SimpleNamespace(request=lambda *a, **k: respuestas.pop(0))
+    cliente = OpenAICompatibleClient(
+        OpenAICompatSettings(base_url="https://ejemplo.test/v1", model="m", requiere_api_key=False),
+        session=sesion,
+    )
+    esperas = []
+    cliente._dormir = esperas.append
+    assert cliente._request("GET", "/models").status_code == 200
+    assert esperas == [1.5]
+
+
+def test_el_error_de_usda_no_muestra_la_clave():
+    from types import SimpleNamespace
+
+    import pytest
+
+    from app.search.base import BusquedaError
+    from app.search.usda import buscar_en_usda
+
+    resp = SimpleNamespace(status_code=400, json=lambda: {}, text="")
+    sesion = SimpleNamespace(get=lambda *a, **k: resp)
+    with pytest.raises(BusquedaError) as exc:
+        buscar_en_usda("egg", api_key="CLAVE-SECRETA-123", session=sesion)
+    assert "CLAVE-SECRETA-123" not in str(exc.value)
+    assert "HTTP 400" in str(exc.value)
