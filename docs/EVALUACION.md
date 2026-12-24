@@ -65,10 +65,36 @@ El intérprete pasa a la versión 3 (sal, minerales y código de barras). Mismo 
 - 3 casos nuevos (código de barras, sal en una etiqueta y sodio del día): 3 de 3.
 - Mediana: 0,8 s, 1 llamada a la IA y ~2350 tokens (antes ~2000 en la línea base).
 
+## Fase 3: estimación de comidas (2026-12-23)
+
+```powershell
+.venv\Scripts\python.exe tools/eval/evaluar.py --etapa estimacion   # sin red
+```
+
+24 mensajes sobre platos compuestos de USDA FNDDS. El motor los calcula por ingredientes; ningún plato de referencia está en la tabla de la app. Mismo modelo, prompt del intérprete en su versión 4.
+
+| Medida | Primera medición | Final |
+|---|---|---|
+| Ingredientes identificados | 16 de 24 (7 por un fallo del evaluador, 1 por cuota) | 24 de 24 |
+| Error mediano de kcal, con peso total | 28 % (12 casos) | 15 % (18 casos) |
+| Error mediano de sodio, con peso total | 14 % (12 casos) | 20 % (18 casos) |
+| Referencia dentro del rango, con peso | 6 de 12 | 15 de 18 |
+| Error mediano de kcal, sin peso | 52 % (4 casos) | 68 % (6 casos) |
+| Referencia dentro del rango, sin peso | 2 de 4 | 3 de 6 |
+
+Las dos columnas no miden los mismos casos, así que la mejora es orientativa.
+
+- **Objetivo desde ahora, con peso total:** error mediano de kcal ≤ 20 % y referencia dentro del rango en al menos el 80 %. `tests/test_estimacion.py` lo comprueba con las respuestas grabadas.
+- **Cambios que lo mejoraron:** contar el caldo en las sopas, respetar el peso total aunque falte un ingrediente, 7 alimentos nuevos en la tabla y un rango más amplio al repartir el peso (de ±25 % a ±40 %). Se decidieron mirando estos mismos casos: el resultado es algo optimista.
+- **Punto débil:** sin peso, el error es grande. «Una taza de arroz con frejoles» se calcula como una porción completa de cada cosa. La referencia es una taza de USDA y la app supone un plato servido, así que parte de la diferencia es de definición. Por eso la tarjeta muestra el rango y pregunta.
+- También fallan los platos donde un ingrediente se usa en poca cantidad (la leche de una tostada francesa se cuenta como un vaso).
+- Intención: 56 de 56, con 3 casos nuevos. `ambiguo-02` espera ahora una estimación, y `peruano-03` y `peruano-05` aceptan estimar o buscar.
+- Foto de etiqueta: una sola prueba real, con una etiqueta ficticia dibujada y nítida; los 8 valores salieron bien. No se ha medido con fotos reales, ni la identificación de platos por foto.
+
 ## Límites
 
 - Las reglas comprueban que haya citas válidas, fuentes del tema y cifras respaldadas. No juzgan si la conclusión es médicamente correcta.
 - El modelo no siempre contesta igual: un caso suelto puede cambiar entre pasadas.
 - Un mismo artículo publicado en dos sitios (por ejemplo, SciELO y Elsevier) puede contar como dos fuentes si la web le cambia el título.
 - 10 preguntas son pocas: sirven para detectar regresiones, no para dar un porcentaje de acierto general.
-- Identificación de alimentos, porciones y cálculo se medirán con el motor de estimación (Fase 3).
+- Las referencias de estimación son platos de Estados Unidos: no hay platos peruanos con valores fiables y libres para medirlos.

@@ -47,6 +47,7 @@ from app.agent.operations import (
     AltaAlimentoOp,
     BuscarAlimentoOp,
     BuscarRecetaWebOp,
+    EstimarComidaOp,
     ConsultarAlimentosOp,
     InvestigarOp,
     SugerirOp,
@@ -386,9 +387,9 @@ def _ejecutar_operacion(
         console.print(Panel(sugerir(vault, reg)["mensaje"], border_style="green"))
         return registro, False
 
-    if isinstance(op, (InvestigarOp, BuscarRecetaWebOp)):
+    if isinstance(op, (InvestigarOp, BuscarRecetaWebOp, EstimarComidaOp)):
         console.print(
-            "[yellow]Investigar y buscar recetas en internet está disponible "
+            "[yellow]Investigar, buscar recetas y estimar comidas está disponible "
             "en la app de escritorio.[/yellow]"
         )
         return registro, False

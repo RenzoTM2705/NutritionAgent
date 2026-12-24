@@ -29,6 +29,7 @@ from app.core.reports import (
     generar_reporte_mensual,
     generar_reporte_semanal,
 )
+from app.estimation.motor import MAX_INGREDIENTES, Ingrediente
 from app.models.domain import (
     ActividadHabitual,
     Alimento,
@@ -96,6 +97,25 @@ def _dump(obj: Any) -> Any:
     if isinstance(obj, dict):
         return {k: _dump(v) for k, v in obj.items()}
     return obj
+
+
+def _conservar_estimacion(anterior: Receta, nueva: Receta) -> Receta:
+    """El formulario no envía el origen ni los rangos; no deben perderse.
+
+    El rango solo sigue valiendo si la cantidad de ese ingrediente no cambió.
+    """
+    if anterior.origen is None:
+        return nueva
+    previos = {(i.alimento_id, i.cantidad, i.unidad): i for i in anterior.ingredientes}
+    return nueva.model_copy(
+        update={
+            "origen": nueva.origen or anterior.origen,
+            "confianza": nueva.confianza or anterior.confianza,
+            "ingredientes": [
+                previos.get((i.alimento_id, i.cantidad, i.unidad), i) for i in nueva.ingredientes
+            ],
+        }
+    )
 
 
 class DesktopApi:
@@ -561,12 +581,70 @@ class DesktopApi:
             receta = Receta.model_validate(datos)
             for i, existente in enumerate(actuales):
                 if existente.id == receta.id:
+                    receta = _conservar_estimacion(existente, receta)
                     actuales[i] = receta
                     break
             else:
                 actuales.append(receta)
             self._ctx.vault.write_recetas(actuales)
             return receta
+
+        return self._safe(accion)
+
+    # --- estimación de comidas ---
+    @staticmethod
+    def _ingredientes(lista: list[dict[str, Any]]) -> list[Ingrediente]:
+        if not isinstance(lista, list) or len(lista) > 2 * MAX_INGREDIENTES:
+            raise ValueError("La lista de ingredientes no es válida.")
+        return [Ingrediente.model_validate(i) for i in lista]
+
+    def leer_etiqueta(self, foto: str) -> dict[str, Any]:
+        """Lee una etiqueta. Ni la foto ni los valores se guardan aquí."""
+        return self._safe(lambda: self._ctx.servicio.leer_etiqueta(foto))
+
+    def estimar_foto(self, foto: str) -> dict[str, Any]:
+        return self._safe(
+            lambda: {"resultado": self._dump_resultado(self._ctx.servicio.estimar_foto(foto))}
+        )
+
+    def recalcular_estimacion(
+        self, plato: str, ingredientes: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Recalcula la tarjeta de estimación. No usa la IA ni guarda nada."""
+        return self._safe(
+            lambda: self._ctx.servicio.recalcular_estimacion(
+                plato, self._ingredientes(ingredientes)
+            )
+        )
+
+    def agregar_a_estimacion(
+        self, plato: str, ingredientes: list[dict[str, Any]], nombre: str
+    ) -> dict[str, Any]:
+        return self._safe(
+            lambda: self._ctx.servicio.agregar_a_estimacion(
+                plato, self._ingredientes(ingredientes), nombre
+            )
+        )
+
+    def guardar_estimacion(
+        self,
+        plato: str,
+        ingredientes: list[dict[str, Any]],
+        registrar: bool = False,
+        fecha: str | None = None,
+        etiqueta: str | None = None,
+    ) -> dict[str, Any]:
+        """El usuario confirmó la tarjeta: crea la receta y, si pidió, la registra."""
+
+        def accion():
+            resultado = self._ctx.servicio.guardar_estimacion(
+                plato,
+                self._ingredientes(ingredientes),
+                registrar=bool(registrar),
+                fecha=self._fecha(fecha),
+                etiqueta=etiqueta,
+            )
+            return {"resultado": self._dump_resultado(resultado)}
 
         return self._safe(accion)
 

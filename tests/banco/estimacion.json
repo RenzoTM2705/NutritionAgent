@@ -1,0 +1,293 @@
+{
+ "descripcion": "Platos compuestos con valores de referencia de USDA FNDDS (dominio público). El motor los calcula por ingredientes: ninguno está en porciones.json.",
+ "casos": [
+  {
+   "id": "arroz-chaufa",
+   "categoria": "con peso",
+   "mensaje": "almorcé 198 g de arroz chaufa de pollo",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708953: Rice, fried, with chicken",
+    "gramos": 198,
+    "kcal": 342.5,
+    "proteina_g": 14.4,
+    "sodio_mg": 710.8
+   }
+  },
+  {
+   "id": "tallarin-saltado",
+   "categoria": "con peso",
+   "mensaje": "comí 300 g de tallarín saltado de res",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708802: Lo mein, with beef",
+    "gramos": 300,
+    "kcal": 387.0,
+    "proteina_g": 29.2,
+    "sodio_mg": 1074.0
+   }
+  },
+  {
+   "id": "sopa-lentejas-carne",
+   "categoria": "con peso",
+   "mensaje": "cené 350 g de sopa de lentejas con carne",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2707463: Soup, lentil, with meat",
+    "gramos": 350,
+    "kcal": 273.0,
+    "proteina_g": 20.8,
+    "sodio_mg": 871.5
+   }
+  },
+  {
+   "id": "sopa-lentejas",
+   "categoria": "con peso",
+   "mensaje": "almorcé 300 g de sopa de lentejas",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2707462: Soup, lentil",
+    "gramos": 300,
+    "kcal": 180.0,
+    "proteina_g": 11.5,
+    "sodio_mg": 732.0
+   }
+  },
+  {
+   "id": "arroz-frejoles",
+   "categoria": "con peso",
+   "mensaje": "comí 300 g de arroz blanco con frejoles",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708990: Beans and white rice",
+    "gramos": 300,
+    "kcal": 492.0,
+    "proteina_g": 19.5,
+    "sodio_mg": 693.0
+   }
+  },
+  {
+   "id": "chaufa-camarones",
+   "categoria": "con peso",
+   "mensaje": "comí 250 g de arroz chaufa de camarones",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708956: Rice, fried, with shrimp",
+    "gramos": 250,
+    "kcal": 415.0,
+    "proteina_g": 16.7,
+    "sodio_mg": 810.0
+   }
+  },
+  {
+   "id": "sandwich-cerdo",
+   "categoria": "con peso",
+   "mensaje": "me comí un sándwich de cerdo con queso de 135 g",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2706978: Pork sandwich, with cheese",
+    "gramos": 135,
+    "kcal": 332.1,
+    "proteina_g": 24.4,
+    "sodio_mg": 669.6
+   }
+  },
+  {
+   "id": "res-arroz-verduras",
+   "categoria": "con peso",
+   "mensaje": "almorcé 300 g de carne de res con arroz y verduras, sin salsa",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2706616: Beef, rice, and vegetables including carrots, broccoli, and/or dark-green leafy; no sauce",
+    "gramos": 300,
+    "kcal": 447.0,
+    "proteina_g": 22.6,
+    "sodio_mg": 936.0
+   }
+  },
+  {
+   "id": "pollo-arroz-verduras",
+   "categoria": "con peso",
+   "mensaje": "almorcé 300 g de pollo con arroz y verduras, sin salsa",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2706691: Chicken or turkey, rice, and vegetables excluding carrots, broccoli, and dark-green leafy; no sauce",
+    "gramos": 300,
+    "kcal": 453.0,
+    "proteina_g": 20.6,
+    "sodio_mg": 1068.0
+   }
+  },
+  {
+   "id": "macarrones-queso",
+   "categoria": "con peso",
+   "mensaje": "comí 230 g de macarrones con queso",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708811: Macaroni or noodles with cheese",
+    "gramos": 230,
+    "kcal": 512.9,
+    "proteina_g": 20.0,
+    "sodio_mg": 823.4
+   }
+  },
+  {
+   "id": "lasana-carne",
+   "categoria": "con peso",
+   "mensaje": "cené 250 g de lasaña de carne",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708750: Lasagna with meat",
+    "gramos": 250,
+    "kcal": 347.5,
+    "proteina_g": 18.6,
+    "sodio_mg": 975.0
+   }
+  },
+  {
+   "id": "ensalada-papa",
+   "categoria": "con peso",
+   "mensaje": "comí 138 g de ensalada de papa con mayonesa",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2709543: Potato salad, made with mayonnaise",
+    "gramos": 138,
+    "kcal": 231.8,
+    "proteina_g": 2.1,
+    "sodio_mg": 247.0
+   }
+  },
+  {
+   "id": "tostada-francesa",
+   "categoria": "con peso",
+   "mensaje": "desayuné 130 g de tostadas francesas",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708335: French toast, plain",
+    "gramos": 130,
+    "kcal": 354.9,
+    "proteina_g": 13.5,
+    "sodio_mg": 392.6
+   }
+  },
+  {
+   "id": "arroz-leche",
+   "categoria": "con peso",
+   "mensaje": "comí 130 g de arroz con leche",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2705685: Pudding, rice",
+    "gramos": 130,
+    "kcal": 140.4,
+    "proteina_g": 4.2,
+    "sodio_mg": 126.1
+   }
+  },
+  {
+   "id": "sandwich-atun",
+   "categoria": "con peso",
+   "mensaje": "cené un sándwich de atún con mayonesa en pan blanco de 180 g",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2707034: Tuna salad sandwich on white",
+    "gramos": 180,
+    "kcal": 392.4,
+    "proteina_g": 17.7,
+    "sodio_mg": 772.2
+   }
+  },
+  {
+   "id": "tortilla-queso",
+   "categoria": "con peso",
+   "mensaje": "desayuné 130 g de tortilla de huevo con queso hecha con aceite",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2707208: Egg omelet or scrambled egg, with cheese, made with oil",
+    "gramos": 130,
+    "kcal": 275.6,
+    "proteina_g": 16.4,
+    "sodio_mg": 421.2
+   }
+  },
+  {
+   "id": "avena-leche",
+   "categoria": "con peso",
+   "mensaje": "desayuné 240 g de avena cocida en leche, sin grasa añadida",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708389: Oatmeal, instant, plain, made with milk, no added fat",
+    "gramos": 240,
+    "kcal": 266.4,
+    "proteina_g": 11.9,
+    "sodio_mg": 175.2
+   }
+  },
+  {
+   "id": "carne-pimiento",
+   "categoria": "con peso",
+   "mensaje": "comí 217 g de carne de res salteada con pimientos y cebolla",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2706747: Pepper steak",
+    "gramos": 217,
+    "kcal": 314.6,
+    "proteina_g": 25.8,
+    "sodio_mg": 529.5
+   }
+  },
+  {
+   "id": "porcion-chaufa",
+   "categoria": "sin peso",
+   "mensaje": "almorcé una taza de arroz chaufa de pollo",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708953: Rice, fried, with chicken",
+    "gramos": 198,
+    "kcal": 342.5,
+    "proteina_g": 14.4,
+    "sodio_mg": 710.8
+   }
+  },
+  {
+   "id": "porcion-frejoles",
+   "categoria": "sin peso",
+   "mensaje": "comí una taza de arroz con frejoles",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708990: Beans and white rice",
+    "gramos": 170,
+    "kcal": 278.8,
+    "proteina_g": 11.1,
+    "sodio_mg": 392.7
+   }
+  },
+  {
+   "id": "porcion-queso",
+   "categoria": "sin peso",
+   "mensaje": "cené un sándwich de queso a la plancha",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2705801: Grilled cheese sandwich, NFS",
+    "gramos": 116,
+    "kcal": 397.9,
+    "proteina_g": 12.8,
+    "sodio_mg": 953.5
+   }
+  },
+  {
+   "id": "porcion-lentejas",
+   "categoria": "sin peso",
+   "mensaje": "tomé un tazón de sopa de lentejas",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2707462: Soup, lentil",
+    "gramos": 255,
+    "kcal": 153.0,
+    "proteina_g": 9.7,
+    "sodio_mg": 622.2
+   }
+  },
+  {
+   "id": "porcion-mani",
+   "categoria": "sin peso",
+   "mensaje": "desayuné un sándwich de mantequilla de maní en pan blanco",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2707550: Peanut butter sandwich, with regular peanut butter, on white bread",
+    "gramos": 92,
+    "kcal": 351.4,
+    "proteina_g": 12.8,
+    "sodio_mg": 406.6
+   }
+  },
+  {
+   "id": "porcion-tostada",
+   "categoria": "sin peso",
+   "mensaje": "desayuné 2 tostadas francesas",
+   "referencia": {
+    "fuente": "USDA FNDDS, FDC 2708335: French toast, plain",
+    "gramos": 130,
+    "kcal": 354.9,
+    "proteina_g": 13.5,
+    "sodio_mg": 392.6
+   }
+  }
+ ]
+}

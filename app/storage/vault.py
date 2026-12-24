@@ -117,6 +117,10 @@ def _dump_items(items: Iterable[dict[str, Any]]) -> str:
 _DATOS_REPORTE_ENCABEZADO = "## Datos de la aplicación"
 _DATOS_REPORTE_FENCE = "```json"
 
+# Campos opcionales de las recetas; las versiones hasta la 0.3.0 no los leen.
+_CAMPOS_ESTIMACION = ("origen", "confianza")
+_CAMPOS_RANGO = ("cantidad_min", "cantidad_max")
+
 
 def _lineas_datos_reporte(modelo: Any) -> list[str]:
     """Bloque JSON que permite reconstruir el reporte sin parsear tablas."""
@@ -522,6 +526,10 @@ class Vault:
                 "rendimiento_porciones": r.rendimiento_porciones,
                 "notas": r.notas,
             }
+            # Solo con valor: así las recetas de siempre se escriben igual.
+            meta.update({
+                c: v for c in _CAMPOS_ESTIMACION if (v := getattr(r, c)) is not None
+            })
             block = frontmatter.dump(meta, "")
             inner = block.splitlines()
             inner = inner[1:-1] if inner and inner[0] == "---" else inner
@@ -539,6 +547,9 @@ class Vault:
                     "cantidad": ing.cantidad,
                     "unidad": ing.unidad.value,
                 }
+                ing_meta.update({
+                    c: v for c in _CAMPOS_RANGO if (v := getattr(ing, c)) is not None
+                })
                 block = frontmatter.dump(ing_meta, "")
                 inner = block.splitlines()
                 inner = inner[1:-1] if inner and inner[0] == "---" else inner
@@ -579,6 +590,7 @@ class Vault:
                     backup_file(
                         self.recetas_path, self.backup_root, self._root_for_backup
                     )
+                    self._copia_antes_de_estimaciones(lista)
                 body = self._dump_recetas_body(lista)
                 atomic_write_text(self.recetas_path, body)
             except Exception as exc:
@@ -588,6 +600,19 @@ class Vault:
             finally:
                 self._cache_recetas = None
         return self.recetas_path
+
+    def _copia_antes_de_estimaciones(self, lista: list[Receta]) -> None:
+        """Copia permanente del último archivo de recetas que abre la 0.3.0."""
+        def tiene(recetas: list[Receta]) -> bool:
+            return any(
+                getattr(r, c) is not None for r in recetas for c in _CAMPOS_ESTIMACION
+            )
+
+        destino = self.backup_root / "antes-de-estimaciones" / self.recetas_path.name
+        if destino.exists() or not tiene(lista) or tiene(self.read_recetas()):
+            return
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(self.recetas_path, destino)
 
     def add_receta(self, r: Receta) -> Path:
         with self.bloqueo_escritura(self.recetas_path):

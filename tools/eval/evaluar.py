@@ -2,6 +2,7 @@
 
     python tools/eval/evaluar.py                      # respuestas grabadas, sin red
     python tools/eval/evaluar.py --real --grabar      # llama al modelo y graba
+    python tools/eval/evaluar.py --etapa estimacion   # error frente a USDA
     python tools/eval/evaluar.py --real --etapa investigacion
 
 Con ``--real`` usa la IA remota configurada en la app (misma URL y misma clave,
@@ -18,7 +19,11 @@ Cada fallo se asigna a una etapa para saber qué arreglar:
 - redaccion: cifras que la fuente citada no contiene y no se avisan.
 - incertidumbre: respondió sobre algo inventado como si hubiera evidencia.
 
-Identificación y porción se medirán con el motor de estimación (Fase 3).
+- identificacion: algún ingrediente de la estimación quedó sin datos.
+
+La estimación compara las kcal con platos compuestos de USDA FNDDS y separa los
+mensajes con peso (error de ingredientes) de los que no lo dan (se suma el de
+porción). Usa solo la tabla de la app, sin buscar en internet.
 """
 
 from __future__ import annotations
@@ -168,7 +173,8 @@ def comparar(caso: dict[str, Any], op: Any) -> tuple[Optional[str], str]:
     if op.tipo not in caso["tipos"]:
         return "intencion", f"{op.tipo} en vez de {'/'.join(caso['tipos'])}"
     datos = op.model_dump(mode="json")
-    for campo, esperado in (caso.get("campos") or {}).items():
+    campos = {**(caso.get("campos") or {}), **caso.get("campos_por_tipo", {}).get(op.tipo, {})}
+    for campo, esperado in campos.items():
         contiene = campo.endswith("~")
         real = datos.get(campo.rstrip("~"))
         bien = esperado.lower() in str(real or "").lower() if contiene else real == esperado
@@ -194,6 +200,53 @@ def evaluar_intencion(proveedor: Any, casos: list[dict[str, Any]]) -> list[dict[
                 fallo, detalle = "proveedor", f"{type(exc).__name__}: {str(exc)[:160]}"
             filas.append(_fila(caso, proveedor, inicio, fallo, detalle))
     return filas
+
+
+def evaluar_estimacion(proveedor: Any, casos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    from app.estimation.motor import estimar
+    from app.services.agent_service import AgentService
+
+    filas = []
+    with tempfile.TemporaryDirectory() as tmp:
+        # Bóveda vacía: los alimentos de prueba solo tienen kcal.
+        vault = Vault(Path(tmp) / "vault", Path(tmp) / "backups", root_for_backup=Path(tmp))
+        (Path(tmp) / "vault").mkdir()
+        servicio = AgentService(vault, proveedor)
+        registro = RegistroDiario(fecha=date.today())
+        for caso in casos:
+            proveedor.empezar(caso["id"])
+            inicio = time.monotonic()
+            medidas: dict[str, Any] = {}
+            try:
+                op = servicio.interpretar(caso["mensaje"], registro=registro)
+                fallo, detalle = comparar({"tipos": ["estimar_comida"]}, op)
+                if fallo is None:
+                    op = servicio._solo_lo_dicho(op, caso["mensaje"], None)
+                    e = estimar(op.plato, op.ingredientes, [], total_g=op.total_g)
+                    medidas = medir_estimacion(caso["referencia"], e)
+                    if faltan := [i.nombre for i in e.ingredientes if not i.clave]:
+                        fallo, detalle = "identificacion", f"sin datos de {', '.join(faltan)}"
+            except Exception as exc:
+                fallo, detalle = "proveedor", f"{type(exc).__name__}: {str(exc)[:160]}"
+            filas.append(_fila(caso, proveedor, inicio, fallo, detalle, **medidas))
+    return filas
+
+
+def medir_estimacion(referencia: dict[str, Any], e: Any) -> dict[str, Any]:
+    """Diferencia con la referencia; un total incompleto se mide como «al menos»."""
+    bajo, alto = e.rango.get("kcal") or (0, 0)
+    medidas: dict[str, Any] = {
+        "dentro_del_rango": bajo <= referencia["kcal"] <= alto,
+        "confianza": e.confianza,
+        "ingredientes": [f"{i.alimento or i.nombre}: {i.cantidad or 0:.0f} {i.unidad}" for i in e.ingredientes],
+    }
+    for campo in ("kcal", "proteina_g", "sodio_mg"):
+        valor = e.total.get(campo)
+        if valor is None:
+            valor = e.al_menos.get(campo) or 0.0
+        medidas[f"estimado_{campo}"] = round(valor, 1)
+        medidas[f"error_{campo}"] = round((valor - referencia[campo]) / referencia[campo], 3)
+    return medidas
 
 
 def _fila(caso, proveedor, inicio, fallo, detalle, **extra) -> dict[str, Any]:
@@ -346,15 +399,33 @@ def resumen(etapa: str, filas: list[dict[str, Any]], modelo: str) -> str:
             f"académicas u oficiales {sum(f['academicas'] for f in con_fuentes) / total:.0%}"
         )
         lineas.append(f"- Llamadas externas: {sum(sum(f['externas'].values()) for f in filas)}")
+    medidos = [f for f in filas if "error_kcal" in f]
+    for cat in dict.fromkeys(f["categoria"] for f in medidos):
+        grupo = [f for f in medidos if f["categoria"] == cat]
+        errores = ", ".join(
+            f"{nombre} {statistics.median(abs(f[f'error_{campo}']) for f in grupo):.0%}"
+            for campo, nombre in (("kcal", "kcal"), ("proteina_g", "proteína"), ("sodio_mg", "sodio"))
+        )
+        lineas.append(
+            f"- Error absoluto mediano, {cat}: {errores}; sesgo de kcal "
+            f"{statistics.mean(f['error_kcal'] for f in grupo):+.0%}; referencia dentro del rango "
+            f"{sum(f['dentro_del_rango'] for f in grupo)}/{len(grupo)}"
+        )
+    if medidos:
+        lineas += ["", *(
+            f"- {f['id']}: {f['estimado_kcal']:.0f} kcal ({f['error_kcal']:+.0%}), sodio {f['error_sodio_mg']:+.0%}, "
+            f"confianza {f['confianza']} · {'; '.join(f['ingredientes'])}"
+            for f in medidos
+        )]
     lineas += ["", *(f"- `{f['id']}` ({f['fallo']}): {f['detalle']}" for f in filas if f["fallo"])]
     return "\n".join(lineas)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--etapa", choices=["intencion", "investigacion"], default="intencion")
+    ap.add_argument("--etapa", choices=["intencion", "investigacion", "estimacion"], default="intencion")
     ap.add_argument("--real", action="store_true", help="llama al modelo (gasta cuota)")
-    ap.add_argument("--grabar", action="store_true", help="guarda las respuestas de intención")
+    ap.add_argument("--grabar", action="store_true", help="guarda las respuestas del modelo")
     ap.add_argument("--caso", action="append", help="solo este id (repetible)")
     ap.add_argument("--pausa", type=float, default=4.2, help="segundos entre llamadas a la IA")
     ap.add_argument("--modelo", help="otro modelo del mismo proveedor")
@@ -365,7 +436,7 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8")
 
     casos = [c for c in cargar(args.etapa) if not args.caso or c["id"] in args.caso]
-    archivo = GRABACIONES / "intencion.json"
+    archivo = GRABACIONES / f"{args.etapa}.json"
     if args.real:
         real = crear_proveedor(cargar_ajustes(get_settings()))
         if real is None or not getattr(real, "api_key_configurada", False):
@@ -378,10 +449,12 @@ def main() -> int:
 
     if args.etapa == "intencion":
         filas = evaluar_intencion(proveedor, casos)
+    elif args.etapa == "estimacion":
+        filas = evaluar_estimacion(proveedor, casos)
     else:
         filas = evaluar_investigacion(proveedor, casos, args.modo)
     print(resumen(args.etapa, filas, proveedor.model))
-    if args.grabar and args.real and args.etapa == "intencion":
+    if args.grabar and args.real and args.etapa != "investigacion":
         previas = json.loads(archivo.read_text(encoding="utf-8"))["respuestas"] if archivo.exists() else {}
         previas.update({f["id"]: f["crudas"] for f in filas if f["crudas"]})
         GRABACIONES.mkdir(exist_ok=True)

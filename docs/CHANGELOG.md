@@ -13,7 +13,10 @@ Todas las versiones notables de NutritionAgent.
 - **Sodio, potasio, fósforo, fibra, azúcares y grasa saturada** en alimentos, recetas, panel del día, reportes y respuestas del agente. Si a alguna comida le falta el dato, se muestra «al menos 900 mg», nunca un total que parezca completo.
 - **Código de barras** escrito a mano, en el formulario o en el chat (Open Food Facts).
 - **Completar datos:** busca lo que le falta a un alimento guardado y añade solo lo que confirmes. No cambia los valores que ya tenías.
-- Banco de 63 casos y evaluador del agente (`tools/eval`, `docs/EVALUACION.md`).
+- **Estimación de comidas** en el chat: ingredientes, porciones habituales con fuente (USDA), rango, confianza y una sola pregunta. La tarjeta se edita y recalcula sin IA; al confirmar se guarda como receta estimada.
+- **Fotos** de etiquetas (valores para comprobar junto a la imagen) y de platos (solo identifica ingredientes), con modelos que admiten imágenes. No se guardan.
+- Tabla local de 156 alimentos comunes con medidas caseras, de USDA FoodData Central (dominio público).
+- Banco de 90 casos y evaluador del agente (`tools/eval`, `docs/EVALUACION.md`).
 
 ### Cambiado
 
@@ -25,6 +28,7 @@ Todas las versiones notables de NutritionAgent.
 ### Aviso
 
 - Un alimento guardado con alguno de los nutrientes nuevos **no se puede abrir con la 0.3.0**. Antes de escribir el primero, la app guarda una copia permanente en `backups/antes-de-nutrientes/`. Los alimentos sin esos datos se guardan igual que antes.
+- Lo mismo pasa con las **recetas estimadas**: tras guardar la primera, la 0.3.0 no abre el archivo de recetas. La copia queda en `backups/antes-de-estimaciones/`.
 
 ### Corregido
 

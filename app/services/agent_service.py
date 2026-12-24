@@ -28,6 +28,7 @@ from app.agent.operations import (
     ConsultarTotalesOp,
     EditarItemOp,
     EliminarItemOp,
+    EstimarComidaOp,
     InvestigarOp,
     ListarItemsOp,
     Operacion,
@@ -47,6 +48,17 @@ from app.agent.tools import (
 from app.core.cobertura import describir
 from app.core.errors import NutritionError
 from app.core.nutrition import calcular_balance, calcular_item
+from app.estimation.fotos import Etiqueta, identificar_plato, leer_etiqueta
+from app.estimation.guardar import preparar
+from app.estimation.motor import (
+    Estimacion,
+    Ingrediente,
+    IngredienteMencionado,
+    calcular,
+    cantidad_mencionada,
+    estimar,
+    solo_mencionadas,
+)
 from app.models.domain import (
     ActividadDia,
     ActividadHabitual,
@@ -63,7 +75,13 @@ from app.agent.tema import MENSAJE_FUERA_DE_TEMA, fuera_de_tema
 from app.core.nutrition import calcular_receta
 from app.core.sugerencias import sugerir
 from app.models.domain import IngredienteReceta
-from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
+from app.providers.base import (
+    ProveedorError,
+    ProveedorIA,
+    admite_imagenes,
+    es_local,
+    nombre_de_modelo,
+)
 from app.research.motor import LITERATURA, investigar
 from app.search import BuscadorAlimentos, BusquedaError, ResultadoBusqueda
 from app.search.web import consultar_tavily
@@ -261,6 +279,10 @@ class AgentService:
                 "error": "Sin proveedor de IA configurado (modo solo memoria).",
             }
         modelo = self.proveedor.model
+        extra = {
+            "admite_fotos": admite_imagenes(self.proveedor),
+            "es_local": es_local(self.proveedor),
+        }
         try:
             disponible = bool(self.proveedor.ping())
             error = None if disponible else "El proveedor no responde."
@@ -272,6 +294,7 @@ class AgentService:
             "modelo": modelo,
             "disponible": disponible,
             "error": error,
+            **extra,
         }
 
     def listar_modelos(self) -> list[str]:
@@ -327,6 +350,8 @@ class AgentService:
         if isinstance(op, InvestigarOp):
             # El modo es del usuario: se ignora el que haya puesto el modelo.
             op = op.model_copy(update={"modo": modo if modo in ("web", "profundo") else "auto"})
+        if isinstance(op, EstimarComidaOp):
+            op = self._solo_lo_dicho(op, mensaje, historial)
         return self.ejecutar(op, reg, confirmado=confirmado)
 
     def ejecutar(
@@ -487,6 +512,9 @@ class AgentService:
 
         if isinstance(op, BuscarAlimentoOp):
             return self._buscar_en_internet(op)
+
+        if isinstance(op, EstimarComidaOp):
+            return self._estimar(op)
 
         if isinstance(op, InvestigarOp):
             return self._investigar(op)
@@ -669,6 +697,127 @@ class AgentService:
             ),
             operacion=op,
             datos=datos,
+        )
+
+    # --- estimación de comidas ---
+    @staticmethod
+    def _solo_lo_dicho(
+        op: EstimarComidaOp, mensaje: str, historial: list[dict[str, Any]] | None
+    ) -> EstimarComidaOp:
+        """Descarta cantidades que el usuario no escribió."""
+        dicho = " ".join(
+            [
+                str(t.get("texto") or "")
+                for t in (historial if isinstance(historial, list) else [])
+                if isinstance(t, dict) and t.get("rol") == "usuario"
+            ]
+            + [mensaje]
+        )
+        return op.model_copy(
+            update={
+                "ingredientes": solo_mencionadas(op.ingredientes, dicho),
+                "total_g": op.total_g
+                if op.total_g and cantidad_mencionada(op.total_g, dicho)
+                else None,
+            }
+        )
+
+    def _estimar(self, op: EstimarComidaOp) -> Resultado:
+        estimacion = estimar(
+            op.plato,
+            op.ingredientes,
+            self.vault.read_alimentos(),
+            buscar=self.buscar_en_internet,
+            total_g=op.total_g,
+        )
+        return Resultado(
+            mensaje=self._texto_estimacion(estimacion),
+            operacion=op,
+            datos={
+                "estimacion": estimacion.model_dump(mode="json"),
+                "etiqueta": op.etiqueta,
+                "fecha": parsear_fecha(op.fecha, hoy=self.fecha_hoy()).isoformat()
+                if op.fecha
+                else None,
+            },
+        )
+
+    @staticmethod
+    def _texto_estimacion(e: Estimacion) -> str:
+        kcal = e.total.get("kcal")
+        if kcal is None:
+            minimo = e.al_menos.get("kcal")
+            if minimo is None:
+                return f"No tengo datos suficientes para estimar «{e.plato}»."
+            return f"«{e.plato}»: al menos {minimo:.0f} kcal; faltan datos de algún ingrediente."
+        bajo, alto = e.rango["kcal"]
+        if round(bajo) == round(alto):
+            return f"«{e.plato}»: {kcal:.0f} kcal con las cantidades que indicaste."
+        return f"«{e.plato}»: unas {kcal:.0f} kcal, entre {bajo:.0f} y {alto:.0f}."
+
+    def leer_etiqueta(self, foto: str) -> Etiqueta:
+        """Valores de una etiqueta, para que el usuario los compruebe."""
+        return leer_etiqueta(foto, self.proveedor)
+
+    def estimar_foto(self, foto: str) -> Resultado:
+        """Ingredientes de la foto de un plato; las porciones se preguntan."""
+        plato, ingredientes = identificar_plato(foto, self.proveedor)
+        return self._estimar(
+            EstimarComidaOp(tipo="estimar_comida", plato=plato, ingredientes=ingredientes)
+        )
+
+    def recalcular_estimacion(self, plato: str, ingredientes: list[Ingrediente]) -> Estimacion:
+        """Vuelve a calcular la tarjeta tras editarla. Sin IA ni red."""
+        return calcular(plato, ingredientes, self.vault.read_alimentos())
+
+    def agregar_a_estimacion(
+        self, plato: str, ingredientes: list[Ingrediente], nombre: str
+    ) -> Estimacion:
+        """Añade un ingrediente por su nombre, sin IA."""
+        alimentos = self.vault.read_alimentos()
+        nuevo = estimar(
+            plato,
+            [IngredienteMencionado(nombre=nombre.strip())],
+            alimentos,
+            buscar=self.buscar_en_internet,
+        )
+        return calcular(plato, [*ingredientes, *nuevo.ingredientes], alimentos)
+
+    def guardar_estimacion(
+        self,
+        plato: str,
+        ingredientes: list[Ingrediente],
+        *,
+        registrar: bool,
+        fecha: date | None = None,
+        etiqueta: str | None = None,
+    ) -> Resultado:
+        """Guarda la estimación confirmada como receta y, si se pide, la registra."""
+        alimentos = self.vault.read_alimentos()
+        estimacion = calcular(plato, ingredientes, alimentos)
+        nuevos, receta = preparar(
+            estimacion, alimentos, self.vault.read_recetas(), hoy=self.fecha_hoy()
+        )
+        if nuevos:
+            self.vault.write_alimentos([*alimentos, *nuevos])
+        self.vault.add_receta(receta)
+        datos = {
+            "receta": receta.model_dump(mode="json"),
+            "alimentos_nuevos": [a.nombre for a in nuevos],
+        }
+        if not registrar:
+            return Resultado(
+                mensaje=f"Receta «{receta.nombre}» guardada.", cambio=True, datos=datos
+            )
+        reg = agregar_item_receta(
+            self.registro(fecha), receta.id, 1.0, etiqueta=etiqueta, vault=self.vault
+        )
+        calc = listar_items(reg, self.vault)[-1]
+        aprox = f" (unas {calc['kcal']:.0f} kcal)" if calc["kcal"] is not None else ""
+        return self._guardar(
+            reg,
+            mensaje=f"Registrado: «{receta.nombre}»{aprox}.",
+            datos={**datos, "item": calc},
         )
 
     # --- investigación y sugerencias ---

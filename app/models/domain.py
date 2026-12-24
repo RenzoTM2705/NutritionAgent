@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from enum import Enum
-from typing import Any, Optional, Union
+from typing import Any, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -197,6 +197,9 @@ class IngredienteReceta(BaseModel):
     alimento_id: str
     cantidad: float = Field(gt=0.0, le=10000.0)
     unidad: Unidad = Unidad.G
+    # Rango de una cantidad estimada, en la misma unidad.
+    cantidad_min: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
+    cantidad_max: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
 
     @field_validator("alimento_id")
     @classmethod
@@ -212,6 +215,9 @@ class Receta(BaseModel):
     ingredientes: list[IngredienteReceta] = Field(default_factory=list)
     rendimiento_porciones: float = Field(default=1.0, gt=0.0, le=1000.0)
     notas: Optional[str] = Field(default=None, max_length=1000)
+    # «estimacion»: las cantidades se estimaron, no se pesaron.
+    origen: Optional[Literal["estimacion"]] = None
+    confianza: Optional[Literal["alta", "media", "baja"]] = None
 
     @field_validator("id")
     @classmethod
