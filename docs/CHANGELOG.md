@@ -15,7 +15,9 @@ Todas las versiones notables de NutritionAgent.
 - **Completar datos:** busca lo que le falta a un alimento guardado y añade solo lo que confirmes. No cambia los valores que ya tenías.
 - **Estimación de comidas** en el chat: ingredientes, porciones habituales con fuente (USDA), rango, confianza y una sola pregunta. La tarjeta se edita y recalcula sin IA; al confirmar se guarda como receta estimada.
 - **Fotos** de etiquetas (valores para comprobar junto a la imagen) y de platos (solo identifica ingredientes), con modelos que admiten imágenes. No se guardan.
-- Tabla local de 156 alimentos comunes con medidas caseras, de USDA FoodData Central (dominio público).
+- **Importar recetas** desde texto, enlace, foto, PDF o Word, en Alimentación → Recetas. Todo acaba en el mismo borrador editable: puedes cambiar alimentos, gramos, porciones y pasos. Las cantidades que no están escritas en el original se dejan en blanco, y nada se guarda hasta confirmarlo.
+- Las recetas guardan sus **pasos**, el enlace de origen y los ingredientes que **no se pudieron contar**. Si falta alguno, el total dice «al menos X». Los condimentos «al gusto» solo dejan incompletos los minerales.
+- Tabla local de 213 alimentos comunes con medidas caseras, de USDA FoodData Central (dominio público).
 - Banco de 90 casos y evaluador del agente (`tools/eval`, `docs/EVALUACION.md`).
 
 ### Cambiado
@@ -23,12 +25,14 @@ Todas las versiones notables de NutritionAgent.
 - **Privacidad:** con una IA remota ya no se envían el perfil ni los totales del día. Con un modelo en tu equipo, sí se usan.
 - Cada cifra se comprueba contra la fuente que cita su frase. Si no está en ninguna fuente, se quita la frase y se avisa.
 - Solo se enlazan las fuentes que la respuesta cita. Si no hay evidencia suficiente, no se enlazan páginas que no tratan la pregunta.
+- Al estimar una comida, los ingredientes sin datos quedan señalados en la receta guardada. Antes solo se anotaban y el total parecía completo.
+- Dependencia nueva: `pypdf`, para leer recetas en PDF.
 - El texto de las páginas va delimitado como datos, para que una página no pueda dar órdenes al modelo.
 
 ### Aviso
 
 - Un alimento guardado con alguno de los nutrientes nuevos **no se puede abrir con la 0.3.0**. Antes de escribir el primero, la app guarda una copia permanente en `backups/antes-de-nutrientes/`. Los alimentos sin esos datos se guardan igual que antes.
-- Lo mismo pasa con las **recetas estimadas**: tras guardar la primera, la 0.3.0 no abre el archivo de recetas. La copia queda en `backups/antes-de-estimaciones/`.
+- Lo mismo pasa con las **recetas estimadas, importadas o con pasos**: tras guardar la primera, la 0.3.0 no abre el archivo de recetas. La copia queda en `backups/antes-de-estimaciones/`.
 
 ### Corregido
 
