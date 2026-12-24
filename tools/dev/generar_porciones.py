@@ -46,9 +46,9 @@ TABLA = """
 2706038|Muslo de pollo guisado sin piel|muslo;muslo de pollo;encuentro;pollo guisado;entrepierna|cocido|unidad 1,1.5,3|unidad=1 small thigh/1 medium thigh/1 large thigh;taza=1 cup, cooked, diced
 2705933|Pollo asado con piel|pollo;presa de pollo;pollo cocido;pollo al horno;pollo a la brasa;pollo a la olla;pollo sancochado|cocido|taza 0.5,1,1.75|presa=1 piece;taza=1 cup, cooked, diced;tajada=1 slice
 2705975|Pechuga de pollo frita rebozada|pollo frito;pollo broaster;milanesa de pollo;pollo empanizado|cocido|unidad 0.5,1,1.5|unidad=1 small breast/1 medium breast/1 large breast;taza=1 cup, cooked, diced
-171077|Pechuga de pollo cruda|pechuga;pechuga de pollo;pollo|crudo|unidad 0.4,0.6,1|unidad=1.0 piece
+171077|Pechuga de pollo cruda|pechuga;pechuga de pollo|crudo|unidad 0.4,0.6,1|unidad=1.0 piece
 2705832|Bistec de res cocido|bistec;bistec de res;bife;churrasco;lomo;lomo de res;carne;carne de res;res;lomo fino|cocido|unidad 0.5,0.75,1.5|unidad=1 thin/1 regular/1 thick;taza=1 cup;trozo=1 piece/slice, any size
-168728|Carne de res cruda|carne;carne de res;res;lomo;bistec|crudo|libra 0.25,0.4,0.6|libra=1.0 lb
+168728|Carne de res cruda|carne;carne de res;res;lomo;lomo de res;lomo fino;bistec;bistec de res;bife;churrasco|crudo|libra 0.25,0.4,0.6|libra=1.0 lb
 2705849|Carne de res guisada|carne guisada;carne de guiso;asado de res;estofado de res;seco de res|cocido|taza 0.5,1,1.5|taza=1 cup
 2705854|Carne molida cocida|carne molida;carne picada|cocido|taza 0.35,0.65,1.25|taza=1 cup
 174036|Carne molida cruda|carne molida;carne picada|crudo|gramos 80,120,200|
@@ -67,10 +67,10 @@ TABLA = """
 2707158|Huevo frito|huevo frito;huevo a la inglesa|cocido|unidad 1,1,2|unidad=1 egg
 2707200|Huevos revueltos con aceite|huevo revuelto;huevos revueltos;tortilla de huevo;omelette;omelet|cocido|unidad 1,2,3|unidad=1 egg;taza=1 cup
 171287|Huevo crudo|huevo|crudo|unidad 1,1,2|unidad=1.0 medium/1.0 large/1.0 extra large
-2709388|Papa sancochada|papa;papas;patata;papa sancochada;papa cocida;papa hervida|cocido|unidad 0.5,1,2|unidad=1 small/1 medium/1 large;taza=1 cup
+2709388|Papa sancochada|papa amarilla;papa blanca;papa;papas;patata;papa sancochada;papa cocida;papa hervida|cocido|unidad 0.5,1,2|unidad=1 small/1 medium/1 large;taza=1 cup
 2709456|Papas fritas|papas fritas;papa frita;patatas fritas|cocido|taza 1,1.75,3|taza=1 cup;unidad=1 fry, NS as to shape
 2709492|Puré de papa|pure;pure de papa;pure de papas|cocido|taza 0.5,0.75,1.25|taza=1 cup
-170026|Papa cruda|papa;papas;patata|crudo|unidad 0.5,1,2|unidad=1.0 Potato small/1.0 Potato medium/1.0 Potato large
+170026|Papa cruda|papa amarilla;papa blanca;papa huayro;papa;papas;patata|crudo|unidad 0.5,1,2|unidad=1.0 Potato small/1.0 Potato medium/1.0 Potato large
 2709702|Camote sancochado|camote;batata;camote sancochado;boniato|cocido|unidad 0.35,0.75,1.25|unidad=1 small/1 medium/1 large
 2709564|Yuca cocida|yuca;mandioca|cocido|taza 0.35,0.75,1.25|taza=1 cup
 2709558|Plátano de freír cocido|platano sancochado;platano verde|cocido|unidad 0.35,0.5,1|unidad=1 whole;taza=1 cup;tajada=1 slice
@@ -89,7 +89,7 @@ TABLA = """
 2709789|Lechuga|lechuga|crudo|taza 0.5,1,2|taza=1 cup;hoja=1 leaf
 2709719|Tomate|tomate;tomates;jitomate|crudo|unidad 0.35,0.6,1.25|unidad=1 whole;taza=1 cup;tajada=1 slice
 2709721|Tomate cocido|tomate|cocido|unidad 0.25,0.5,1|unidad=1 whole;taza=1 cup
-2709795|Cebolla|cebolla;cebolla roja;cebollas;salsa criolla;sarsa criolla|crudo|taza 0.1,0.25,0.6|unidad=1 whole;taza=1 cup;tajada=1 slice
+2709795|Cebolla|cebolla;cebolla roja;cebolla blanca;cebolla colorada;cebolla morada;cebolla cabezona;cebollas;salsa criolla;sarsa criolla|crudo|taza 0.1,0.25,0.6|unidad=1 whole;taza=1 cup;tajada=1 slice
 2709794|Cebolla china|cebolla china;cebollita china;cebolleta;cebolla de verdeo|crudo|unidad 0.5,1,3|unidad=1 whole;taza=1 cup
 2709660|Zanahoria cruda|zanahoria;zanahorias;zanahoria rallada|crudo|taza 0.2,0.4,0.8|unidad=1 regular carrot;taza=1 cup
 2709664|Zanahoria cocida|zanahoria;zanahorias|cocido|taza 0.2,0.4,0.8|unidad=1 regular carrot;taza=1 cup
@@ -144,8 +144,8 @@ TABLA = """
 2710204|Mayonesa|mayonesa|listo|cucharada 0.5,1,2.5|cucharada=1 tablespoon
 2709733|Kétchup|ketchup;catsup;salsa de tomate dulce|listo|cucharada 0.5,1,2|cucharada=1 tablespoon
 2710085|Mostaza|mostaza|listo|cucharada 0.35,0.7,1.5|cucharada=1 tablespoon
-2707442|Salsa de soya|sillao;salsa de soya;salsa de soja;soya|listo|cucharada 0.5,1,2|cucharada=1 tablespoon
-2709351|Vinagre|vinagre|listo|cucharada 0.5,1,2|cucharada=1 tablespoon
+2707442|Salsa de soya|sillao;salsa china;salsa de soya;salsa de soja;soya|listo|cucharada 0.5,1,2|cucharada=1 tablespoon
+2709351|Vinagre|vinagre;vinagre blanco;vinagre de manzana;vinagre de arroz|listo|cucharada 0.5,1,2|cucharada=1 tablespoon
 2710090|Aceitunas negras|aceituna;aceitunas|listo|unidad 1,2,6|unidad=1 olive
 2710258|Azúcar|azucar;azucar blanca;azucar rubia|listo|cucharadita 1,2,4|cucharadita=1 teaspoon;taza=1 cup
 2710281|Miel|miel;miel de abeja|listo|cucharada 0.33,0.67,1.5|cucharada=1 tablespoon
@@ -169,7 +169,7 @@ TABLA = """
 2710375|Café sin azúcar|cafe;cafe pasado;cafe negro;cafe solo|listo|taza 0.75,1,1.5|taza=1 cup
 2710502|Infusión sin azúcar|infusion;manzanilla;mate;te;anis|listo|taza 0.75,1,1.5|taza=1 cup
 2709187|Jugo de naranja|jugo de naranja;zumo de naranja|listo|taza 0.75,1,1.75|taza=1 fl oz (no ice)*8
-2707132|Caldo|caldo;caldo de pollo;caldo de carne;caldo de verduras|cocido|taza 0.75,1,1.5|taza=1 cup
+2707132|Caldo|caldo;caldo de pollo;caldo de carne;caldo de verduras;caldo de vegetales|listo|taza 0.75,1,1.5|taza=1 cup
 2709149|Sopa de pollo con fideos|sopa;sopa de pollo;caldo de gallina;sopa de fideos;dieta de pollo|cocido|taza 1,1.5,2.5|taza=1 cup
 2706678|Guiso de pollo con verduras|guiso;guiso de pollo;estofado;estofado de pollo|cocido|taza 0.75,1.25,2|taza=1 cup
 2708799|Tallarín saltado|tallarin saltado;fideos saltados|cocido|taza 1,1.5,2.5|taza=1 cup
@@ -188,6 +188,63 @@ TABLA = """
 2710336|Chocolate oscuro|chocolate;chocolate bitter|listo|unidad 1,3,6|unidad=1 piece;barra=1 pouch/regular size
 2708216|Popcorn|canchita;popcorn;palomitas;pop corn|listo|taza 1.5,3,6|taza=1 cup, popped
 168894|Harina de trigo|harina;harina de trigo;harina sin preparar|crudo|taza 0.06,0.12,0.25|taza=1.0 cup
+171052|Pollo crudo sin piel|pollo;carne de pollo;pollo entero|crudo|gramos 80,130,200|
+172385|Muslo de pollo crudo con piel|muslo;muslo de pollo;encuentro;pierna de pollo;presa de pollo|crudo|unidad 0.5,1,2|unidad=1.0 thigh with skin;presa=1.0 thigh with skin
+168230|Carne de cerdo cruda|cerdo;chancho;carne de cerdo;lomo de cerdo;chuleta;chuleta de cerdo|crudo|unidad 0.65,1,1.75|unidad=1.0 chop
+171098|Pechuga de pavo cruda|pavo;pechuga de pavo;pavita|crudo|gramos 60,120,200|
+175167|Salmón crudo|salmon|crudo|gramos 80,130,200|
+175179|Camarones crudos|camarones;camaron;langostinos;langostino|crudo|gramos 50,90,170|
+174223|Calamar crudo|calamar;calamares|crudo|gramos 50,90,170|
+171060|Hígado de pollo crudo|higado de pollo;higaditos|crudo|unidad 1,2,4|unidad=1.0 liver
+172183|Clara de huevo cruda|clara;clara de huevo|crudo|unidad 1,2,4|unidad=1.0 large;taza=1.0 cup
+172184|Yema de huevo cruda|yema;yema de huevo|crudo|unidad 1,1,2|unidad=1.0 large;taza=1.0 cup
+168482|Camote crudo|camote;batata;boniato|crudo|unidad 0.5,1,1.5|unidad=1.0 sweetpotato;taza=1.0 cup, cubes
+169985|Yuca cruda|yuca;mandioca|crudo|taza 0.35,0.75,1.25|unidad=1.0 root;taza=1.0 cup
+168215|Plátano verde crudo|platano verde;platano macho;platano para freir;platano bellaco|crudo|unidad 0.35,0.5,1|unidad=1.0 plantain
+169998|Choclo crudo|choclo;maiz;elote;choclo desgranado|crudo|unidad 0.5,1,1.5|unidad=1.0 ear, medium;taza=1.0 cup
+173756|Garbanzos crudos|garbanzo;garbanzos|crudo|taza 0.25,0.35,0.5|taza=1.0 cup;cucharada=1.0 tbsp
+174252|Pallares crudos|pallar;pallares|crudo|taza 0.25,0.35,0.5|taza=1.0 cup;cucharada=1.0 tbsp
+170377|Habas crudas|haba;habas|crudo|taza 0.25,0.5,1|taza=1.0 cup
+170419|Arvejas crudas|arveja;arvejas;alverjas;guisantes;chicharos|crudo|taza 0.1,0.25,0.75|taza=1.0 cup
+170379|Brócoli crudo|brocoli|crudo|taza 0.35,0.75,1.5|taza=0.5 cup, chopped or diced*2;unidad=1.0 bunch
+168462|Espinaca cruda|espinaca;espinacas;acelga|crudo|taza 0.5,1,2|taza=1.0 cup;hoja=1.0 leaf;atado=1.0 bunch
+169295|Zapallo crudo|zapallo;calabaza;auyama;zapallo macre;zapallo loche|crudo|taza 0.25,0.5,1|taza=1.0 cup, cubes
+169961|Vainitas crudas|vainita;vainitas;judias verdes;ejotes|crudo|taza 0.25,0.5,1|taza=1.0 cup
+169145|Beterraga cruda|beterraga;betarraga;remolacha|crudo|unidad 0.5,1,2|unidad=1.0 beet;taza=1.0 cup
+169251|Champiñones crudos|champinon;champinones;hongos;setas|crudo|taza 0.25,0.5,1|taza=1.0 cup, pieces;unidad=1.0 medium
+169246|Poro crudo|poro;puerro|crudo|unidad 0.25,0.5,1|unidad=1.0 leek;taza=1.0 cup
+169231|Jengibre|jengibre;kion;raiz de jengibre|crudo|cucharadita 0.5,1,3|cucharadita=1.0 tsp
+170416|Perejil|perejil|crudo|cucharada 0.5,1,3|cucharada=1.0 tbsp;taza=1.0 cup chopped
+172232|Albahaca|albahaca|crudo|cucharada 0.5,1,3|cucharada=2.0 tbsp, chopped*0.5;hoja=5.0 leaves*0.2
+171275|Leche condensada|leche condensada|listo|taza 0.06,0.12,0.25|taza=1.0 cup
+170172|Leche de coco|leche de coco|listo|taza 0.12,0.25,0.5|taza=1.0 cup;cucharada=1.0 tbsp
+173418|Queso crema|queso crema|listo|cucharada 1,2,3|cucharada=1.0 tbsp;taza=1.0 cup
+170187|Nueces|nuez;nueces;pecana;pecanas|listo|taza 0.1,0.2,0.4|taza=1.0 cup, chopped
+170150|Ajonjolí|ajonjoli;sesamo|listo|cucharada 0.5,1,2|cucharada=1.0 tbsp;taza=1.0 cup
+174928|Pan rallado|pan rallado;pan molido|listo|taza 0.1,0.25,0.5|taza=1.0 cup
+169698|Maicena|maicena;almidon de maiz;fecula de maiz;chuno|listo|taza 0.03,0.06,0.12|taza=1.0 cup
+169593|Cacao en polvo sin azúcar|cacao;cacao en polvo;cocoa;cocoa en polvo|listo|cucharada 1,2,3|cucharada=1.0 tbsp;taza=1.0 cup
+172803|Polvo de hornear|polvo de hornear;levadura quimica|listo|cucharadita 0.25,0.5,1|cucharadita=1.0 tsp
+175043|Levadura seca|levadura;levadura seca|listo|cucharadita 0.25,0.5,1|cucharadita=1.0 tsp;cucharada=1.0 tbsp;sobre=1.0 packet
+169599|Gelatina sin sabor en polvo|gelatina sin sabor;colapez|listo|sobre 0.15,0.25,0.5|sobre=1.0 envelope
+173471|Extracto de vainilla|vainilla;esencia de vainilla;extracto de vainilla|listo|cucharadita 0.1,0.25,0.5|cucharadita=1.0 tsp;cucharada=1.0 tbsp
+2710689|Vino blanco|vino blanco|listo|copa 0.6,1,2|copa=1 glass
+173468|Sal|sal;sal de mesa;sal yodada|listo|cucharadita 0.1,0.25,0.5|cucharadita=1.0 tsp;cucharada=1.0 tbsp;taza=1.0 cup;pizca=1.0 dash
+170931|Pimienta negra|pimienta;pimienta negra;pimienta molida|listo|cucharadita 0.05,0.1,0.25|cucharadita=1.0 tsp, ground;cucharada=1.0 tbsp, ground;pizca=1.0 dash
+170923|Comino|comino;comino molido|listo|cucharadita 0.05,0.1,0.25|cucharadita=1.0 tsp, whole;cucharada=1.0 tbsp, whole
+171328|Orégano seco|oregano;oregano seco|listo|cucharadita 0.1,0.25,0.5|cucharadita=1.0 tsp, leaves
+171329|Pimentón en polvo|paprika;pimenton en polvo;pimenton dulce|listo|cucharadita 0.1,0.25,0.5|cucharadita=1.0 tsp;cucharada=1.0 tbsp
+171320|Canela molida|canela;canela molida;canela en polvo;rama de canela|listo|cucharadita 0.1,0.25,0.5|cucharadita=1.0 tsp;cucharada=1.0 tbsp
+172231|Cúrcuma|curcuma;palillo|listo|cucharadita 0.1,0.25,0.5|cucharadita=1.0 tsp;cucharada=1.0 tbsp
+173647|Agua|agua;agua hervida;agua tibia;agua fria|listo|taza 0.75,1,1.5|taza=1.0 serving 8 fl oz
+173826|Ternera cruda|ternera;lomo de ternera;carne de ternera|crudo|gramos 80,130,200|
+168893|Harina integral|harina integral;harina de trigo integral|crudo|taza 0.06,0.12,0.25|taza=1.0 cup
+172240|Vinagre de vino tinto|vinagre tinto;vinagre de vino;vinagre de vino tinto|listo|cucharada 0.5,1,2|cucharada=1.0 tbsp;taza=1.0 cup;cucharadita=1.0 tsp
+174529|Salsa de ostión|salsa de ostion;salsa de ostras|listo|cucharada 0.5,1,2|cucharada=1.0 tbsp
+171304|Yogur griego|yogur griego;yogurt griego|listo|gramos 100,150,200|
+170924|Curry en polvo|curry;curry en polvo|listo|cucharadita 0.25,0.5,1|cucharadita=1.0 tsp;cucharada=1.0 tbsp
+171321|Clavo de olor molido|clavo;clavo de olor|listo|cucharadita 0.05,0.1,0.25|cucharadita=1.0 tsp
+170917|Laurel seco|laurel|listo|cucharadita 0.25,0.5,1|cucharadita=1.0 tsp, crumbled
 """
 
 
