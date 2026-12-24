@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación, motor de investigación, micronutrientes, estimación de comidas e importación de recetas (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 735 pruebas pasan.
+Última actualización: 2026-12-23. En `develop`, versión 0.4.0 sin publicar: privacidad, evaluación, motor de investigación, micronutrientes, estimación de comidas, importación de recetas y asistente contextual (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 794 pruebas pasan.
 
 ## Entorno
 
@@ -186,7 +186,7 @@ días incompletos en ámbar en Registro, pestañas con flechas, imports sin
 usar, versión 0.2.0 y URL del instalador. Lint (`ruff`, reglas E, F, W, B):
 solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 
-## Hacia la 0.4.0 — Inteligencia del agente (en curso)
+## Hacia la 0.4.0 — Inteligencia del agente (terminada, sin publicar)
 
 - **Fase 0, línea base y privacidad:** el perfil y los totales no salen a una IA remota; el agente ve los alimentos relacionados con el mensaje; prompts versionados en `app/prompts/`; banco y evaluador (`docs/EVALUACION.md`).
 - **Fase 1, investigación fiable:** `app/research/` (enrutador, Europe PMC, PubMed, evidencia, citas, motor) y `app/storage/cache.py`. Modos Auto, Web y Profundo.
@@ -195,7 +195,8 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - **Fase 3, estimación:** `app/estimation/` (motor, porciones, guardado, fotos). `porciones.json` se genera con `tools/dev/generar_porciones.py` a partir de los ZIP públicos de USDA: los valores y los gramos por medida son suyos; cuántas medidas lleva una porción es criterio de la app. La IA solo identifica ingredientes; las cantidades que el usuario no dijo se descartan. Tarjeta en `EstimacionComida.jsx`, fotos en `Fotos.jsx`.
 - **Fase 4, recetas propias:** `app/recetas_import/` (`extraer.py` para PDF, Word y texto; `enlace.py` para páginas; `borrador.py` para la IA y las comprobaciones) y `ImportarReceta.jsx`. Reutiliza el motor de estimación con `suponer=False`: sin cantidad escrita no se supone ninguna. `Receta` añade `pasos`, `url`, `sin_contar` y `al_gusto`; los dos últimos hacen que el total sea parcial. `app/core/condimentos.py` decide qué puede ir «al gusto» sin anular las kcal.
 - **Enlaces:** la IP se comprueba con la conexión abierta y antes de enviar nada, así que ni una redirección ni un DNS cambiante llegan a la red local. No se usa Trafilatura: basta con `schema.org/Recipe` y un lector propio de HTML.
-- **Siguiente, sin empezar:** asistente contextual (Fase 5), extensiones y riñón poliquístico. Cada fase necesita aprobación.
+- **Fase 5, asistente contextual:** `app/assistant/`. `capacidades.py` es el registro cerrado de lo que un botón puede hacer y de qué necesita cada función; `contextual.py` elige las acciones con reglas y recuerda lo mostrado (en memoria), lo usado y lo descartado (`AjustesApp.asistente`, sin nombres de alimentos). `AgentService.ejecutar_accion` lanza la operación: si escribe, solo la propone y la guarda `confirmar`.
+- **Siguiente, sin empezar:** extensiones (Fase 6) y riñón poliquístico. Cada fase necesita aprobación.
 
 ## Reglas fijadas (todas las fases)
 

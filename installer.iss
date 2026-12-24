@@ -4,7 +4,7 @@
 ; Requiere: dist\NutritionAgent\ generado por PyInstaller.
 
 #define MyAppName "NutritionAgent"
-#define MyAppVersion "0.3.0"
+#define MyAppVersion "0.4.0"
 #define MyAppPublisher "NutritionAgent"
 #define MyAppURL "https://github.com/RenzoTM2705/NutritionAgent"
 #define MyAppExeName "NutritionAgent.exe"
