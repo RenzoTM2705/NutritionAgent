@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "../api.js";
 import { UNIDADES, cx, fechaCorta, fechaLarga, hoyISO, kcal, num, slug, sumarDias } from "../utils.js";
+import Reglas from "./Reglas.jsx";
 import { NUTRIENTES_EXTRA, textoCobertura } from "../nutrientes.js";
 import { ErrorBox, Field, Icon, Modal, Spinner, useConfirmar } from "../ui.jsx";
 
@@ -283,6 +284,14 @@ export default function PanelDia({
             })}
           </dl>
         </section>
+
+        {resumen?.extensiones_danadas?.length ? (
+          <ErrorBox>
+            Una extensión que tenías activa no se puede leer y sus límites no se están vigilando. Revísala en
+            Configuración → Extensiones.
+          </ErrorBox>
+        ) : null}
+        <Reglas reglas={resumen?.reglas} titulo="Límites de tus extensiones" />
 
         <OtrosNutrientes cobertura={resumen?.cobertura} />
 

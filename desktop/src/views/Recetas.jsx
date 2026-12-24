@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "../api.js";
+import Reglas, { useReglas } from "../components/Reglas.jsx";
 import ImportarReceta from "../components/ImportarReceta.jsx";
 import { NUTRIENTES_EXTRA, conocido, textoCobertura } from "../nutrientes.js";
 import { UNIDADES, cx, hoyISO, kcal, num, slug } from "../utils.js";
@@ -545,6 +546,7 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
 }
 
 function FichaReceta({ receta: r, calc, onEditar, onEliminar, onRegistrar, registrando, onPreguntar }) {
+  const reglas = useReglas("reglas_receta", [r.id], JSON.stringify(r));
   return (
     <article className="card animate-fade-up p-6" key={r.id} aria-labelledby="receta-nombre">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -598,6 +600,8 @@ function FichaReceta({ receta: r, calc, onEditar, onEliminar, onRegistrar, regis
           ))}
         </dl>
       )}
+
+      <Reglas reglas={reglas} titulo="Una porción con tus límites" className="mt-6" />
 
       {NUTRIENTES_EXTRA.some((n) => conocido(calc.extras[n.campo].minimo)) ? (
         <>
