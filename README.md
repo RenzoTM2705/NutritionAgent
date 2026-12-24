@@ -192,6 +192,11 @@ Además de registrar comidas y actividad, el agente del **Chat**:
 - **Busca recetas en la web** («busca una receta de ceviche»). Lee la receta completa y muestra los ingredientes emparejados con tus alimentos guardados; las cantidades solo se aceptan si están escritas en la página. La receta se guarda solo si pulsas **Guardar receta**.
 - **Sugiere qué comer** («¿qué me falta hoy?») con tus objetivos, alimentos y recetas. Esto lo calcula la app, sin IA ni internet. Al abrir el chat, si te falta más de una cuarta parte de las calorías del día, aparece una sugerencia; se desactiva en **Configuración → Búsqueda**.
 
+- **Estima platos sin etiqueta** («almorcé arroz con pollo y ensalada»). Muestra ingredientes, cantidades supuestas, un rango de kcal y una sola pregunta, la que más lo precisa. Puedes cambiar los gramos y se recalcula al momento, sin IA. Los valores salen de tus alimentos o de USDA, nunca de la memoria del modelo. Se guarda como receta «Estimada» solo si lo confirmas.
+- **Lee fotos**, si el modelo admite imágenes. De una etiqueta saca los valores, y los compruebas junto a la foto antes de guardarlos. De un plato solo identifica los ingredientes: los gramos los confirmas tú.
+
+Las estimaciones son orientativas: frente a platos de referencia de USDA, el error habitual fue del 15 % si se indicaba el peso total y mucho mayor si no (`docs/EVALUACION.md`).
+
 Solo atiende alimentación, nutrición, recetas, actividad física y el uso de la app: los temas ajenos los declina sin buscar en internet. Investigar y buscar recetas necesitan un proveedor de IA. Las recetas y las páginas web necesitan además la clave gratuita de Tavily; la literatura médica funciona sin clave.
 
 **Cómo investiga.** Debajo del mensaje eliges el modo:
@@ -286,6 +291,8 @@ La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar e
 - A USDA FoodData Central y a Open Food Facts solo se envía el nombre o el código de barras buscado (a USDA, solo el nombre, traducido al inglés), sin datos personales ni registros. Si traduce la IA, el nombre también pasa por tu proveedor de IA.
 - La búsqueda web, que solo se hace si la pides, envía el nombre a Tavily. Después, los fragmentos de las páginas encontradas se envían a tu proveedor de IA para leerlos: si es Ollama, todo queda en tu equipo; si es una API remota, salen hacia ella.
 - Cuando el agente investiga una pregunta o busca una receta, envía a Tavily solo la pregunta o el nombre del plato, y a Europe PMC y PubMed unas palabras clave en inglés; nunca tus registros ni tu perfil. Si escribes datos de salud en la pregunta, pueden salir con ella. El texto de las páginas encontradas va a tu proveedor de IA; con Gemini, Google puede abrir además esas páginas para leerlas (URL Context). Las sugerencias de qué comer se calculan en tu equipo.
+
+- Las fotos se envían a tu proveedor de IA solo cuando eliges qué contienen; con Ollama no salen del equipo. Antes se reducen y se les quitan los metadatos (lugar, fecha, dispositivo). NutritionAgent no las guarda, pero un proveedor remoto puede conservarlas según sus condiciones: evita que salgan personas o documentos.
 
 ## Instalación para usuarios finales (Windows)
 

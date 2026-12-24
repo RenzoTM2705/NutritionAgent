@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación, motor de investigación y micronutrientes (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 640 pruebas pasan.
+Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación, motor de investigación, micronutrientes y estimación de comidas (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 670 pruebas pasan.
 
 ## Entorno
 
@@ -192,7 +192,8 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - **Fase 1, investigación fiable:** `app/research/` (enrutador, Europe PMC, PubMed, evidencia, citas, motor) y `app/storage/cache.py`. Modos Auto, Web y Profundo.
 - **Fase 2, micronutrientes:** catálogo en `app/models/nutrientes.py`, cobertura en `app/core/cobertura.py`, completado en `app/services/completar.py`. No alteran la `Fuente` ni kcal y macros. Un total incompleto queda en `None` y `cobertura[...].minimo` guarda la suma conocida.
 - **Ciqual (ANSES, Francia):** la edición 2020 está en data.gouv.fr con Licence Ouverte, que permite incluirla en una app citando a la Anses y la fecha. La licencia de la edición que la reemplaza no se pudo comprobar (servidor en mantenimiento). No se ha incluido: USDA ya cubre estos datos.
-- **Siguiente, sin empezar:** estimación de comidas (Fase 3), recetas propias, asistente contextual, extensiones y riñón poliquístico. Cada fase necesita aprobación.
+- **Fase 3, estimación:** `app/estimation/` (motor, porciones, guardado, fotos). `porciones.json` se genera con `tools/dev/generar_porciones.py` a partir de los ZIP públicos de USDA: los valores y los gramos por medida son suyos; cuántas medidas lleva una porción es criterio de la app. La IA solo identifica ingredientes; las cantidades que el usuario no dijo se descartan. Tarjeta en `EstimacionComida.jsx`, fotos en `Fotos.jsx`.
+- **Siguiente, sin empezar:** recetas propias (Fase 4), asistente contextual, extensiones y riñón poliquístico. Cada fase necesita aprobación.
 
 ## Reglas fijadas (todas las fases)
 
