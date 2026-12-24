@@ -260,19 +260,14 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
       setGuardandoClave(clave);
       try {
         const faltan = (receta.ingredientes || []).filter((g) => !(g.alimento_id && g.cantidad));
-        const notas = [
-          receta.url ? `Fuente: ${receta.url}` : null,
-          faltan.length ? `Sin guardar: ${faltan.map((g) => g.texto || g.nombre).join("; ")}` : null,
-          receta.pasos?.length ? receta.pasos.map((p, i) => `${i + 1}. ${p}`).join("\n") : null,
-        ]
-          .filter(Boolean)
-          .join("\n")
-          .slice(0, 1000);
         const guardada = await call("guardar_receta", {
           nombre: receta.nombre,
           ingredientes,
           rendimiento_porciones: receta.porciones || 1,
-          notas: notas || null,
+          origen: "importada",
+          url: receta.url || null,
+          pasos: (receta.pasos || []).slice(0, 40).map((p) => p.slice(0, 1000)),
+          sin_contar: faltan.map((g) => (g.nombre || g.texto || "").slice(0, 120)).filter(Boolean),
         });
         setGuardados((g) => [...g, clave]);
         agregar({
