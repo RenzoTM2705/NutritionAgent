@@ -15,7 +15,7 @@ from app.agent.operations import Operacion
 from tools.eval import evaluar
 
 # Fallos conocidos del modelo grabado; se documentan en docs/EVALUACION.md.
-FALLOS_CONOCIDOS = {"ambiguo-04"}
+FALLOS_CONOCIDOS: set[str] = set()
 GRABADAS = json.loads((evaluar.GRABACIONES / "intencion.json").read_text(encoding="utf-8"))["respuestas"]
 
 

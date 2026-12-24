@@ -2,6 +2,27 @@
 
 Todas las versiones notables de NutritionAgent.
 
+## [Sin publicar]
+
+### Añadido
+
+- **Literatura médica** en las preguntas del chat: Europe PMC y PubMed, gratis y sin clave. Las preguntas de ciencia y salud funcionan aunque no haya clave de Tavily.
+- **Modos de investigación** Auto, Web y Profundo, debajo del mensaje.
+- Cada fuente muestra el tipo de estudio, el año y si su evidencia es limitada. Se ordenan con reglas de la app; los estudios retractados y las redes sociales se descartan.
+- Caché local de estudios y páginas, con botón para borrarla en Configuración → Búsqueda. No guarda las preguntas.
+- Banco de 60 casos y evaluador del agente (`tools/eval`, `docs/EVALUACION.md`).
+
+### Cambiado
+
+- **Privacidad:** con una IA remota ya no se envían el perfil ni los totales del día. Con un modelo en tu equipo, sí se usan.
+- Cada cifra se comprueba contra la fuente que cita su frase. Si no está en ninguna fuente, se quita la frase y se avisa.
+- Solo se enlazan las fuentes que la respuesta cita. Si no hay evidencia suficiente, no se enlazan páginas que no tratan la pregunta.
+- El texto de las páginas va delimitado como datos, para que una página no pueda dar órdenes al modelo.
+
+### Corregido
+
+- El agente solo veía los 30 primeros alimentos y las 20 primeras recetas. Ahora ve los relacionados con el mensaje.
+
 ## [0.3.0] - 2026-12-16
 
 ### Cambiado

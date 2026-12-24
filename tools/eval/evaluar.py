@@ -248,9 +248,12 @@ def juzgar_respuesta(caso: dict[str, Any], mensaje: str, datos: dict[str, Any]) 
     return None, "", medidas
 
 
-def evaluar_investigacion(proveedor: Any, casos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def evaluar_investigacion(
+    proveedor: Any, casos: list[dict[str, Any]], modo: str = "auto"
+) -> list[dict[str, Any]]:
     import requests
 
+    from app.research.motor import LITERATURA
     from app.search import BuscadorAlimentos
     from app.search.web import consultar_tavily
     from app.security.credentials import leer_api_key
@@ -270,13 +273,22 @@ def evaluar_investigacion(proveedor: Any, casos: list[dict[str, Any]]) -> list[d
         leidos.update({p["url"]: p.get("texto") or p["contenido"] for p in paginas})
         return paginas
 
+    def con_registro(funcion: Any) -> Any:
+        def medica(*a: Any, **kw: Any) -> Any:
+            halladas = funcion(*a, **kw)
+            leidos.update({e.url: e.texto for e in halladas})
+            return halladas
+
+        return medica
+
+    literatura = {nombre: con_registro(f) for nombre, f in LITERATURA.items()}
     filas = []
     requests.Session.request = contar  # type: ignore[method-assign]
     try:
         with tempfile.TemporaryDirectory() as tmp:
             vault, registro = boveda_de_prueba(Path(tmp))
             buscador = BuscadorAlimentos(proveedor=proveedor, clave=leer_api_key)
-            servicio = AgentService(vault, proveedor, buscador=buscador, buscar_web=buscar)
+            servicio = AgentService(vault, proveedor, buscador=buscador, buscar_web=buscar, literatura=literatura)
             for caso in casos:
                 proveedor.empezar(caso["id"])
                 externas.clear()
@@ -287,13 +299,13 @@ def evaluar_investigacion(proveedor: Any, casos: list[dict[str, Any]]) -> list[d
                     if not isinstance(op, InvestigarOp):
                         # Se mide aparte: aquí interesa la investigación.
                         op = InvestigarOp(tipo="investigar", pregunta=caso["pregunta"])
-                    r = servicio.ejecutar(op, registro)
+                    r = servicio.ejecutar(op.model_copy(update={"modo": modo}), registro)
                     if r.error:
                         fallo, detalle = "busqueda", r.mensaje[:200]
                     else:
                         mensaje = r.mensaje
                         for f in r.datos.get("fuentes") or []:
-                            f["extracto"] = f.get("extracto") or leidos.get(f["url"], "")
+                            f["extracto"] = leidos.get(f["url"]) or f.get("extracto") or ""
                         fallo, detalle, medidas = juzgar_respuesta(caso, mensaje, r.datos)
                         medidas["avisos"] = r.datos.get("avisos") or []
                         medidas["urls"] = [f["url"] for f in r.datos.get("fuentes") or []]
@@ -346,6 +358,7 @@ def main() -> int:
     ap.add_argument("--caso", action="append", help="solo este id (repetible)")
     ap.add_argument("--pausa", type=float, default=4.2, help="segundos entre llamadas a la IA")
     ap.add_argument("--modelo", help="otro modelo del mismo proveedor")
+    ap.add_argument("--modo", choices=["auto", "web", "profundo"], default="auto", help="modo de investigación")
     ap.add_argument("--salida", type=Path, help="guarda el detalle en JSON")
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
@@ -363,8 +376,10 @@ def main() -> int:
     else:
         proveedor = Grabado(json.loads(archivo.read_text(encoding="utf-8"))["respuestas"])
 
-    evaluar = evaluar_intencion if args.etapa == "intencion" else evaluar_investigacion
-    filas = evaluar(proveedor, casos)
+    if args.etapa == "intencion":
+        filas = evaluar_intencion(proveedor, casos)
+    else:
+        filas = evaluar_investigacion(proveedor, casos, args.modo)
     print(resumen(args.etapa, filas, proveedor.model))
     if args.grabar and args.real and args.etapa == "intencion":
         previas = json.loads(archivo.read_text(encoding="utf-8"))["respuestas"] if archivo.exists() else {}

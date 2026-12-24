@@ -35,8 +35,32 @@ Modelo: `gemini-flash-lite-latest`, con el prompt del intérprete en su versión
 
 El problema no es encontrar páginas del tema, sino su calidad: casi todo son páginas divulgativas. Las 2 preguntas sobre cosas inventadas se responden bien (no hay información), pero enseñan 5 enlaces que no tienen que ver.
 
+## Fase 1: motor de investigación (2026-12-23)
+
+Mismo modelo, con el prompt del intérprete en su versión 2.
+
+| Medida | Línea base | Fase 1 |
+|---|---|---|
+| Intención | 49 de 50 | 50 de 50 |
+| Investigación, reglas automáticas | 10 de 10 | 10 de 10 |
+| Fuentes que tratan la pregunta | 39 de 40 (98 %) | 35 de 36 (97 %) |
+| Fuentes académicas u oficiales | 2 de 40 (5 %) | 21 de 36 (58 %) |
+| Lo mismo, solo en las 6 preguntas científicas | 2 de 30 (7 %) | 20 de 27 (74 %) |
+| Enlaces ajenos en las 2 preguntas inventadas | 10 | 0 |
+| Mediana de tiempo | 8,4 s | 4,5 s |
+| Llamadas a la IA (mediana) | 2 | 2 |
+| Llamadas externas en las 10 preguntas | 10 | 44 (casi todas gratuitas y sin clave) |
+
+- En la última pasada no hubo citas a fuentes inexistentes ni cifras sin respaldo.
+- El modo Profundo se probó con 3 preguntas: 3 correctas, mediana de 10,2 s y 3 llamadas a la IA.
+- La relevancia no mejoró: ya estaba casi en el máximo. Lo que mejoró es la calidad de las fuentes.
+- Punto débil: en `inv-proteina`, 2 de las 3 fuentes citadas son blogs, y en `inv-creatina` se cita la web de una tienda de suplementos.
+- El prompt nuevo empeoró `memoria-02` («pon la mitad que eso»): editaba un item en vez de agregar otro. Se añadió una regla y ese caso y `ambiguo-04` acertaron en 4 de 4 pasadas. Como la regla se escribió mirando esos dos casos, el 50 de 50 es algo optimista.
+
 ## Límites
 
 - Las reglas comprueban que haya citas válidas, fuentes del tema y cifras respaldadas. No juzgan si la conclusión es médicamente correcta.
+- El modelo no siempre contesta igual: un caso suelto puede cambiar entre pasadas.
+- Un mismo artículo publicado en dos sitios (por ejemplo, SciELO y Elsevier) puede contar como dos fuentes si la web le cambia el título.
 - 10 preguntas son pocas: sirven para detectar regresiones, no para dar un porcentaje de acierto general.
 - Identificación de alimentos, porciones y cálculo se medirán con el motor de estimación (Fase 3).

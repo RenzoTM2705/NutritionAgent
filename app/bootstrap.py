@@ -24,7 +24,9 @@ from app.settings_store import (
     cargar_ajustes,
     guardar_ajustes,
     resolver_data_dir,
+    ruta_cache_investigacion,
 )
+from app.storage.cache import CacheInvestigacion
 from app.storage.vault import Vault
 
 logger = logging.getLogger(__name__)
@@ -62,11 +64,12 @@ def _crear_servicio(
     def opciones() -> OpcionesBusqueda:
         b = ajustes().busqueda
         return OpcionesBusqueda(
-            open_food_facts=b.open_food_facts, usda=b.usda, web=b.web
+            open_food_facts=b.open_food_facts, usda=b.usda, web=b.web, literatura=b.literatura
         )
 
     buscador = BuscadorAlimentos(proveedor=proveedor, opciones=opciones, clave=leer_api_key)
-    return AgentService(vault, proveedor, buscador=buscador)
+    cache = CacheInvestigacion(ruta_cache_investigacion())
+    return AgentService(vault, proveedor, buscador=buscador, cache=cache)
 
 
 @dataclass

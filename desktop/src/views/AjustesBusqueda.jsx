@@ -20,6 +20,12 @@ const FUENTES = [
     texto:
       "Platos caseros y preparaciones locales. Se usa cuando la pides con «Buscar también en la web», o siempre si es la única fuente activa.",
   },
+  {
+    id: "literatura",
+    titulo: "Literatura médica (Europe PMC y PubMed)",
+    texto:
+      "Estudios y guías para las preguntas de nutrición y salud del chat. Gratis y sin clave. No se usa para buscar alimentos.",
+  },
 ];
 
 const CLAVES = {
@@ -71,6 +77,16 @@ export default function AjustesBusqueda({ notify }) {
     }
   };
 
+  const vaciarCache = async () => {
+    try {
+      await call("vaciar_cache_busqueda");
+      notify("Búsquedas guardadas borradas", "info");
+      await cargar();
+    } catch (e) {
+      notify(e.message, "error");
+    }
+  };
+
   if (error) {
     return (
       <div className="rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-200">
@@ -90,11 +106,12 @@ export default function AjustesBusqueda({ notify }) {
     <div className="space-y-4">
       <div className="card p-4">
         <p className="text-sm font-bold text-slate-800 dark:text-white">
-          Fuentes de búsqueda de alimentos
+          Fuentes de búsqueda
         </p>
         <p className="mb-3 mt-1 text-xs text-slate-500 dark:text-slate-400">
           Se consultan cuando pulsas «Buscar en internet» en un alimento o se lo
-          pides al asistente. Solo se envía el nombre del alimento.
+          pides al asistente, y cuando le haces una pregunta. Se envía el nombre
+          del alimento o la pregunta, nunca tu perfil ni tus registros.
         </p>
         <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {FUENTES.map((f) => (
@@ -149,8 +166,11 @@ export default function AjustesBusqueda({ notify }) {
           Privacidad y fiabilidad
         </p>
         <p>
-          A USDA, Open Food Facts y Tavily solo se envía el nombre buscado. Las
-          claves se guardan en el Administrador de credenciales de Windows.
+          A USDA y Open Food Facts solo se envía el nombre buscado. Tavily recibe
+          el nombre o tu pregunta, y Europe PMC y PubMed, unas palabras clave en
+          inglés. Si escribes datos de salud en la pregunta, pueden salir con
+          ella. Las claves se guardan en el Administrador de credenciales de
+          Windows.
         </p>
         <p className="mt-1">
           USDA y Open Food Facts son bases de datos: sus valores se muestran tal
@@ -159,6 +179,20 @@ export default function AjustesBusqueda({ notify }) {
           que cada número aparezca en el texto. Aun así, revisa la cita antes de
           guardar.
         </p>
+        <p className="mt-1">
+          Al investigar, la app guarda en este equipo las páginas y artículos
+          públicos que encontró (30 días los estudios y 7 las páginas) para no
+          repetir búsquedas. Tus preguntas no se guardan ahí.
+        </p>
+        <button
+          type="button"
+          className="btn-ghost mt-3"
+          onClick={vaciarCache}
+          disabled={!estado.cache_entradas}
+        >
+          <Icon name="trash" size={16} />
+          {estado.cache_entradas ? `Borrar ${estado.cache_entradas} búsquedas guardadas` : "Sin búsquedas guardadas"}
+        </button>
       </div>
     </div>
   );
