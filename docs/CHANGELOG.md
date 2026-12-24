@@ -2,7 +2,7 @@
 
 Todas las versiones notables de NutritionAgent.
 
-## [Sin publicar]
+## [0.4.0] - Sin publicar
 
 ### Añadido
 
@@ -18,6 +18,9 @@ Todas las versiones notables de NutritionAgent.
 - **Importar recetas** desde texto, enlace, foto, PDF o Word, en Alimentación → Recetas. Todo acaba en el mismo borrador editable: puedes cambiar alimentos, gramos, porciones y pasos. Las cantidades que no están escritas en el original se dejan en blanco, y nada se guarda hasta confirmarlo.
 - Las recetas guardan sus **pasos**, el enlace de origen y los ingredientes que **no se pudieron contar**. Si falta alguno, el total dice «al menos X». Los condimentos «al gusto» solo dejan incompletos los minerales.
 - Tabla local de 213 alimentos comunes con medidas caseras, de USDA FoodData Central (dominio público).
+- **Siguiente paso** tras cada respuesta: hasta tres botones que hacen algo de verdad (registrar una opción con su cantidad, ver el total, investigar más a fondo, importar una receta). Se eligen con reglas, sin gastar IA, y solo aparece lo que tu configuración permite. Si escriben en tu registro, piden confirmación.
+- Las sugerencias no se repiten en cinco turnos. Con «×» se ocultan, y tras tres veces ese tipo deja de aparecer.
+- **Bienvenida** con tres ejemplos que funcionan con tu configuración, primero los que no has usado. Se pueden ocultar.
 - Banco de 90 casos y evaluador del agente (`tools/eval`, `docs/EVALUACION.md`).
 
 ### Cambiado
@@ -26,6 +29,8 @@ Todas las versiones notables de NutritionAgent.
 - Cada cifra se comprueba contra la fuente que cita su frase. Si no está en ninguna fuente, se quita la frase y se avisa.
 - Solo se enlazan las fuentes que la respuesta cita. Si no hay evidencia suficiente, no se enlazan páginas que no tratan la pregunta.
 - Al estimar una comida, los ingredientes sin datos quedan señalados en la receta guardada. Antes solo se anotaban y el total parecía completo.
+- «¿Qué me falta hoy?» ofrece botones que registran la cantidad exacta; antes enviaban una frase a la IA. Ya no propone comer aceite ni mantequilla solos.
+- El interruptor «Sugerencias al abrir el chat» se llama ahora «Sugerencias del asistente» y también apaga los botones de siguiente paso.
 - Dependencia nueva: `pypdf`, para leer recetas en PDF.
 - El texto de las páginas va delimitado como datos, para que una página no pueda dar órdenes al modelo.
 

@@ -22,6 +22,9 @@ UMBRAL_PROACTIVO = 0.25
 # Ración máxima que se propone de un solo alimento.
 _MAX_PORCION_G = 250
 
+# g de grasa por 100 g a partir de los que es un ingrediente, no una comida.
+_GRASA_DE_COCINA = 80
+
 _MACROS = (
     # (clave en objetivos, campo del alimento, campo de Nutrientes, nombre, kcal/g)
     ("proteina_g", "proteina_g_por_100", "proteina_g", "proteína", 4.0),
@@ -32,6 +35,7 @@ _MACROS = (
 
 @dataclass
 class Opcion:
+    id: str
     nombre: str
     cantidad: float
     unidad: str
@@ -48,10 +52,37 @@ class Opcion:
             f"{self.macro:.0f} g de {nombre_macro}"
         )
 
-    def peticion(self) -> str:
-        if self.es_receta:
-            return f"Registra 1 porción de {self.nombre}"
-        return f"Registra {self.cantidad:g} {self.unidad} de {self.nombre.lower()}"
+    def accion(self, fecha: str) -> dict[str, Any]:
+        """Botón que la registra con estas cantidades exactas, sin pasar por la IA."""
+        tipo = "agregar_receta" if self.es_receta else "agregar_item"
+        cuanto = "1 porción" if self.es_receta else f"{self.cantidad:g} {self.unidad}"
+        return {
+            "capacidad": tipo,
+            "etiqueta": f"Registrar {cuanto} de {self.nombre}",
+            "operacion": {
+                "tipo": tipo,
+                "receta_id" if self.es_receta else "alimento_id": self.id,
+                "cantidad": self.cantidad,
+                "unidad": self.unidad,
+                "fecha": fecha,
+            },
+        }
+
+
+def _investigar(pregunta: str, consulta_en: str) -> dict[str, Any]:
+    return {
+        "capacidad": "investigar",
+        "etiqueta": pregunta,
+        "operacion": {"tipo": "investigar", "pregunta": pregunta, "consulta_en": consulta_en},
+    }
+
+
+def _buscar_receta(etiqueta: str, consulta: str) -> dict[str, Any]:
+    return {
+        "capacidad": "buscar_receta_web",
+        "etiqueta": etiqueta,
+        "operacion": {"tipo": "buscar_receta_web", "consulta": consulta},
+    }
 
 
 def _redondear(gramos: float) -> float:
@@ -106,6 +137,8 @@ def _opciones_alimentos(
         valor, kcal = getattr(a, campo), a.kcal_por_100
         if not valor or not kcal or kcal <= 0:
             continue
+        if (a.grasa_g_por_100 or 0) >= _GRASA_DE_COCINA:
+            continue  # aceite o mantequilla: nadie los come solos
         reparto = valor * factor / kcal  # parte de las kcal que aporta el macro
         if reparto >= 0.3:
             candidatos.append((reparto, a))
@@ -119,6 +152,7 @@ def _opciones_alimentos(
         gramos = _redondear(gramos)
         opciones.append(
             Opcion(
+                id=a.id,
                 nombre=a.nombre,
                 cantidad=gramos,
                 unidad=a.unidad_base.value,
@@ -149,16 +183,17 @@ def _opcion_receta(
             continue
         reparto = valor * factor / kcal
         if mejor is None or reparto > mejor[0]:
-            mejor = (reparto, Opcion(r.nombre, 1, "porcion", kcal, valor, es_receta=True))
+            mejor = (reparto, Opcion(r.id, r.nombre, 1, "porcion", kcal, valor, es_receta=True))
     return mejor[1] if mejor else None
 
 
 def sugerir(vault: Vault, registro: RegistroDiario) -> dict[str, Any]:
     """Qué comer para acercarse a los objetivos del día.
 
-    Devuelve ``{"mensaje", "sugerencias", "faltan", "proactiva"}``:
-    ``mensaje`` en Markdown, ``sugerencias`` frases listas para enviar al
-    chat y ``proactiva`` si merece avisar sin que el usuario lo pida.
+    Devuelve ``{"mensaje", "acciones", "faltan", "proactiva"}``:
+    ``mensaje`` en Markdown, ``acciones`` botones para registrar cada opción
+    (ver ``app.assistant.capacidades.Accion``) y ``proactiva`` si merece avisar
+    sin que el usuario lo pida.
     """
     objetivos = vault.read_objetivos()
     if objetivos is None or objetivos.kcal_diarias is None:
@@ -167,7 +202,9 @@ def sugerir(vault: Vault, registro: RegistroDiario) -> dict[str, Any]:
                 "Para sugerirte qué comer necesito tus objetivos diarios. "
                 "Configúralos en Configuración → Objetivos."
             ),
-            "sugerencias": ["¿Cuántas calorías necesito al día?"],
+            "acciones": [
+                {"capacidad": "objetivos", "etiqueta": "Fijar mis objetivos", "destino": "objetivos"}
+            ],
             "faltan": None,
             "proactiva": False,
         }
@@ -187,7 +224,9 @@ def sugerir(vault: Vault, registro: RegistroDiario) -> dict[str, Any]:
         )
         return {
             "mensaje": mensaje,
-            "sugerencias": ["¿Qué alimentos sacian con pocas calorías?"],
+            "acciones": [_investigar(
+                "¿Qué alimentos sacian con pocas calorías?", "satiety low energy density foods"
+            )],
             "faltan": faltan,
             "proactiva": False,
         }
@@ -199,7 +238,7 @@ def sugerir(vault: Vault, registro: RegistroDiario) -> dict[str, Any]:
                 f"Te faltan **{falta_kcal:.0f} kcal** para tu objetivo de hoy y "
                 "tus macros van equilibrados. Cualquier comida variada te sirve."
             ),
-            "sugerencias": ["Busca una receta equilibrada para la cena"],
+            "acciones": [_buscar_receta("Buscar una receta equilibrada", "cena equilibrada")],
             "faltan": faltan,
             "proactiva": proactiva,
         }
@@ -209,7 +248,8 @@ def sugerir(vault: Vault, registro: RegistroDiario) -> dict[str, Any]:
     opciones = _opciones_alimentos(vault.read_alimentos(), macro, falta_macro, falta_kcal)
     receta = _opcion_receta(vault.read_recetas(), vault, macro, falta_kcal)
     if receta is not None:
-        opciones.append(receta)
+        # Se muestran pocos botones: que la receta sea uno de ellos.
+        opciones.insert(2, receta)
 
     lineas = [
         f"Te faltan **{falta_kcal:.0f} kcal** para tu objetivo de hoy, sobre todo "
@@ -222,15 +262,15 @@ def sugerir(vault: Vault, registro: RegistroDiario) -> dict[str, Any]:
         lineas.append(
             f"No tienes alimentos guardados ricos en {nombre_macro}; puedo buscar alguno."
         )
-    sugerencias = [o.peticion() for o in opciones[:3]]
-    sugerencias.append(
-        "¿Qué alimentos tienen grasas saludables?"
+    acciones = [o.accion(registro.fecha.isoformat()) for o in opciones]
+    acciones.append(
+        _investigar("¿Qué alimentos tienen grasas saludables?", "healthy dietary fats food sources")
         if clave == "grasa_g"
-        else f"Busca una receta alta en {nombre_macro}"
+        else _buscar_receta(f"Buscar una receta alta en {nombre_macro}", f"alta en {nombre_macro}")
     )
     return {
         "mensaje": "\n".join(lineas),
-        "sugerencias": sugerencias,
+        "acciones": acciones,
         "faltan": faltan,
         "proactiva": proactiva,
     }

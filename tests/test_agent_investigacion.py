@@ -242,8 +242,8 @@ def test_sugerir_prioriza_el_macro_que_falta(vault: Vault):
     datos = sugerir(vault, reg)
     assert datos["proactiva"] is True
     assert "proteína" in datos["mensaje"]
-    assert datos["sugerencias"][0].startswith("Registra ")
-    assert "pechuga de pollo" in datos["sugerencias"][0]
+    assert datos["acciones"][0]["operacion"]["alimento_id"] == "pechuga_de_pollo"
+    assert "pechuga de pollo" in datos["acciones"][0]["etiqueta"].lower()
     # 150 - 13,5 g de proteína pendientes, limitado a una ración de 250 g.
     assert "250 g de Pechuga de pollo" in datos["mensaje"]
 
@@ -275,9 +275,8 @@ def test_sugerir_incluye_receta_que_cabe(vault: Vault):
         ]
     )
     datos = sugerir(vault, RegistroDiario(fecha=HOY))
-    assert "Registra 1 porción de Pollo con arroz" in datos["sugerencias"] or any(
-        "Pollo con arroz" in linea for linea in datos["mensaje"].splitlines()
-    )
+    assert "Registrar 1 porción de Pollo con arroz" in [a["etiqueta"] for a in datos["acciones"][:3]]
+    assert "Pollo con arroz" in datos["mensaje"]
 
 
 # --- operaciones y servicio ---
@@ -348,7 +347,7 @@ def test_servicio_sugerir(vault: Vault):
     servicio, _ = _servicio(vault, _Proveedor(), [])
     r = servicio.ejecutar(SugerirOp(tipo="sugerir"))
     assert "Te faltan" in r.mensaje
-    assert r.datos["sugerencias"]
+    assert r.datos["acciones"]
 
 
 class _ProveedorGemini(_Proveedor):

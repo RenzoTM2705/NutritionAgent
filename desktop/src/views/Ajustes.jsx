@@ -1028,18 +1028,19 @@ export default function Ajustes({
           <div className="card flex items-start justify-between gap-4 p-5">
             <div>
               <p className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-                Sugerencias al abrir el chat
+                Sugerencias del asistente
               </p>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 Si te falta más de una cuarta parte de tus calorías del día, el agente propone qué comer con tus
-                alimentos y recetas. Se calcula en tu equipo, sin internet.
+                alimentos y recetas. Después de cada respuesta ofrece hasta tres pasos siguientes. Se calcula en tu
+                equipo, sin IA ni internet. Al volver a activarlas reaparecen también las que ocultaste.
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={cfg.sugerencias_proactivas !== false}
-              aria-label="Sugerencias al abrir el chat"
+              aria-label="Sugerencias del asistente"
               onClick={cambiarSugerencias}
               className={cx(
                 "relative mt-1 h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",

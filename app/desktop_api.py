@@ -9,7 +9,7 @@ se quede con una promesa rota.
 from __future__ import annotations
 
 import os
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Callable
 
 from pydantic import BaseModel, ValidationError
@@ -22,6 +22,8 @@ from app.agent.operations import (
     parsear_fecha,
     validar_operacion,
 )
+from app.assistant.capacidades import CAPACIDADES
+from app.assistant.contextual import AsistenteContextual
 from app.bootstrap import AppContext
 from app.core.condimentos import es_condimento
 from app.core.catalogo import id_unico, por_100
@@ -63,7 +65,7 @@ from app.security.credentials import (
 from app.models.nutrientes import CAMPOS_EXTRA_POR_100
 from app.services import completar
 from app.services.agent_service import Resultado
-from app.settings_store import AjustesApp, AjustesBusqueda, COLUMNAS_ALIMENTOS
+from app.settings_store import AjustesApp, AjustesAsistente, AjustesBusqueda, COLUMNAS_ALIMENTOS
 from app.settings_store import guardar_ajustes as guardar_ajustes_en_disco
 
 PROVEEDORES = {
@@ -126,6 +128,17 @@ class DesktopApi:
 
     def __init__(self, ctx: AppContext) -> None:
         self._ctx = ctx
+        self._asistente = AsistenteContextual(
+            lambda: ctx.servicio,  # cambia al reconfigurar la IA
+            activo=lambda: ctx.ajustes.sugerencias_proactivas,
+            leer=lambda: ctx.ajustes.asistente,
+            guardar=self._guardar_asistente,
+        )
+
+    def _guardar_asistente(self, asistente: AjustesAsistente) -> None:
+        ajustes = self._ctx.ajustes.model_copy(update={"asistente": asistente})
+        guardar_ajustes_en_disco(self._ctx.settings, ajustes)
+        self._ctx.ajustes = ajustes
 
     # --- errores ---
     @staticmethod
@@ -612,8 +625,12 @@ class DesktopApi:
 
     def estimar_foto(self, foto: str) -> dict[str, Any]:
         return self._safe(
-            lambda: {"resultado": self._dump_resultado(self._ctx.servicio.estimar_foto(foto))}
+            lambda: {"resultado": self._turno_foto(self._ctx.servicio.estimar_foto(foto))}
         )
+
+    def _turno_foto(self, resultado: Resultado) -> dict[str, Any]:
+        self._asistente.usar("foto")
+        return self._dump_resultado(resultado)
 
     def recalcular_estimacion(
         self, plato: str, ingredientes: list[dict[str, Any]]
@@ -637,7 +654,12 @@ class DesktopApi:
     # --- recetas importadas ---
     def importar_receta(self, origen: str, contenido: str) -> dict[str, Any]:
         """``origen``: texto, enlace, foto o archivo (data URL). No guarda nada."""
-        return self._safe(lambda: self._ctx.servicio.importar_receta(origen, contenido))
+        def accion():
+            borrador = self._ctx.servicio.importar_receta(origen, contenido)
+            self._asistente.usar("importar")
+            return borrador
+
+        return self._safe(accion)
 
     def cambiar_ingrediente(
         self, plato: str, ingredientes: list[dict[str, Any]], indice: int, nombre: str
@@ -710,28 +732,79 @@ class DesktopApi:
             resultado = self._ctx.servicio.responder(
                 mensaje, fecha=self._fecha(fecha), historial=historial, modo=modo
             )
-            return {"resultado": self._dump_resultado(resultado)}
+            return {"resultado": self._turno(resultado, fecha)}
 
         return self._safe(accion)
 
-    def sugerencia_proactiva(self, fecha: str | None = None) -> dict[str, Any]:
-        """Sugerencia para el chat vacío, o None si está desactivada o no hace falta.
+    def _turno(self, resultado: Resultado, fecha: str | None) -> dict[str, Any]:
+        """Resultado de un turno del chat con las acciones que conviene ofrecer."""
+        op = resultado.operacion
+        if resultado.registro is not None:
+            dia = resultado.registro.fecha
+        elif getattr(op, "fecha", None):
+            dia = parsear_fecha(op.fecha, hoy=self._ctx.servicio.fecha_hoy())
+        else:
+            dia = self._fecha(fecha)
+        if op is not None and not resultado.error:
+            self._asistente.usar(op.tipo)
+        acciones = self._asistente.acciones(resultado, dia)
+        return {**self._dump_resultado(resultado), "acciones": _dump(acciones)}
 
-        No usa la IA ni la web: es un cálculo con los datos del usuario.
-        """
+    def ejecutar_accion(
+        self, operacion: dict[str, Any], fecha: str | None = None, clave: str | None = None
+    ) -> dict[str, Any]:
+        """Botón sugerido. Lo que escribe vuelve pendiente de ``confirmar``."""
 
         def accion():
-            if not self._ctx.ajustes.sugerencias_proactivas:
-                return None
-            datos = self._ctx.servicio.sugerir(self._fecha(fecha))
-            return datos if datos.get("proactiva") else None
+            resultado = self._ctx.servicio.ejecutar_accion(operacion, self._fecha(fecha))
+            self._asistente.usar(str(operacion.get("tipo")), clave)
+            return {"resultado": self._turno(resultado, fecha)}
+
+        return self._safe(accion)
+
+    def usar_funcion(self, destino: str, clave: str | None = None) -> dict[str, Any]:
+        """El usuario abrió una pantalla desde un botón: ya no hace falta anunciarla."""
+
+        def accion():
+            if destino not in CAPACIDADES:
+                raise ValueError(f"Destino desconocido: {destino!r}.")
+            self._asistente.usar(destino, clave)
+            return True
+
+        return self._safe(accion)
+
+    def descartar_sugerencias(self, claves: list[str]) -> dict[str, Any]:
+        def accion():
+            self._asistente.descartar(str(c)[:140] for c in list(claves)[:5])
+            return True
+
+        return self._safe(accion)
+
+    def bienvenida(self, fecha: str | None = None) -> dict[str, Any]:
+        """Propuesta del día y ejemplos para el chat vacío. Sin IA ni web."""
+        return self._safe(
+            lambda: self._asistente.bienvenida(self._fecha(fecha), datetime.now().hour)
+        )
+
+    def guardar_ejemplos_bienvenida(self, visibles: bool) -> dict[str, Any]:
+        def accion():
+            self._guardar_asistente(
+                self._ctx.ajustes.asistente.model_copy(update={"ejemplos": bool(visibles)})
+            )
+            return bool(visibles)
 
         return self._safe(accion)
 
     def guardar_sugerencias_proactivas(self, activas: bool) -> dict[str, Any]:
         def accion():
             ajustes = self._ctx.ajustes.model_copy(
-                update={"sugerencias_proactivas": bool(activas)}
+                update={
+                    "sugerencias_proactivas": bool(activas),
+                    # Al activarlas se empieza de cero: vuelve lo descartado.
+                    **({"asistente": self._ctx.ajustes.asistente.model_copy(
+                        update={"descartes": {}, "ejemplos": True}
+                    )} if activas else {}),
+                }
             )
             guardar_ajustes_en_disco(self._ctx.settings, ajustes)
             self._ctx.ajustes = ajustes
@@ -748,7 +821,9 @@ class DesktopApi:
             resultado = self._ctx.servicio.ejecutar(
                 op, registro, confirmado=True
             )
-            return {"resultado": self._dump_resultado(resultado)}
+            if resultado.operacion is None:
+                resultado.operacion = op
+            return {"resultado": self._turno(resultado, fecha)}
 
         return self._safe(accion)
 
@@ -829,6 +904,9 @@ class DesktopApi:
             )
             datos.setdefault(
                 "sugerencias_proactivas", self._ctx.ajustes.sugerencias_proactivas
+            )
+            datos.setdefault(
+                "asistente", self._ctx.ajustes.asistente.model_dump(mode="json")
             )
             ajustes = AjustesApp.model_validate(datos)
             self._ctx.guardar_ajustes(ajustes)

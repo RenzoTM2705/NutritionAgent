@@ -22,6 +22,7 @@ const ALIAS = {
   chat: { view: "chat" },
   alimentos: { view: "alimentacion", sub: "alimentos" },
   recetas: { view: "alimentacion", sub: "recetas" },
+  importar: { view: "alimentacion", sub: "recetas", importar: true },
   alimentacion: { view: "alimentacion" },
   ajustes: { view: "configuracion" },
   configuracion: { view: "configuracion" },
@@ -64,6 +65,7 @@ export default function App() {
   const [subAlimentacion, setSubAlimentacion] = useState("alimentos");
   const [seccionAjustes, setSeccionAjustes] = useState(null);
   const [historialPedido, setHistorialPedido] = useState(0);
+  const [importarPedido, setImportarPedido] = useState(0);
   const [estado, setEstado] = useState(null);
   const [tema, setTema] = useState("oscuro");
   const [refreshKey, setRefreshKey] = useState(0);
@@ -179,6 +181,7 @@ export default function App() {
     if (destino === "hoy") setDiaHoy(hoyISO());
     if (a.sub) setSubAlimentacion(a.sub);
     if (a.historial) setHistorialPedido((n) => n + 1);
+    if (a.importar) setImportarPedido((n) => n + 1);
     setSeccionAjustes(a.view === "configuracion" ? seccion : null);
     setView(a.view);
   }, []);
@@ -207,6 +210,8 @@ export default function App() {
           <Alimentacion
             {...props}
             proveedor={estado?.proveedor}
+            importarPedido={importarPedido}
+            onImportarAbierto={() => setImportarPedido(0)}
             sub={subAlimentacion}
             setSub={setSubAlimentacion}
             preguntar={preguntar}
@@ -241,6 +246,7 @@ export default function App() {
     navegar,
     diaHoy,
     subAlimentacion,
+    importarPedido,
     preguntar,
     seccionAjustes,
     onSettingsSaved,

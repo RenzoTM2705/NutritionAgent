@@ -36,7 +36,7 @@ function cantidadEnBase(ing, alimento) {
   return null;
 }
 
-export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaHoy, proveedor }) {
+export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaHoy, proveedor, importarPedido, onImportarAbierto }) {
   const [recetas, setRecetas] = useState([]);
   const [alimentos, setAlimentos] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -69,6 +69,13 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
   useEffect(() => {
     cargar();
   }, [cargar, refreshKey]);
+
+  // Llegar desde el chat con «Importar una receta» abre directamente la ventana.
+  useEffect(() => {
+    if (!importarPedido) return;
+    setModal("importar");
+    onImportarAbierto?.();
+  }, [importarPedido, onImportarAbierto]);
 
   const porId = useMemo(() => {
     const m = new Map();
