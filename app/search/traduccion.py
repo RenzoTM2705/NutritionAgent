@@ -14,6 +14,7 @@ import re
 import unicodedata
 from typing import Any, Optional
 
+from app.prompts import cargar_prompt
 from app.search.base import json_de_respuesta
 
 logger = logging.getLogger(__name__)
@@ -98,13 +99,7 @@ _PALABRAS = {
 
 _VACIAS = {"de", "del", "con", "la", "el", "los", "las", "en", "y", "a", "al", "un", "una"}
 
-_PROMPT = """Traduce al inglés el nombre de este alimento para buscarlo en la base \
-USDA FoodData Central. Usa el término genérico que usaría USDA (por ejemplo \
-"palta" -> "avocado, raw"; "arroz blanco cocido" -> "rice, white, cooked"). \
-No añadas cantidades, marcas ni valores nutricionales.
-Responde SOLO con JSON: {{"en": "<nombre en inglés>"}}
-
-Alimento: {texto}"""
+_PROMPT = cargar_prompt("traducir_alimento")
 
 
 def _normalizar(texto: str) -> str:

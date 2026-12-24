@@ -14,7 +14,7 @@ from typing import Any, Iterable
 import requests
 
 from app.config import OllamaSettings
-from app.providers.base import ProveedorError
+from app.providers.base import ProveedorError, modelo_en_la_nube, url_en_este_equipo
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +65,11 @@ class OllamaClient:
     def model(self) -> str:
         """Modelo activo en este cliente."""
         return self._settings.model
+
+    @property
+    def es_local(self) -> bool:
+        """Si el modelo corre en este equipo (los datos no salen de él)."""
+        return url_en_este_equipo(self._base) and not modelo_en_la_nube(self.model)
 
     def with_model(self, nuevo_modelo: str) -> "OllamaClient":
         """Devuelve un nuevo cliente con el mismo host pero otro modelo.

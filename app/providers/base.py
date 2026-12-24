@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
+from urllib.parse import urlparse
 
 
 class ProveedorError(Exception):
@@ -100,6 +101,25 @@ class ProveedorIA(Protocol):
 
     def close(self) -> None:
         """Libera recursos de red."""
+
+
+def url_en_este_equipo(url: str) -> bool:
+    """True si la URL apunta a este mismo ordenador."""
+    host = (urlparse(url if "//" in url else f"//{url}").hostname or "").lower()
+    return host in ("localhost", "::1") or host.startswith("127.")
+
+
+def modelo_en_la_nube(modelo: str) -> bool:
+    """Ollama sirve modelos «…-cloud» desde localhost, pero corren fuera."""
+    return modelo.lower().endswith(("-cloud", ":cloud"))
+
+
+def es_local(proveedor: Any) -> bool:
+    """Si lo que se envía al proveedor se queda en este equipo.
+
+    Ante la duda es False: los datos personales no se envían.
+    """
+    return getattr(proveedor, "es_local", False) is True
 
 
 def nombre_de_modelo(modelo: Any) -> str:
