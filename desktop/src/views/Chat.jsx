@@ -751,6 +751,7 @@ function Mensaje({
             guardada={mensaje.estimacionGuardada}
             calculando={mensaje.calculando}
             ocupado={ocupado}
+            fecha={mensaje.estimacionPara?.fecha || diaHoy}
             diaTexto={
               !mensaje.estimacionPara?.fecha || mensaje.estimacionPara.fecha === diaHoy
                 ? "hoy"

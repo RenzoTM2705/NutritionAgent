@@ -198,6 +198,8 @@ Además de registrar comidas y actividad, el agente del **Chat**:
 
 - **Importa tus recetas** en **Alimentación → Recetas → Importar receta**: pega el texto, un enlace, una foto, un PDF o un Word (`.docx`). La IA solo separa la receta en ingredientes y pasos; la app comprueba que cada cantidad esté escrita en el original y calcula los valores. En una foto no puede comprobarlo, así que la muestra al lado para que compares. Revisas el borrador, corriges lo que haga falta y confirmas. La opción de foto solo aparece si el modelo activo lee imágenes. Límites: 10 MB y 20 páginas; un PDF escaneado se importa como foto.
 
+- **Admite extensiones** en **Configuración → Extensiones**: paquetes de datos con límites y avisos para un caso concreto (por ejemplo, un máximo de sodio). Se calculan en tu equipo y nada de ellos se envía a la IA. Cómo crear una: [`docs/EXTENSIONES.md`](docs/EXTENSIONES.md).
+
 Las estimaciones son orientativas: frente a platos de referencia de USDA, el error habitual fue del 15 % si se indicaba el peso total y mucho mayor si no (`docs/EVALUACION.md`).
 
 Solo atiende alimentación, nutrición, recetas, actividad física y el uso de la app: los temas ajenos los declina sin buscar en internet. Investigar y buscar recetas necesitan un proveedor de IA. Las recetas y las páginas web necesitan además la clave gratuita de Tavily; la literatura médica funciona sin clave.

@@ -113,6 +113,10 @@ def ruta_cache_investigacion() -> Path:
     return _appdata_dir() / "cache" / "investigacion.sqlite3"
 
 
+def ruta_extensiones() -> Path:
+    return _appdata_dir() / "extensiones"
+
+
 def ruta_ajustes(settings: Settings) -> Path:
     return _appdata_dir() / "settings.json"
 

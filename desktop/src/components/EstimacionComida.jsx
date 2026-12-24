@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import Reglas, { useReglas } from "./Reglas.jsx";
 import { NUTRIENTES_EXTRA, cantidadDe, conocido } from "../nutrientes.js";
 import { cx, kcal, num } from "../utils.js";
 import { Icon, Pill, Spinner } from "../ui.jsx";
@@ -38,8 +39,15 @@ export const conCantidad = (i, cantidad) => ({
  * (recalcular_estimacion): aquí solo se cambian gramos e ingredientes. Nada se
  * guarda hasta pulsar uno de los dos botones finales.
  */
-export default function EstimacionComida({ estimacion: e, guardada, ocupado, calculando, diaTexto, onCambiar, onAgregar, onGuardar }) {
+export default function EstimacionComida({ estimacion: e, guardada, ocupado, calculando, diaTexto, fecha, onCambiar, onAgregar, onGuardar }) {
   const [nuevo, setNuevo] = useState("");
+  // Guardado ya está en el registro: sumarlo otra vez lo contaría doble.
+  const dia = guardada ? null : fecha || null;
+  const reglas = useReglas(
+    "reglas_estimacion",
+    [e.plato, e.ingredientes, dia],
+    JSON.stringify([dia, ...e.ingredientes.map((i) => [i.clave, i.nombre, i.cantidad])]),
+  );
   const bloqueado = guardada || ocupado || calculando;
   const conf = CONFIANZA[e.confianza];
   const total = e.total.kcal ?? e.al_menos.kcal;
@@ -149,6 +157,8 @@ export default function EstimacionComida({ estimacion: e, guardada, ocupado, cal
           </button>
         </form>
       ) : null}
+
+      <Reglas reglas={reglas} titulo="Con tus límites" className="mt-4" />
 
       {e.motivos.length ? (
         <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">{e.motivos.join(" ")}</p>

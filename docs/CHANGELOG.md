@@ -21,6 +21,7 @@ Todas las versiones notables de NutritionAgent.
 - **Siguiente paso** tras cada respuesta: hasta tres botones que hacen algo de verdad (registrar una opción con su cantidad, ver el total, investigar más a fondo, importar una receta). Se eligen con reglas, sin gastar IA, y solo aparece lo que tu configuración permite. Si escriben en tu registro, piden confirmación.
 - Las sugerencias no se repiten en cinco turnos. Con «×» se ocultan, y tras tres veces ese tipo deja de aparecer.
 - **Bienvenida** con tres ejemplos que funcionan con tu configuración, primero los que no has usado. Se pueden ocultar.
+- **Extensiones** (`.nutriext`) en Configuración → Extensiones: límites, avisos, preguntas y guía para un caso concreto. Contienen solo datos, nunca código, y se comprueban antes de instalar. Actúan sobre las sugerencias, las estimaciones, las recetas, el panel del día, los reportes y los avisos del chat. Formato en `docs/EXTENSIONES.md`.
 - Banco de 90 casos y evaluador del agente (`tools/eval`, `docs/EVALUACION.md`).
 
 ### Cambiado

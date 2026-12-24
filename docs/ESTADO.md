@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-23. En `develop`, versión 0.4.0 sin publicar: privacidad, evaluación, motor de investigación, micronutrientes, estimación de comidas, importación de recetas y asistente contextual (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 794 pruebas pasan.
+Última actualización: 2026-12-23. En `develop`, versión 0.4.0 sin publicar: privacidad, evaluación, motor de investigación, micronutrientes, estimación de comidas, importación de recetas, asistente contextual y extensiones (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 866 pruebas pasan.
 
 ## Entorno
 
@@ -196,7 +196,8 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - **Fase 4, recetas propias:** `app/recetas_import/` (`extraer.py` para PDF, Word y texto; `enlace.py` para páginas; `borrador.py` para la IA y las comprobaciones) y `ImportarReceta.jsx`. Reutiliza el motor de estimación con `suponer=False`: sin cantidad escrita no se supone ninguna. `Receta` añade `pasos`, `url`, `sin_contar` y `al_gusto`; los dos últimos hacen que el total sea parcial. `app/core/condimentos.py` decide qué puede ir «al gusto» sin anular las kcal.
 - **Enlaces:** la IP se comprueba con la conexión abierta y antes de enviar nada, así que ni una redirección ni un DNS cambiante llegan a la red local. No se usa Trafilatura: basta con `schema.org/Recipe` y un lector propio de HTML.
 - **Fase 5, asistente contextual:** `app/assistant/`. `capacidades.py` es el registro cerrado de lo que un botón puede hacer y de qué necesita cada función; `contextual.py` elige las acciones con reglas y recuerda lo mostrado (en memoria), lo usado y lo descartado (`AjustesApp.asistente`, sin nombres de alimentos). `AgentService.ejecutar_accion` lanza la operación: si escribe, solo la propone y la guarda `confirmar`.
-- **Siguiente, sin empezar:** extensiones (Fase 6) y riñón poliquístico. Cada fase necesita aprobación.
+- **Fase 6, extensiones:** `app/extensions/` (`paquete.py` valida el formato cerrado; `reglas.py` es el motor, sin IA ni red; `gestor.py` instala, activa y guarda respuestas) y `docs/EXTENSIONES.md`. `AgentService.motor_reglas()` devuelve las reglas activas, y las usan sugerencias, panel, recetas, estimaciones, reportes y el aviso al registrar. No hay paquetes oficiales todavía: `OFICIALES` está vacío. La plantilla de prueba está en `docs/ejemplos/`.
+- **Siguiente, sin empezar:** extensión de riñón poliquístico (Fase 7). Cada fase necesita aprobación.
 
 ## Reglas fijadas (todas las fases)
 

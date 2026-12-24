@@ -3,6 +3,7 @@ import { call } from "../api.js";
 import { cx } from "../utils.js";
 import { Field, Icon, Spinner, useConfirmar } from "../ui.jsx";
 import AjustesBusqueda from "./AjustesBusqueda.jsx";
+import AjustesExtensiones from "./AjustesExtensiones.jsx";
 import paquete from "../../package.json";
 
 const TABS = [
@@ -11,6 +12,7 @@ const TABS = [
   { id: "actividad", label: "Actividad", icon: "actividad", grupo: "Tú" },
   { id: "ia", label: "Inteligencia artificial", icon: "cerebro", grupo: "Agente" },
   { id: "busqueda", label: "Búsqueda en internet", icon: "mundo", grupo: "Agente" },
+  { id: "extensiones", label: "Extensiones", icon: "pieza", grupo: "Agente" },
   { id: "apariencia", label: "Apariencia", icon: "paleta", grupo: "App" },
   { id: "datos", label: "Datos y reportes", icon: "datos", grupo: "App" },
   { id: "acerca", label: "Acerca de", icon: "info", grupo: "App" },
@@ -1438,6 +1440,8 @@ export default function Ajustes({
           </div>
         </div>
       ) : null}
+
+      {tab === "extensiones" ? <AjustesExtensiones notify={notify} /> : null}
 
       {tab === "acerca" ? (
         <div className="card overflow-hidden">
