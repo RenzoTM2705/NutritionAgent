@@ -20,7 +20,11 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Optional
 
 from app.search.base import BusquedaError, CandidatoAlimento
-from app.search.openfoodfacts import buscar_en_open_food_facts
+from app.search.openfoodfacts import (
+    buscar_en_open_food_facts,
+    buscar_por_codigo,
+    es_codigo_barras,
+)
 from app.search.traduccion import traducir_a_ingles
 from app.search.usda import buscar_en_usda
 from app.search.web import buscar_en_web
@@ -75,6 +79,7 @@ class BuscadorAlimentos:
         usda: Callable[..., list[CandidatoAlimento]] = buscar_en_usda,
         web: Callable[..., list[CandidatoAlimento]] = buscar_en_web,
         traducir: Callable[[str, Any], Optional[str]] = traducir_a_ingles,
+        codigo: Callable[..., list[CandidatoAlimento]] = buscar_por_codigo,
     ) -> None:
         self._proveedor = proveedor
         self._opciones = opciones or OpcionesBusqueda
@@ -83,6 +88,7 @@ class BuscadorAlimentos:
         self._usda = usda
         self._web = web
         self._traducir = traducir
+        self._codigo = codigo
         self._cache: dict[tuple[str, bool], tuple[float, ResultadoBusqueda]] = {}
 
     def web_disponible(self) -> bool:
@@ -121,6 +127,8 @@ class BuscadorAlimentos:
         if not texto:
             raise BusquedaError("Escribe qué alimento quieres buscar.")
         opciones = self._opciones()
+        if es_codigo_barras(texto):
+            return self._buscar_codigo(texto, opciones)
         # Con la web como única fuente activa no hace falta pedirla aparte:
         # se busca en ella directamente.
         if opciones.web and not opciones.usda and not opciones.open_food_facts:
@@ -202,6 +210,29 @@ class BuscadorAlimentos:
             raise BusquedaError(" ".join(resultado.avisos))
         if fallos == 0:
             self._cache[clave_cache] = (time.monotonic(), resultado)
+        return resultado
+
+    def _buscar_codigo(self, codigo: str, opciones: OpcionesBusqueda) -> ResultadoBusqueda:
+        """Un código de barras identifica un producto: solo Open Food Facts."""
+        if not opciones.open_food_facts:
+            raise BusquedaError(
+                "Para buscar por código de barras activa Open Food Facts en "
+                "Ajustes → Búsqueda."
+            )
+        clave_cache = (codigo.casefold(), False)
+        guardado = self._cache.get(clave_cache)
+        if guardado and time.monotonic() - guardado[0] < _TTL_CACHE_S:
+            return guardado[1]
+        # web_usada evita ofrecer la web: buscar allí un número no sirve.
+        resultado = ResultadoBusqueda(
+            consulta=codigo, candidatos=self._codigo(codigo), web_usada=True
+        )
+        if not resultado.candidatos:
+            resultado.avisos.append(
+                "Open Food Facts no tiene ese código. Busca el producto por su nombre "
+                "o copia los valores de la etiqueta."
+            )
+        self._cache[clave_cache] = (time.monotonic(), resultado)
         return resultado
 
 

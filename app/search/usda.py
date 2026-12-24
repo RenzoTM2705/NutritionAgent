@@ -17,6 +17,7 @@ from typing import Any, Optional
 
 import requests
 
+from app.models.nutrientes import NUTRIENTES_EXTRA
 from app.search.base import (
     MAX_KCAL,
     MAX_MACRO,
@@ -42,6 +43,15 @@ _KCAL = (1008, 2048, 2047)
 _PROTEINA = 1003
 _GRASA = 1004
 _CARBO = 1005
+# Los azúcares son 2000 en SR Legacy y FNDDS, y 1063 en Foundation.
+_EXTRAS = {
+    "sodio_mg": (1093,),
+    "potasio_mg": (1092,),
+    "fosforo_mg": (1091,),
+    "fibra_g": (1079,),
+    "azucares_g": (2000, 1063),
+    "grasa_saturada_g": (1258,),
+}
 
 
 def buscar_en_usda(
@@ -156,6 +166,13 @@ def _candidato(alimento: dict[str, Any], nombre_es: Optional[str]) -> CandidatoA
             return None
         return numero(valores[id_][0], MAX_MACRO)
 
+    extras: dict[str, Optional[float]] = {}
+    for n in NUTRIENTES_EXTRA:
+        for id_ in _EXTRAS[n.campo]:
+            if id_ in valores and valores[id_][1] == n.unidad.upper():
+                extras[n.campo_por_100] = numero(valores[id_][0], n.maximo_por_100)
+                break
+
     fdc_id = alimento.get("fdcId")
     return CandidatoAlimento(
         nombre=descripcion[:120],
@@ -169,4 +186,5 @@ def _candidato(alimento: dict[str, Any], nombre_es: Optional[str]) -> CandidatoA
         url=URL_ALIMENTO.format(fdc_id=fdc_id) if fdc_id else None,
         fuente=FUENTE,
         nombre_es=nombre_es,
+        **extras,
     )

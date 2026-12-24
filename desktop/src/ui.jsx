@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { NUTRIENTES_EXTRA, cantidadDe, conocido } from "./nutrientes.js";
 import { cx } from "./utils.js";
 
 const PATHS = {
@@ -362,6 +363,7 @@ export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hech
       {candidatos.map((c, i) => {
         const clave = `${c.codigo || c.nombre}-${i}`;
         const hecho = hechos.includes(clave);
+        const extras = NUTRIENTES_EXTRA.filter((n) => conocido(c[n.por100]));
         return (
           <li
             key={clave}
@@ -394,6 +396,11 @@ export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hech
                 · P {fmtValor(c.proteina_g_por_100)} · G {fmtValor(c.grasa_g_por_100)} · C{" "}
                 {fmtValor(c.carbo_g_por_100)} — por 100 {c.unidad_base === "ml" ? "ml" : "g"}
               </p>
+              {extras.length ? (
+                <p className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                  {extras.map((n) => `${n.etiqueta} ${cantidadDe(c[n.por100], n.unidad)}`).join(" · ")}
+                </p>
+              ) : null}
               {c.evidencia ? (
                 <blockquote className="mt-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[11px] italic text-slate-700 dark:bg-amber-400/[0.07] dark:text-slate-300">
                   “{c.evidencia}”

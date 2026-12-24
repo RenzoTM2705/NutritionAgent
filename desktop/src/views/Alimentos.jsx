@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "../api.js";
+import CompletarDatos from "../components/CompletarDatos.jsx";
+import { NUTRIENTES_EXTRA, conocido, extrasDe } from "../nutrientes.js";
 import { UNIDADES_BASE, cx, kcal, num, slug } from "../utils.js";
 import {
   Empty,
@@ -25,6 +27,8 @@ const VACIO = {
   proteina: "",
   grasa: "",
   carbo: "",
+  extras: {}, // por_100 -> texto del campo
+  codigo: "",
   peso_unidad: "",
   notas: "",
 };
@@ -66,6 +70,7 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
   const [modal, setModal] = useState(null); // 'form'
   const [editando, setEditando] = useState(false);
   const [form, setForm] = useState(VACIO);
+  const [completando, setCompletando] = useState(null);
   const [guardando, setGuardando] = useState(false);
   const confirmar = useConfirmar();
   const [internet, setInternet] = useState({
@@ -74,26 +79,28 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
     cargandoWeb: false,
     error: "",
     resultado: null,
+    consulta: "",
   });
 
   // web=true amplía a la web; USDA y Open Food Facts se reutilizan (caché).
-  const buscarEnInternet = async (web = false) => {
-    const consulta = form.nombre.trim();
+  // El texto puede ser un nombre o un código de barras.
+  const buscarEnInternet = async (web = false, texto = internet.consulta) => {
+    const consulta = texto.trim();
     if (!consulta) return;
     setInternet((b) =>
       web
         ? { ...b, cargandoWeb: true }
-        : { abierta: true, cargando: true, cargandoWeb: false, error: "", resultado: null },
+        : { abierta: true, cargando: true, cargandoWeb: false, error: "", resultado: null, consulta },
     );
     try {
       const resultado = await call("buscar_alimento_internet", consulta, web);
-      setInternet({ abierta: true, cargando: false, cargandoWeb: false, error: "", resultado });
+      setInternet({ abierta: true, cargando: false, cargandoWeb: false, error: "", resultado, consulta });
     } catch (e) {
       if (web) {
         setInternet((b) => ({ ...b, cargandoWeb: false }));
         notify(e.message, "error");
       } else {
-        setInternet({ abierta: true, cargando: false, cargandoWeb: false, error: e.message, resultado: null });
+        setInternet({ abierta: true, cargando: false, cargandoWeb: false, error: e.message, resultado: null, consulta });
       }
     }
   };
@@ -109,6 +116,7 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
       proteina: c.proteina_g_por_100 ?? "",
       grasa: c.grasa_g_por_100 ?? "",
       carbo: c.carbo_g_por_100 ?? "",
+      extras: extrasDe(c),
       notas: f.notas.trim() ? `${f.notas.trim()}\n${c.notas}` : c.notas,
     }));
     setInternet((b) => ({ ...b, abierta: false }));
@@ -190,6 +198,8 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
       proteina: a.proteina_g_por_100 ?? "",
       grasa: a.grasa_g_por_100 ?? "",
       carbo: a.carbo_g_por_100 ?? "",
+      extras: extrasDe(a),
+      codigo: "",
       peso_unidad: a.peso_referencia_g ?? "",
       notas: a.notas || "",
     });
@@ -229,6 +239,9 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
         proteina_g_por_100: numOrNull(form.proteina),
         grasa_g_por_100: numOrNull(form.grasa),
         carbo_g_por_100: numOrNull(form.carbo),
+        ...Object.fromEntries(
+          NUTRIENTES_EXTRA.map((n) => [n.por100, numOrNull(form.extras[n.por100])]),
+        ),
         peso_referencia_g: numOrNull(form.peso_unidad),
         notas: form.notas.trim() || null,
       };
@@ -364,6 +377,7 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
             usos={usos}
             onEditar={() => abrirEditar(actual)}
             onEliminar={() => eliminar(actual)}
+            onCompletar={() => setCompletando(actual)}
             onPreguntar={(t) => preguntar?.(t)}
             onVerReceta={() => onNavigate?.("recetas")}
           />
@@ -403,11 +417,40 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
               <button
                 type="button"
                 className="btn-ghost shrink-0"
-                onClick={() => buscarEnInternet(false)}
+                onClick={() => buscarEnInternet(false, form.nombre)}
                 disabled={!form.nombre.trim() || internet.cargando}
               >
                 {internet.cargando ? <Spinner /> : <Icon name="search" size={16} />}
                 Buscar en internet
+              </button>
+            </div>
+          </Field>
+
+          <Field
+            label="Código de barras"
+            hint="Opcional, para productos envasados. Se consulta en Open Food Facts."
+          >
+            <div className="flex gap-2">
+              <input
+                className="input tabular sm:w-60"
+                inputMode="numeric"
+                autoComplete="off"
+                value={form.codigo}
+                onChange={(e) => setForm({ ...form, codigo: e.target.value })}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  e.preventDefault(); // Enter busca; no guarda el alimento a medias
+                  if (form.codigo.replace(/\D/g, "").length >= 8) buscarEnInternet(false, form.codigo);
+                }}
+                placeholder="7750243063127"
+              />
+              <button
+                type="button"
+                className="btn-ghost shrink-0"
+                onClick={() => buscarEnInternet(false, form.codigo)}
+                disabled={form.codigo.replace(/\D/g, "").length < 8 || internet.cargando}
+              >
+                Buscar código
               </button>
             </div>
           </Field>
@@ -461,7 +504,30 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
                 </Field>
               ))}
             </div>
+            <h3 className="mb-2 mt-4 text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+              Minerales y otros (opcional)
+            </h3>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {NUTRIENTES_EXTRA.map((n) => (
+                <Field key={n.campo} label={`${n.etiqueta} (${n.unidad})`}>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    className="input"
+                    value={form.extras[n.por100] ?? ""}
+                    onChange={(e) =>
+                      setForm({ ...form, extras: { ...form.extras, [n.por100]: e.target.value } })
+                    }
+                    placeholder="—"
+                  />
+                </Field>
+              ))}
+            </div>
             <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              ¿La etiqueta dice sal? 1 g de sal son 400 mg de sodio.
+            </p>
+            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Deja vacío lo que no sepas: no se cuenta como 0.
             </p>
           </fieldset>
@@ -495,7 +561,7 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
       <Modal
         open={internet.abierta}
         onClose={() => setInternet((b) => ({ ...b, abierta: false }))}
-        title={`Buscar «${form.nombre.trim()}» en internet`}
+        title={`Buscar «${internet.consulta}» en internet`}
         wide
       >
         {internet.cargando ? (
@@ -533,11 +599,20 @@ export default function Alimentos({ refreshKey, notify, preguntar, onNavigate })
         )}
       </Modal>
 
+      <CompletarDatos
+        alimento={completando}
+        onClose={() => setCompletando(null)}
+        notify={notify}
+        onGuardado={() => {
+          setCompletando(null);
+          cargar();
+        }}
+      />
     </div>
   );
 }
 
-function FichaAlimento({ alimento: a, usos, onEditar, onEliminar, onPreguntar, onVerReceta }) {
+function FichaAlimento({ alimento: a, usos, onEditar, onEliminar, onCompletar, onPreguntar, onVerReceta }) {
   const partes = reparto(a);
   const unidad = a.unidad_base === "ml" ? "ml" : "g";
   const porcion = a.peso_referencia_g;
@@ -546,6 +621,16 @@ function FichaAlimento({ alimento: a, usos, onEditar, onEliminar, onPreguntar, o
     ["Proteína", a.proteina_g_por_100, "g", 1],
     ["Carbohidratos", a.carbo_g_por_100, "g", 1],
     ["Grasa", a.grasa_g_por_100, "g", 1],
+    ...NUTRIENTES_EXTRA.filter((n) => conocido(a[n.por100])).map((n) => [
+      n.etiqueta,
+      a[n.por100],
+      n.unidad,
+      n.unidad === "mg" ? 0 : 1,
+    ]),
+  ];
+  const faltan = [
+    ...filas.slice(0, 4).filter(([, v]) => !conocido(v)).map(([label]) => label),
+    ...NUTRIENTES_EXTRA.filter((n) => !conocido(a[n.por100])).map((n) => n.etiqueta),
   ];
   const recetas = (usos || []).filter((u) => u.tipo === "receta");
   const dias = new Set((usos || []).filter((u) => u.tipo !== "receta").map((u) => u.fecha));
@@ -604,6 +689,7 @@ function FichaAlimento({ alimento: a, usos, onEditar, onEliminar, onPreguntar, o
           )}
         </div>
 
+        <div>
         <table className="w-full self-start text-sm">
           <caption className="sr-only">Valores nutricionales de {a.nombre}</caption>
           <thead>
@@ -631,6 +717,17 @@ function FichaAlimento({ alimento: a, usos, onEditar, onEliminar, onPreguntar, o
             ))}
           </tbody>
         </table>
+        {faltan.length ? (
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+            <p className="min-w-0 flex-1 basis-48 text-xs text-slate-500 dark:text-slate-400">
+              Sin dato: {faltan.join(", ").toLowerCase()}.
+            </p>
+            <button type="button" className="btn-ghost shrink-0" onClick={onCompletar}>
+              <Icon name="search" size={16} /> Completar datos
+            </button>
+          </div>
+        ) : null}
+        </div>
       </div>
 
       {a.notas ? (

@@ -44,6 +44,7 @@ from app.agent.tools import (
     listar_items,
     totales,
 )
+from app.core.cobertura import describir
 from app.core.errors import NutritionError
 from app.core.nutrition import calcular_balance, calcular_item
 from app.models.domain import (
@@ -56,6 +57,7 @@ from app.models.domain import (
     Receta,
     RegistroDiario,
 )
+from app.models.nutrientes import NUTRIENTES_EXTRA
 from app.agent.investigacion import buscar_receta_web
 from app.agent.tema import MENSAJE_FUERA_DE_TEMA, fuera_de_tema
 from app.core.nutrition import calcular_receta
@@ -67,6 +69,16 @@ from app.search import BuscadorAlimentos, BusquedaError, ResultadoBusqueda
 from app.search.web import consultar_tavily
 from app.storage.cache import CacheInvestigacion
 from app.storage.vault import Vault
+
+
+def _texto_extras(cobertura: Mapping[str, Any]) -> str:
+    """Frase con los nutrientes adicionales de los que se conoce algo."""
+    partes = [
+        f"{n.etiqueta.lower()} {describir(cobertura[n.campo], n.unidad)}"
+        for n in NUTRIENTES_EXTRA
+        if n.campo in cobertura and cobertura[n.campo].minimo is not None
+    ]
+    return f" Además: {'; '.join(partes)}." if partes else ""
 
 
 @dataclass
@@ -190,6 +202,7 @@ class AgentService:
             "fecha": fecha.isoformat(),
             "items": [],
             "total": None,
+            "cobertura": {},
             "fuente": "desconocido",
             "balance": None,
             "error": None,
@@ -199,6 +212,10 @@ class AgentService:
             salida["items"] = [it.model_dump(mode="json") for it in t.items]
             salida["total"] = t.total.model_dump(mode="json")
             salida["fuente"] = t.fuente.value
+            salida["cobertura"] = {
+                k: {**c.model_dump(mode="json"), "faltan": c.faltan}
+                for k, c in t.cobertura.items()
+            }
         except NutritionError as exc:
             salida["error"] = str(exc)
         salida["balance"] = self._balance(reg)
@@ -394,6 +411,7 @@ class AgentService:
                     f"{self._fmt(t.total.proteina_g)} g proteína, "
                     f"{self._fmt(t.total.grasa_g)} g grasa, "
                     f"{self._fmt(t.total.carbo_g)} g carbohidratos."
+                    + _texto_extras(t.cobertura)
                 ),
                 datos={
                     "fecha": fecha.isoformat(),
