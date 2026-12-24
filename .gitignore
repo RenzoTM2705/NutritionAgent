@@ -66,3 +66,5 @@ skills-lock.json
 
 # Paquetes generados con tools/dev/crear_extension.py
 *.nutriext
+# Extensiones de salud sin revisión profesional: no se publican.
+/extensiones/

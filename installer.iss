@@ -93,7 +93,8 @@ begin
     OldDir := ExpandConstant('{localappdata}\NutricionAgent');
     if DirExists(OldDir) and not DirExists(ConfigDir) then
       ConfigDir := OldDir;
-    if DirExists(ConfigDir) then
+    // En modo silencioso no se pregunta y los datos se conservan.
+    if DirExists(ConfigDir) and not UninstallSilent then
     begin
       if MsgBox('¿Quieres borrar también tus datos de NutritionAgent?' + #13#10 +
                 '(' + ConfigDir + ')', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then

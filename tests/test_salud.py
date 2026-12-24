@@ -23,7 +23,11 @@ from tools.dev.crear_extension import empaquetar
 
 HOY = date(2026, 12, 23)
 RAIZ = Path(__file__).parents[1]
-CONTENIDO = empaquetar(RAIZ / "extensiones" / "rinon-poliquistico")
+# El paquete no se publica hasta que lo revise un profesional: sin él, no hay nada que probar aquí.
+CARPETA = RAIZ / "extensiones" / "rinon-poliquistico"
+if not CARPETA.is_dir():
+    pytest.skip("La extensión renal no está en este equipo.", allow_module_level=True)
+CONTENIDO = empaquetar(CARPETA)
 PAQUETE = leer_paquete(CONTENIDO)
 ID = PAQUETE.id
 

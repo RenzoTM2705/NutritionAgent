@@ -2,7 +2,35 @@
 
 Todas las versiones notables de NutritionAgent.
 
-## [0.4.0] - Sin publicar
+## [0.5.0] - 2026-12-23
+
+### Añadido
+
+- **Extensiones de salud:** reglas sobre hábitos, preguntas con fecha y ayuda, temas del chat y datos que solo se informan. Manda siempre la cifra del médico. La app no incluye ninguna extensión de salud.
+- **Vista Salud**, con una extensión de salud activa: agua, presión, peso, análisis, cafeína, alcohol, ejercicio, fuerza y tabaco, con tendencia, resumen de la semana y borrado completo.
+- **Hoja para la consulta** de 30, 90 o 180 días, con tus preguntas, para imprimir o guardar.
+- En las recetas que se acercan a un límite: de qué ingrediente viene y cambios concretos ya recalculados.
+- Agua y presión escritas en el chat se reconocen sin IA y se guardan al confirmarlas.
+
+### Cambiado
+
+- **Filtro de salud antes de la IA.** Los síntomas de alarma y las preguntas sobre cambiar un fármaco o interpretar un análisis se responden con textos fijos. Si un mensaje parece traer datos de salud y la IA es remota, se pregunta antes de enviarlo.
+- Activar una extensión de salud exige leer y aceptar su aviso.
+- El panel del día compara la proteína con el límite de la extensión cuando contradice a tu objetivo, y lo explica.
+- Un mínimo todavía sin alcanzar hoy aparece «En curso», no «Por debajo».
+
+### Corregido
+
+- Los avisos de límites que se añadían a una respuesta volvían a la IA remota con el historial.
+
+### Aviso
+
+- Los datos de salud se guardan en `05-Salud/` de la bóveda, en texto sin cifrar.
+- El filtro reconoce palabras y formas comunes: puede no detectar una frase poco habitual.
+
+## [0.4.0] - 2026-12-23
+
+No se publicó por separado: sus cambios llegan con la 0.5.0.
 
 ### Añadido
 
