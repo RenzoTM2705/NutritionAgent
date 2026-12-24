@@ -48,6 +48,7 @@ from app.agent.tools import (
 from app.core.cobertura import describir
 from app.core.errors import NutritionError
 from app.core.nutrition import calcular_balance, calcular_item
+from app.estimation.fotos import Etiqueta, identificar_plato, leer_etiqueta
 from app.estimation.guardar import preparar
 from app.estimation.motor import (
     Estimacion,
@@ -74,7 +75,13 @@ from app.agent.tema import MENSAJE_FUERA_DE_TEMA, fuera_de_tema
 from app.core.nutrition import calcular_receta
 from app.core.sugerencias import sugerir
 from app.models.domain import IngredienteReceta
-from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
+from app.providers.base import (
+    ProveedorError,
+    ProveedorIA,
+    admite_imagenes,
+    es_local,
+    nombre_de_modelo,
+)
 from app.research.motor import LITERATURA, investigar
 from app.search import BuscadorAlimentos, BusquedaError, ResultadoBusqueda
 from app.search.web import consultar_tavily
@@ -272,6 +279,10 @@ class AgentService:
                 "error": "Sin proveedor de IA configurado (modo solo memoria).",
             }
         modelo = self.proveedor.model
+        extra = {
+            "admite_fotos": admite_imagenes(self.proveedor),
+            "es_local": es_local(self.proveedor),
+        }
         try:
             disponible = bool(self.proveedor.ping())
             error = None if disponible else "El proveedor no responde."
@@ -283,6 +294,7 @@ class AgentService:
             "modelo": modelo,
             "disponible": disponible,
             "error": error,
+            **extra,
         }
 
     def listar_modelos(self) -> list[str]:
@@ -743,6 +755,17 @@ class AgentService:
             return f"«{e.plato}»: {kcal:.0f} kcal con las cantidades que indicaste."
         return f"«{e.plato}»: unas {kcal:.0f} kcal, entre {bajo:.0f} y {alto:.0f}."
 
+    def leer_etiqueta(self, foto: str) -> Etiqueta:
+        """Valores de una etiqueta, para que el usuario los compruebe."""
+        return leer_etiqueta(foto, self.proveedor)
+
+    def estimar_foto(self, foto: str) -> Resultado:
+        """Ingredientes de la foto de un plato; las porciones se preguntan."""
+        plato, ingredientes = identificar_plato(foto, self.proveedor)
+        return self._estimar(
+            EstimarComidaOp(tipo="estimar_comida", plato=plato, ingredientes=ingredientes)
+        )
+
     def recalcular_estimacion(self, plato: str, ingredientes: list[Ingrediente]) -> Estimacion:
         """Vuelve a calcular la tarjeta tras editarla. Sin IA ni red."""
         return calcular(plato, ingredientes, self.vault.read_alimentos())
@@ -790,9 +813,10 @@ class AgentService:
             self.registro(fecha), receta.id, 1.0, etiqueta=etiqueta, vault=self.vault
         )
         calc = listar_items(reg, self.vault)[-1]
+        aprox = f" (unas {calc['kcal']:.0f} kcal)" if calc["kcal"] is not None else ""
         return self._guardar(
             reg,
-            mensaje=f"Registrado: «{receta.nombre}» ({self._fmt(calc['kcal'])} kcal estimadas).",
+            mensaje=f"Registrado: «{receta.nombre}»{aprox}.",
             datos={**datos, "item": calc},
         )
 

@@ -288,6 +288,7 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
                           {rec.nombre}
                         </span>
                         <span className="block text-xs text-slate-500 dark:text-slate-400">
+                          {rec.origen === "estimacion" ? "Estimada · " : ""}
                           {rec.ingredientes?.length || 0} ingredientes · {num(rec.rendimiento_porciones, 0)} porc.
                         </span>
                       </span>

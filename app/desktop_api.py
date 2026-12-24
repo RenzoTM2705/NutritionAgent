@@ -598,6 +598,15 @@ class DesktopApi:
             raise ValueError("La lista de ingredientes no es válida.")
         return [Ingrediente.model_validate(i) for i in lista]
 
+    def leer_etiqueta(self, foto: str) -> dict[str, Any]:
+        """Lee una etiqueta. Ni la foto ni los valores se guardan aquí."""
+        return self._safe(lambda: self._ctx.servicio.leer_etiqueta(foto))
+
+    def estimar_foto(self, foto: str) -> dict[str, Any]:
+        return self._safe(
+            lambda: {"resultado": self._dump_resultado(self._ctx.servicio.estimar_foto(foto))}
+        )
+
     def recalcular_estimacion(
         self, plato: str, ingredientes: list[dict[str, Any]]
     ) -> dict[str, Any]:

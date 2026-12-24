@@ -47,7 +47,7 @@ TABLA = """
 2705933|Pollo asado con piel|pollo;presa de pollo;pollo cocido;pollo al horno;pollo a la brasa;pollo a la olla;pollo sancochado|cocido|taza 0.5,1,1.75|presa=1 piece;taza=1 cup, cooked, diced;tajada=1 slice
 2705975|Pechuga de pollo frita rebozada|pollo frito;pollo broaster;milanesa de pollo;pollo empanizado|cocido|unidad 0.5,1,1.5|unidad=1 small breast/1 medium breast/1 large breast;taza=1 cup, cooked, diced
 171077|Pechuga de pollo cruda|pechuga;pechuga de pollo;pollo|crudo|unidad 0.4,0.6,1|unidad=1.0 piece
-2705832|Bistec de res cocido|bistec;bistec de res;bife;churrasco;lomo;lomo de res;carne;carne de res;res;lomo fino|cocido|unidad 0.5,0.85,1.5|unidad=1 thin/1 regular/1 thick;taza=1 cup;trozo=1 piece/slice, any size
+2705832|Bistec de res cocido|bistec;bistec de res;bife;churrasco;lomo;lomo de res;carne;carne de res;res;lomo fino|cocido|unidad 0.5,0.75,1.5|unidad=1 thin/1 regular/1 thick;taza=1 cup;trozo=1 piece/slice, any size
 168728|Carne de res cruda|carne;carne de res;res;lomo;bistec|crudo|libra 0.25,0.4,0.6|libra=1.0 lb
 2705849|Carne de res guisada|carne guisada;carne de guiso;asado de res;estofado de res;seco de res|cocido|taza 0.5,1,1.5|taza=1 cup
 2705854|Carne molida cocida|carne molida;carne picada|cocido|taza 0.35,0.65,1.25|taza=1 cup
@@ -68,7 +68,7 @@ TABLA = """
 2707200|Huevos revueltos con aceite|huevo revuelto;huevos revueltos;tortilla de huevo;omelette;omelet|cocido|unidad 1,2,3|unidad=1 egg;taza=1 cup
 171287|Huevo crudo|huevo|crudo|unidad 1,1,2|unidad=1.0 medium/1.0 large/1.0 extra large
 2709388|Papa sancochada|papa;papas;patata;papa sancochada;papa cocida;papa hervida|cocido|unidad 0.5,1,2|unidad=1 small/1 medium/1 large;taza=1 cup
-2709456|Papas fritas|papas fritas;papa frita;patatas fritas|cocido|taza 1,1.8,3|taza=1 cup;unidad=1 fry, NS as to shape
+2709456|Papas fritas|papas fritas;papa frita;patatas fritas|cocido|taza 1,1.75,3|taza=1 cup;unidad=1 fry, NS as to shape
 2709492|Puré de papa|pure;pure de papa;pure de papas|cocido|taza 0.5,0.75,1.25|taza=1 cup
 170026|Papa cruda|papa;papas;patata|crudo|unidad 0.5,1,2|unidad=1.0 Potato small/1.0 Potato medium/1.0 Potato large
 2709702|Camote sancochado|camote;batata;camote sancochado;boniato|cocido|unidad 0.35,0.75,1.25|unidad=1 small/1 medium/1 large
@@ -158,7 +158,7 @@ TABLA = """
 169448|Corazón de res cocido|corazon;corazon de res;anticucho;anticuchos|cocido|gramos 70,120,200|
 174769|Mondongo cocido|mondongo;panza;librillo;callos|cocido|gramos 60,100,170|
 2705902|Chicharrón de piel de cerdo|piel de cerdo frita|listo|taza 0.25,0.75,1.5|taza=1 cup
-2710541|Gaseosa cola|gaseosa;coca cola;cola;refresco;soda|listo|taza 0.8,1.2,2|taza=1 fl oz (no ice)*8;lata=1 can (12 fl oz)
+2710541|Gaseosa cola|gaseosa;coca cola;cola;refresco;soda|listo|taza 0.75,1.25,2|taza=1 fl oz (no ice)*8;lata=1 can (12 fl oz)
 2710616|Cerveza|cerveza;chela|listo|taza 1,1.5,3|taza=1 fl oz*8;lata=1 can or bottle (12 fl oz)
 2710688|Vino tinto|vino;vino tinto|listo|copa 0.6,1,2|copa=1 glass;taza=1 fl oz*8
 2710375|Café sin azúcar|cafe;cafe pasado;cafe negro;cafe solo|listo|taza 0.75,1,1.5|taza=1 cup

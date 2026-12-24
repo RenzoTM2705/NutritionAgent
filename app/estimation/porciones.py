@@ -148,7 +148,7 @@ def _numero(n: float) -> str:
     fraccion = _FRACCIONES.get(round(n - entero, 2))
     if fraccion:
         return f"{entero} {fraccion}" if entero else fraccion
-    return f"{n:.1f}".rstrip("0").rstrip(".").replace(".", ",")
+    return f"{n:.1f}".rstrip("0").rstrip(".")
 
 
 def describir_medida(n: float, medida: str) -> str:

@@ -1,9 +1,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { call } from "../api.js";
-import { cx, kcal, num } from "../utils.js";
+import { cx, diaCorto, kcal, num } from "../utils.js";
 import { Icon, ListaCandidatos, PieBusqueda, Spinner, useConfirmar } from "../ui.jsx";
 import Avatar from "../components/Avatar.jsx";
 import Markdown from "../components/Markdown.jsx";
+import EstimacionComida from "../components/EstimacionComida.jsx";
+import { EtiquetaLeida, FotoElegida, prepararFoto } from "../components/Fotos.jsx";
 import PanelDia from "../components/PanelDia.jsx";
 import Historial from "../components/Historial.jsx";
 
@@ -25,9 +27,9 @@ function sugerencias() {
   const h = new Date().getHours();
   const comida =
     h < 11
-      ? "Desayuné 2 huevos revueltos y una tostada integral"
+      ? "Desayuné pan con palta y un huevo frito"
       : h < 16
-        ? "Almorcé 150 g de arroz con 120 g de pollo"
+        ? "Almorcé arroz con pollo y ensalada"
         : "Cené una ensalada con 100 g de atún";
   return [
     { icon: "plus", texto: comida },
@@ -69,6 +71,7 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
     guardarCandidato,
     guardarReceta,
     registrarCantidad,
+    enviarFoto,
     buscarEnWeb,
     limpiar,
   } = conversacion;
@@ -79,7 +82,14 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
   const [historial, setHistorial] = useState(false);
   const [pulso, setPulso] = useState({ estado: "saludo", n: 0 });
 
+  // Foto elegida y aún sin enviar; el error es de la propia foto.
+  const [foto, setFoto] = useState(null);
+  const [errorFoto, setErrorFoto] = useState("");
+  const selectorFoto = useRef(null);
+
   const sinIA = proveedor?.proveedor === "ninguno";
+  // Con un modelo sin visión la opción no aparece.
+  const admiteFotos = !sinIA && Boolean(proveedor?.admite_fotos);
   const ultimoUsuario = useMemo(
     () => [...mensajes].reverse().find((m) => m.rol === "user")?.texto || "",
     [mensajes],
@@ -112,7 +122,8 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
     // En la bienvenida no: el avatar y el saludo deben verse primero.
     if (!mensajes.length && !enviando) return;
     fin.current?.scrollIntoView({ behavior: "smooth", block: "end" });
-  }, [mensajes, pendiente, enviando]);
+    // Solo con mensajes nuevos: editar una estimación no debe mover la vista.
+  }, [mensajes.length, pendiente, enviando]);
 
   // Altura automática del compositor (hasta ~8 líneas).
   useLayoutEffect(() => {
@@ -131,6 +142,17 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
       window.localStorage?.setItem(CLAVE_PANEL, v ? "0" : "1");
       return !v;
     });
+  };
+
+  const elegirFoto = async (archivo) => {
+    if (!archivo) return;
+    setErrorFoto("");
+    try {
+      setFoto(await prepararFoto(archivo));
+    } catch (e) {
+      setFoto(null);
+      setErrorFoto(e.message);
+    }
   };
 
   const pedirLimpieza = async () => {
@@ -231,6 +253,8 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
                   onRegistrar={registrarCantidad}
                   onPreguntar={(t) => enviar(t)}
                   ocupado={enviando}
+                  conversacion={conversacion}
+                  diaHoy={props.diaHoy}
                 />
               ))
             )}
@@ -284,6 +308,23 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
               enviar();
             }}
           >
+            {admiteFotos && foto ? (
+              <FotoElegida
+                foto={foto}
+                esLocal={proveedor?.es_local}
+                ocupado={enviando}
+                onCancelar={() => setFoto(null)}
+                onEnviar={(tipo) => {
+                  enviarFoto(foto, tipo);
+                  setFoto(null);
+                }}
+              />
+            ) : null}
+            {errorFoto ? (
+              <p className="mb-2 px-2 text-xs text-rose-700 dark:text-rose-300" role="alert">
+                {errorFoto}
+              </p>
+            ) : null}
             <div
               className={cx(
                 "relative flex items-end gap-2 rounded-[26px] bg-white p-2 pl-5 shadow-card ring-1 ring-slate-200 transition focus-within:ring-brand-500/60 dark:bg-slate-900 dark:shadow-none dark:ring-slate-800 dark:focus-within:shadow-visor dark:focus-within:ring-transparent",
@@ -318,6 +359,30 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
                 aria-label="Mensaje para NutritionAgent"
                 disabled={enviando}
               />
+              {admiteFotos ? (
+                <>
+                  <input
+                    ref={selectorFoto}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      elegirFoto(e.target.files?.[0]);
+                      e.target.value = ""; // permite volver a elegir la misma
+                    }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-icon h-10 w-10 !rounded-full"
+                    onClick={() => selectorFoto.current?.click()}
+                    disabled={enviando}
+                    aria-label="Añadir una foto de una etiqueta o un plato"
+                    title="Foto de una etiqueta o un plato"
+                  >
+                    <Icon name="camara" size={20} />
+                  </button>
+                </>
+              ) : null}
               <button
                 type="submit"
                 className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-300 text-slate-950 transition hover:bg-brand-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-white disabled:bg-slate-200 disabled:text-slate-400 dark:focus-visible:ring-offset-slate-900 dark:disabled:bg-slate-800 dark:disabled:text-slate-500"
@@ -584,6 +649,8 @@ function Mensaje({
   onRegistrar,
   onPreguntar,
   ocupado,
+  conversacion,
+  diaHoy,
 }) {
   if (mensaje.rol === "sistema") {
     const accion = mensaje.accion;
@@ -609,7 +676,10 @@ function Mensaje({
 
   if (mensaje.rol === "user") {
     return (
-      <div className="flex justify-end">
+      <div className="flex flex-col items-end gap-1.5">
+        {mensaje.foto ? (
+          <img src={mensaje.foto} alt="" className="max-h-52 max-w-[60%] rounded-2xl object-cover" />
+        ) : null}
         <p className="max-w-[85%] whitespace-pre-wrap break-words rounded-3xl rounded-br-lg bg-slate-200/80 px-4 py-2.5 text-[15px] leading-6 text-slate-900 dark:bg-slate-800 dark:text-slate-100">
           {mensaje.texto}
         </p>
@@ -636,6 +706,31 @@ function Mensaje({
         ) : null}
         {mensaje.avisos?.length ? <Avisos avisos={mensaje.avisos} /> : null}
         {mensaje.fuentes?.length ? <Fuentes fuentes={mensaje.fuentes} /> : null}
+        {mensaje.estimacion ? (
+          <EstimacionComida
+            estimacion={mensaje.estimacion}
+            guardada={mensaje.estimacionGuardada}
+            calculando={mensaje.calculando}
+            ocupado={ocupado}
+            diaTexto={
+              !mensaje.estimacionPara?.fecha || mensaje.estimacionPara.fecha === diaHoy
+                ? "hoy"
+                : `el ${diaCorto(mensaje.estimacionPara.fecha)}`
+            }
+            onCambiar={(ingredientes) => conversacion.cambiarEstimacion(mensaje, ingredientes)}
+            onAgregar={(nombre) => conversacion.agregarAEstimacion(mensaje, nombre)}
+            onGuardar={(registrar) => conversacion.guardarEstimacion(mensaje, registrar)}
+          />
+        ) : null}
+        {mensaje.etiqueta ? (
+          <EtiquetaLeida
+            etiqueta={mensaje.etiqueta}
+            foto={mensaje.foto}
+            guardada={guardados.includes(`${mensaje.id}-etiqueta`)}
+            ocupado={ocupado || guardando === `${mensaje.id}-etiqueta`}
+            onGuardar={(datos) => conversacion.guardarEtiqueta(datos, `${mensaje.id}-etiqueta`)}
+          />
+        ) : null}
         {mensaje.receta ? (
           <RecetaPropuesta
             receta={mensaje.receta}
