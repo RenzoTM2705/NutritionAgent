@@ -96,6 +96,11 @@ class BuscadorAlimentos:
         # habituales; con IA se leen además las páginas menos estructuradas.
         return bool(self._opciones().web and self._clave("tavily"))
 
+    def fuentes_activas(self) -> bool:
+        """Si hay alguna base de alimentos activa, sin contar la web."""
+        opciones = self._opciones()
+        return bool(opciones.usda or opciones.open_food_facts)
+
     def literatura_activa(self) -> bool:
         return self._opciones().literatura
 

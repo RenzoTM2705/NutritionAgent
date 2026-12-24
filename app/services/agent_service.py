@@ -36,6 +36,7 @@ from app.agent.operations import (
     ResponderOp,
     SugerirOp,
     parsear_fecha,
+    validar_operacion,
 )
 from app.agent.tools import (
     agregar_item,
@@ -45,6 +46,7 @@ from app.agent.tools import (
     listar_items,
     totales,
 )
+from app.assistant.capacidades import Estado, exigir
 from app.core.cobertura import describir
 from app.core.errors import NutritionError
 from app.core.nutrition import calcular_balance, calcular_item
@@ -297,6 +299,42 @@ class AgentService:
             "error": error,
             **extra,
         }
+
+    def estado_capacidades(self) -> Estado:
+        """Qué funciones están configuradas ahora. No consulta la red."""
+        return Estado(
+            ia=self.proveedor is not None,
+            fotos=self.proveedor is not None and admite_imagenes(self.proveedor),
+            web=self.buscador.web_disponible(),
+            literatura=self.buscador.literatura_activa(),
+            alimentos=self.buscador.fuentes_activas(),
+        )
+
+    def ejecutar_accion(self, operacion: dict[str, Any], fecha: date) -> Resultado:
+        """Lanza la operación de un botón. Si escribe, solo la deja propuesta."""
+        op = validar_operacion(operacion)
+        capacidad = exigir(op.tipo, self.estado_capacidades())
+        registro = self.registro(fecha)
+        if not capacidad.escribe:
+            return self.ejecutar(op, registro)
+        dia = parsear_fecha(op.fecha, hoy=self.fecha_hoy()) if op.fecha else fecha
+        op = op.model_copy(update={"fecha": dia.isoformat()})
+        agregar = agregar_item if isinstance(op, AgregarItemOp) else agregar_item_receta
+        ref = op.alimento_id if isinstance(op, AgregarItemOp) else op.receta_id
+        # Se calcula sobre una copia: aquí no se guarda nada.
+        previo = agregar(
+            RegistroDiario(fecha=dia), ref, op.cantidad, unidad=op.unidad,
+            etiqueta=op.etiqueta, vault=self.vault,
+        )
+        kcal = listar_items(previo, self.vault)[-1]["kcal"]
+        cuando = "hoy" if dia == self.fecha_hoy() else f"el {dia.isoformat()}"
+        texto = (
+            f"¿Registrar {cuando} {self._describir_item(previo.items[-1])}"
+            + (f" ({kcal:.0f} kcal)?" if kcal is not None else "?")
+        )
+        return Resultado(
+            mensaje=texto, requiere_confirmacion=True, confirmacion=texto, operacion=op
+        )
 
     def listar_modelos(self) -> list[str]:
         if self.proveedor is None:
@@ -882,7 +920,7 @@ class AgentService:
         except NutritionError as exc:
             return {
                 "mensaje": f"No pude calcular tus totales de hoy: {exc}",
-                "sugerencias": [],
+                "acciones": [],
                 "faltan": None,
                 "proactiva": False,
             }

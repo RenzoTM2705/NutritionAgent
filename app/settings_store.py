@@ -59,6 +59,14 @@ class AjustesBusqueda(BaseModel):
     literatura: bool = True
 
 
+class AjustesAsistente(BaseModel):
+    """Lo que el asistente recuerda para no insistir. No contiene comidas."""
+
+    ejemplos: bool = True  # los ejemplos de la pantalla de bienvenida
+    descubiertas: list[str] = Field(default_factory=list)
+    descartes: dict[str, int] = Field(default_factory=dict)
+
+
 class AjustesApp(BaseModel):
     """Preferencias de usuario que sobreviven al cierre de la app."""
 
@@ -72,8 +80,9 @@ class AjustesApp(BaseModel):
     carpeta_datos: str | None = None
     aviso_privacidad_aceptado: bool = False
     busqueda: AjustesBusqueda = Field(default_factory=AjustesBusqueda)
-    # El chat propone qué comer al abrirse si falta buena parte del objetivo.
+    # El chat propone qué comer al abrirse y el siguiente paso tras responder.
     sugerencias_proactivas: bool = True
+    asistente: AjustesAsistente = Field(default_factory=AjustesAsistente)
 
     def a_ai_settings(self) -> AISettings:
         return AISettings(
