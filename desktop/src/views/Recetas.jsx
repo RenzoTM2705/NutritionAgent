@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "../api.js";
+import ImportarReceta from "../components/ImportarReceta.jsx";
 import { NUTRIENTES_EXTRA, conocido, textoCobertura } from "../nutrientes.js";
 import { UNIDADES, cx, hoyISO, kcal, num, slug } from "../utils.js";
 import {
@@ -17,6 +18,9 @@ const VACIA = {
   nombre: "",
   rendimiento_porciones: 1,
   notas: "",
+  pasos: "",
+  sin_contar: [],
+  al_gusto: [],
   ingredientes: [],
 };
 
@@ -32,7 +36,7 @@ function cantidadEnBase(ing, alimento) {
   return null;
 }
 
-export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaHoy }) {
+export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaHoy, proveedor }) {
   const [recetas, setRecetas] = useState([]);
   const [alimentos, setAlimentos] = useState([]);
   const [cargando, setCargando] = useState(true);
@@ -84,6 +88,9 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
       nombre: r.nombre || "",
       rendimiento_porciones: r.rendimiento_porciones ?? 1,
       notas: r.notas || "",
+      pasos: (r.pasos || []).join("\n"),
+      sin_contar: r.sin_contar || [],
+      al_gusto: r.al_gusto || [],
       ingredientes: (r.ingredientes || []).map((i) => ({
         alimento_id: i.alimento_id,
         cantidad: i.cantidad,
@@ -121,6 +128,9 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
         nombre,
         rendimiento_porciones: Number(form.rendimiento_porciones) || 1,
         notas: form.notas.trim() || null,
+        pasos: form.pasos.split("\n").map((p) => p.trim()).filter(Boolean),
+        sin_contar: form.sin_contar,
+        al_gusto: form.al_gusto,
         ingredientes: form.ingredientes.map((i) => ({
           alimento_id: i.alimento_id,
           cantidad: Number(i.cantidad),
@@ -185,9 +195,11 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
   // el total es parcial: no se muestra un número que parezca completo.
   const resumenReceta = (r) => {
     const tot = { kcal: 0, proteina: 0, carbo: 0, grasa: 0 };
-    let parcial = false;
+    const sinContar = r.sin_contar || [];
+    const alGusto = r.al_gusto || [];
+    let parcial = sinContar.length > 0;
     const extras = Object.fromEntries(
-      NUTRIENTES_EXTRA.map((n) => [n.campo, { minimo: null, faltan: 0 }]),
+      NUTRIENTES_EXTRA.map((n) => [n.campo, { minimo: null, faltan: sinContar.length + alGusto.length }]),
     );
     const filas = (r.ingredientes || []).map((ing) => {
       const a = porId.get(ing.alimento_id);
@@ -213,6 +225,9 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
     return {
       filas,
       parcial,
+      sinContar,
+      alGusto,
+      alMenos: parcial && tot.kcal > 0 ? tot.kcal / porciones : null,
       extras, // por porción
       kcalTotal: parcial ? null : tot.kcal,
       porPorcion: dividir(tot.kcal),
@@ -244,10 +259,13 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
       {recetas.length === 0 && !cargando ? (
         <div className="card">
           <Empty icon="libro" title="Aún no hay recetas">
-            Crea una con tus alimentos o pídele al agente que busque una:
+            Importa una que ya tengas, créala con tus alimentos o pídele al agente que busque una:
             «busca una receta de ají de gallina y propónmela».
-            <div className="mt-4 flex justify-center gap-2">
-              <button type="button" className="btn-primary" onClick={abrirNueva}>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              <button type="button" className="btn-primary" onClick={() => setModal("importar")}>
+                <Icon name="libro" size={16} /> Importar receta
+              </button>
+              <button type="button" className="btn-ghost" onClick={abrirNueva}>
                 <Icon name="plus" size={16} /> Nueva receta
               </button>
               <button
@@ -263,9 +281,14 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
       ) : (
         <div className="grid gap-6 lg:grid-cols-[minmax(260px,340px)_1fr]">
           <div className="flex flex-col gap-3">
-            <button type="button" className="btn-primary self-start" onClick={abrirNueva}>
-              <Icon name="plus" size={17} /> Nueva receta
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-primary" onClick={abrirNueva}>
+                <Icon name="plus" size={17} /> Nueva receta
+              </button>
+              <button type="button" className="btn-ghost" onClick={() => setModal("importar")}>
+                Importar receta
+              </button>
+            </div>
             <ul className="-mx-1 space-y-0.5" aria-label="Recetas">
               {recetas.map((rec) => {
                 const calc = resumenReceta(rec);
@@ -293,8 +316,10 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
                         </span>
                       </span>
                       <span className="tabular text-right text-sm font-bold text-slate-700 dark:text-slate-200">
-                        {calc.parcial ? "—" : kcal(calc.porPorcion)}
-                        <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">kcal/porc.</span>
+                        {!calc.parcial ? kcal(calc.porPorcion) : calc.alMenos === null ? "—" : kcal(calc.alMenos)}
+                        <span className="block text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                          {calc.alMenos === null ? "" : "o más "}kcal/porc.
+                        </span>
                       </span>
                     </button>
                   </li>
@@ -316,6 +341,19 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
           ) : null}
         </div>
       )}
+
+      <ImportarReceta
+        open={modal === "importar"}
+        onClose={() => setModal(null)}
+        proveedor={proveedor}
+        notify={notify}
+        onGuardada={async (receta) => {
+          setModal(null);
+          notify(`Receta «${receta.nombre}» guardada`);
+          await cargar();
+          setElegida(receta.id);
+        }}
+      />
 
       <Modal
         open={modal === "form"}
@@ -363,10 +401,40 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
                 className="input"
                 value={form.notas}
                 onChange={(e) => setForm({ ...form, notas: e.target.value })}
-                placeholder="Preparación, tiempo…"
+                placeholder="Tiempo, trucos…"
               />
             </Field>
           </div>
+
+          <Field label="Preparación (un paso por línea)">
+            <textarea
+              className="input min-h-24"
+              value={form.pasos}
+              onChange={(e) => setForm({ ...form, pasos: e.target.value })}
+            />
+          </Field>
+
+          {form.sin_contar.length || form.al_gusto.length ? (
+            <div className="text-sm text-slate-600 dark:text-slate-300">
+              <p>Sin contar en el cálculo. Quita los que ya hayas añadido como ingredientes:</p>
+              <ul className="mt-2 flex flex-wrap gap-1.5">
+                {["sin_contar", "al_gusto"].flatMap((campo) =>
+                  form[campo].map((n, i) => (
+                    <li key={`${campo}-${i}`}>
+                      <button
+                        type="button"
+                        className="btn-quiet !py-1"
+                        onClick={() => setForm({ ...form, [campo]: form[campo].filter((_, j) => j !== i) })}
+                        aria-label={`Quitar ${n} de lo que falta`}
+                      >
+                        {n} <Icon name="x" size={13} />
+                      </button>
+                    </li>
+                  )),
+                )}
+              </ul>
+            </div>
+          ) : null}
 
           <div className="rounded-2xl border border-slate-200 p-3 dark:border-slate-700">
             <div className="mb-2 flex items-center justify-between">
@@ -498,7 +566,12 @@ function FichaReceta({ receta: r, calc, onEditar, onEliminar, onRegistrar, regis
       {calc.parcial ? (
         <p className="mt-5 flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-400/[0.07] dark:text-amber-100">
           <Icon name="alerta" size={16} className="mt-0.5 shrink-0" />
-          Falta un ingrediente o una unidad compatible: el total no está completo.
+          <span>
+            {calc.alMenos === null ? "" : `Al menos ${kcal(calc.alMenos)} kcal por porción. `}
+            {calc.sinContar.length
+              ? `El total no está completo. Sin contar: ${calc.sinContar.join(", ")}.`
+              : "Falta un ingrediente o una unidad compatible: el total no está completo."}
+          </span>
         </p>
       ) : (
         <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4">
@@ -561,12 +634,41 @@ function FichaReceta({ receta: r, calc, onEditar, onEliminar, onRegistrar, regis
               </td>
             </tr>
           ))}
+          {[...calc.sinContar, ...calc.alGusto].map((n, i) => (
+            <tr key={`falta-${i}`} className="border-t border-slate-100 dark:border-slate-800">
+              <th scope="row" className="py-2.5 text-left font-medium text-slate-700 dark:text-slate-200">{n}</th>
+              <td colSpan={2} className="py-2.5 text-right text-xs text-slate-500 dark:text-slate-400">
+                {i < calc.sinContar.length ? "sin contar" : "al gusto, sin contar"}
+              </td>
+            </tr>
+          ))}
         </tbody>
       </table>
 
+      {r.pasos?.length ? (
+        <>
+          <h3 className="mt-6 text-[13px] font-semibold text-slate-600 dark:text-slate-300">Preparación</h3>
+          <ol className="mt-1 list-decimal space-y-1.5 pl-5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+            {r.pasos.map((p, i) => (
+              <li key={i}>{p}</li>
+            ))}
+          </ol>
+        </>
+      ) : null}
+
+      {r.url ? (
+        <p className="mt-4 truncate text-sm">
+          <a href={r.url} target="_blank" rel="noreferrer" className="font-medium text-brand-700 hover:underline dark:text-brand-300">
+            Ver la receta original
+          </a>
+        </p>
+      ) : null}
+
       {r.notas ? (
         <>
-          <h3 className="mt-6 text-[13px] font-semibold text-slate-600 dark:text-slate-300">Preparación y notas</h3>
+          <h3 className="mt-6 text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+            {r.pasos?.length ? "Notas" : "Preparación y notas"}
+          </h3>
           <p className="mt-1 whitespace-pre-line text-sm leading-relaxed text-slate-600 dark:text-slate-300">{r.notas}</p>
         </>
       ) : null}

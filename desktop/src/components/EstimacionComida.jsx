@@ -17,13 +17,13 @@ const MACROS = [
 ];
 
 /** «35,0 g», «al menos 35,0 g» o «sin datos»; un total incompleto no es exacto. */
-function textoTotal(e, { campo, unidad }) {
+export function textoTotal(e, { campo, unidad }) {
   if (conocido(e.total[campo])) return cantidadDe(e.total[campo], unidad);
   if (conocido(e.al_menos[campo])) return `al menos ${cantidadDe(e.al_menos[campo], unidad)}`;
   return "sin datos";
 }
 
-const conCantidad = (i, cantidad) => ({
+export const conCantidad = (i, cantidad) => ({
   ...i,
   cantidad,
   minimo: cantidad,
@@ -174,7 +174,9 @@ export default function EstimacionComida({ estimacion: e, guardada, ocupado, cal
   );
 }
 
-function Fila({ ingrediente: i, bloqueado, onCantidad, onQuitar }) {
+/** Un ingrediente editable. Con ``onAlimento`` también se puede cambiar de alimento. */
+export function Fila({ ingrediente: i, bloqueado, onCantidad, onQuitar, onAlimento }) {
+  const [otro, setOtro] = useState(null);
   const inicial = i.cantidad == null ? "" : String(Math.round(i.cantidad));
   const [valor, setValor] = useState(inicial);
   useEffect(() => setValor(inicial), [inicial]);
@@ -189,12 +191,14 @@ function Fila({ ingrediente: i, bloqueado, onCantidad, onQuitar }) {
 
   return (
     <li className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 py-2.5">
-      <div className="min-w-0 flex-1 basis-40">
-        <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100">{i.nombre}</p>
+      <div className={cx("min-w-0 flex-1", onAlimento ? "basis-24" : "basis-40")}>
+        <p className="truncate text-sm font-medium text-slate-800 dark:text-slate-100" title={i.texto || undefined}>
+          {i.texto || i.nombre}
+        </p>
         <p className={cx("text-xs", i.aviso ? "text-amber-800 dark:text-amber-200/90" : "text-slate-500 dark:text-slate-400")}>
-          {i.aviso ||
+          {(i.texto && i.aviso ? [i.alimento || i.nombre, i.aviso].join(": ") : i.aviso) ||
             [
-              i.alimento !== i.nombre ? i.alimento : null,
+              i.texto || i.alimento !== i.nombre ? i.alimento : null,
               i.medida ? `${i.supuesta ? "supuse " : ""}${i.medida}` : null,
               i.fuente,
             ]
@@ -202,6 +206,19 @@ function Fila({ ingrediente: i, bloqueado, onCantidad, onQuitar }) {
               .join(" · ")}
         </p>
       </div>
+      {onAlimento ? (
+        <button
+          type="button"
+          className="btn-icon"
+          onClick={() => setOtro(otro === null ? i.alimento || i.nombre : null)}
+          disabled={bloqueado}
+          aria-expanded={otro !== null}
+          aria-label={`Cambiar el alimento de ${i.nombre}`}
+          title="Cambiar el alimento"
+        >
+          <Icon name="edit" size={15} />
+        </button>
+      ) : null}
       {i.clave ? (
         <>
           <label className="flex shrink-0 items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
@@ -232,6 +249,29 @@ function Fila({ ingrediente: i, bloqueado, onCantidad, onQuitar }) {
       >
         <Icon name="x" size={15} />
       </button>
+      {otro !== null ? (
+        <form
+          className="flex w-full gap-2"
+          onSubmit={(ev) => {
+            ev.preventDefault();
+            if (otro.trim()) onAlimento(otro.trim());
+            setOtro(null);
+          }}
+        >
+          <input
+            className="input min-w-0 flex-1 !py-1.5"
+            value={otro}
+            onChange={(ev) => setOtro(ev.target.value)}
+            onFocus={(ev) => ev.target.select()}
+            aria-label="Nuevo alimento"
+            maxLength={80}
+            autoFocus
+          />
+          <button type="submit" className="btn-ghost shrink-0" disabled={bloqueado || !otro.trim()}>
+            Buscar
+          </button>
+        </form>
+      ) : null}
     </li>
   );
 }

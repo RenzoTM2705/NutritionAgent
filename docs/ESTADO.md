@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación, motor de investigación, micronutrientes y estimación de comidas (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 670 pruebas pasan.
+Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación, motor de investigación, micronutrientes, estimación de comidas e importación de recetas (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 735 pruebas pasan.
 
 ## Entorno
 
@@ -193,7 +193,9 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - **Fase 2, micronutrientes:** catálogo en `app/models/nutrientes.py`, cobertura en `app/core/cobertura.py`, completado en `app/services/completar.py`. No alteran la `Fuente` ni kcal y macros. Un total incompleto queda en `None` y `cobertura[...].minimo` guarda la suma conocida.
 - **Ciqual (ANSES, Francia):** la edición 2020 está en data.gouv.fr con Licence Ouverte, que permite incluirla en una app citando a la Anses y la fecha. La licencia de la edición que la reemplaza no se pudo comprobar (servidor en mantenimiento). No se ha incluido: USDA ya cubre estos datos.
 - **Fase 3, estimación:** `app/estimation/` (motor, porciones, guardado, fotos). `porciones.json` se genera con `tools/dev/generar_porciones.py` a partir de los ZIP públicos de USDA: los valores y los gramos por medida son suyos; cuántas medidas lleva una porción es criterio de la app. La IA solo identifica ingredientes; las cantidades que el usuario no dijo se descartan. Tarjeta en `EstimacionComida.jsx`, fotos en `Fotos.jsx`.
-- **Siguiente, sin empezar:** recetas propias (Fase 4), asistente contextual, extensiones y riñón poliquístico. Cada fase necesita aprobación.
+- **Fase 4, recetas propias:** `app/recetas_import/` (`extraer.py` para PDF, Word y texto; `enlace.py` para páginas; `borrador.py` para la IA y las comprobaciones) y `ImportarReceta.jsx`. Reutiliza el motor de estimación con `suponer=False`: sin cantidad escrita no se supone ninguna. `Receta` añade `pasos`, `url`, `sin_contar` y `al_gusto`; los dos últimos hacen que el total sea parcial. `app/core/condimentos.py` decide qué puede ir «al gusto» sin anular las kcal.
+- **Enlaces:** la IP se comprueba con la conexión abierta y antes de enviar nada, así que ni una redirección ni un DNS cambiante llegan a la red local. No se usa Trafilatura: basta con `schema.org/Recipe` y un lector propio de HTML.
+- **Siguiente, sin empezar:** asistente contextual (Fase 5), extensiones y riñón poliquístico. Cada fase necesita aprobación.
 
 ## Reglas fijadas (todas las fases)
 

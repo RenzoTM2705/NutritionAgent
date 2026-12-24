@@ -23,13 +23,15 @@ from app.agent.operations import (
     validar_operacion,
 )
 from app.bootstrap import AppContext
+from app.core.condimentos import es_condimento
 from app.core.catalogo import id_unico, por_100
 from app.core.reports import (
     generar_reporte_diario,
     generar_reporte_mensual,
     generar_reporte_semanal,
 )
-from app.estimation.motor import MAX_INGREDIENTES, Ingrediente
+from app.estimation.motor import Ingrediente
+from app.recetas_import.borrador import MAX_INGREDIENTES_RECETA
 from app.models.domain import (
     ActividadHabitual,
     Alimento,
@@ -100,17 +102,18 @@ def _dump(obj: Any) -> Any:
 
 
 def _conservar_estimacion(anterior: Receta, nueva: Receta) -> Receta:
-    """El formulario no envía el origen ni los rangos; no deben perderse.
+    """Lo que el formulario no envía (origen, enlace, rangos…) no debe perderse.
 
     El rango solo sigue valiendo si la cantidad de ese ingrediente no cambió.
     """
-    if anterior.origen is None:
-        return nueva
     previos = {(i.alimento_id, i.cantidad, i.unidad): i for i in anterior.ingredientes}
     return nueva.model_copy(
         update={
-            "origen": nueva.origen or anterior.origen,
-            "confianza": nueva.confianza or anterior.confianza,
+            **{
+                c: getattr(anterior, c)
+                for c in ("origen", "confianza", "url", "pasos", "sin_contar", "al_gusto")
+                if c not in nueva.model_fields_set
+            },
             "ingredientes": [
                 previos.get((i.alimento_id, i.cantidad, i.unidad), i) for i in nueva.ingredientes
             ],
@@ -579,6 +582,11 @@ class DesktopApi:
                     respaldo="receta",
                 )
             receta = Receta.model_validate(datos)
+            if any(map(es_condimento, receta.sin_contar)):
+                receta = receta.model_copy(update={
+                    "sin_contar": [n for n in receta.sin_contar if not es_condimento(n)],
+                    "al_gusto": [*receta.al_gusto, *filter(es_condimento, receta.sin_contar)],
+                })
             for i, existente in enumerate(actuales):
                 if existente.id == receta.id:
                     receta = _conservar_estimacion(existente, receta)
@@ -594,7 +602,7 @@ class DesktopApi:
     # --- estimación de comidas ---
     @staticmethod
     def _ingredientes(lista: list[dict[str, Any]]) -> list[Ingrediente]:
-        if not isinstance(lista, list) or len(lista) > 2 * MAX_INGREDIENTES:
+        if not isinstance(lista, list) or len(lista) > MAX_INGREDIENTES_RECETA + 20:
             raise ValueError("La lista de ingredientes no es válida.")
         return [Ingrediente.model_validate(i) for i in lista]
 
@@ -618,12 +626,42 @@ class DesktopApi:
         )
 
     def agregar_a_estimacion(
-        self, plato: str, ingredientes: list[dict[str, Any]], nombre: str
+        self, plato: str, ingredientes: list[dict[str, Any]], nombre: str, receta: bool = False
     ) -> dict[str, Any]:
         return self._safe(
             lambda: self._ctx.servicio.agregar_a_estimacion(
-                plato, self._ingredientes(ingredientes), nombre
+                plato, self._ingredientes(ingredientes), nombre, receta=bool(receta)
             )
+        )
+
+    # --- recetas importadas ---
+    def importar_receta(self, origen: str, contenido: str) -> dict[str, Any]:
+        """``origen``: texto, enlace, foto o archivo (data URL). No guarda nada."""
+        return self._safe(lambda: self._ctx.servicio.importar_receta(origen, contenido))
+
+    def cambiar_ingrediente(
+        self, plato: str, ingredientes: list[dict[str, Any]], indice: int, nombre: str
+    ) -> dict[str, Any]:
+        return self._safe(
+            lambda: self._ctx.servicio.cambiar_ingrediente(
+                plato, self._ingredientes(ingredientes), int(indice), nombre
+            )
+        )
+
+    def guardar_receta_importada(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """El usuario confirmó el borrador."""
+        return self._safe(
+            lambda: {
+                "resultado": self._dump_resultado(
+                    self._ctx.servicio.guardar_receta_importada(
+                        str(payload.get("nombre") or ""),
+                        float(payload.get("porciones") or 0),
+                        self._ingredientes(payload.get("ingredientes") or []),
+                        pasos=[str(p) for p in payload.get("pasos") or []],
+                        url=payload.get("url"),
+                    )
+                )
+            }
         )
 
     def guardar_estimacion(

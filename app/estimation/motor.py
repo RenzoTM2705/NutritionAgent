@@ -21,9 +21,10 @@ from typing import Any, Literal, Optional
 from pydantic import BaseModel, Field, ValidationError
 
 from app.core.cobertura import cobertura_items, exactos
+from app.core.condimentos import es_condimento
 from app.core.errors import NutritionError
-from app.core.nutrition import calcular_desde_alimento
-from app.core.results import Fuente, ItemCalculado, Nutrientes
+from app.core.nutrition import calcular_desde_alimento, sin_calcular
+from app.core.results import ItemCalculado, Nutrientes
 from app.core.texto import normalizar, raices
 from app.core.units import convertir_a_gramos
 from app.estimation.porciones import (
@@ -93,6 +94,10 @@ class Ingrediente(BaseModel):
     supuesta: bool = False
     aviso: Optional[str] = Field(default=None, max_length=300)
     valores: dict[str, float] = Field(default_factory=dict)
+    # Recetas importadas: la línea original y lo que se entendió de ella, para
+    # poder cambiar de alimento sin perder la cantidad escrita.
+    texto: Optional[str] = Field(default=None, max_length=200)
+    mencion: Optional[IngredienteMencionado] = None
     # Solo para mostrar: los recalcula el motor.
     kcal: Optional[float] = None
 
@@ -141,10 +146,16 @@ def cantidad_mencionada(valor: float, texto: str) -> bool:
     crudo = texto
     for simbolo, decimal in _SIMBOLOS.items():
         crudo = re.sub(rf"(\d)\s*{simbolo}", rf"\g<1>{decimal}", crudo).replace(simbolo, "0" + decimal)
+    # «1 1/2» es uno y medio, no dos números.
+    crudo = re.sub(
+        r"\b(\d+)\s+(\d)\s*/\s*([2-9])\b",
+        lambda m: f"{int(m[1]) + int(m[2]) / int(m[3]):.2f}",
+        crudo,
+    )
     crudo = re.sub(
         r"\b(\d)\s*/\s*([2-9])\b", lambda m: f"{int(m[1]) / int(m[2]):.2f}", crudo
     )
-    if aparece(valor, crudo):
+    if aparece(valor, crudo) or aparece(round(valor, 2), crudo):
         return True
     plano = normalizar(texto)
     letras = _EN_LETRAS.get(round(valor, 2))
@@ -262,12 +273,21 @@ def estimar(
     *,
     buscar: Optional[Buscar] = None,
     total_g: Optional[float] = None,
+    suponer: bool = True,
+    maximo: int = MAX_INGREDIENTES,
+    busquedas: int = _MAX_BUSQUEDAS,
 ) -> Estimacion:
-    """Resuelve cada ingrediente y calcula el conjunto. No guarda nada."""
-    mencionados = list(mencionados)[:MAX_INGREDIENTES]
+    """Resuelve cada ingrediente y calcula el conjunto. No guarda nada.
+
+    Con ``suponer=False`` (recetas) lo que no tiene cantidad se deja pendiente:
+    una porción corriente no dice cuánto lleva una olla entera.
+    """
+    mencionados = list(mencionados)[:maximo]
     datos: list[Optional[_Datos]] = []
     for m in mencionados:
         comun = buscar_comun(m.nombre, m.estado)
+        if comun is None and m.estado == "crudo" and not suponer:
+            comun = buscar_comun(m.nombre, "cocido")
         propio = _del_usuario(m, comun, alimentos)
         if propio is not None:
             datos.append(_Datos(f"tuyo:{propio.id}", propio, comun))
@@ -276,7 +296,7 @@ def estimar(
         else:
             datos.append(None)
 
-    pendientes = [i for i, d in enumerate(datos) if d is None][:_MAX_BUSQUEDAS] if buscar else []
+    pendientes = [i for i, d in enumerate(datos) if d is None][:busquedas] if buscar else []
     if pendientes:
         with ThreadPoolExecutor(max_workers=len(pendientes)) as pool:
             hallados = pool.map(lambda i: _buscar_fuera(mencionados[i], buscar), pendientes)
@@ -285,6 +305,8 @@ def estimar(
                     datos[i] = _Datos("web", _alimento_de_candidato(c))
 
     ingredientes = [_ingrediente(m, d) for m, d in zip(mencionados, datos)]
+    if not suponer:
+        ingredientes = [_sin_suponer(i, m) for i, m in zip(ingredientes, mencionados)]
     supuestos: list[str] = []
     con_datos = [i for i in ingredientes if i.clave and i.cantidad]
     suma = sum(i.cantidad for i in con_datos)  # type: ignore[misc]
@@ -330,6 +352,21 @@ def _ingrediente(m: IngredienteMencionado, d: Optional[_Datos]) -> Ingrediente:
         aviso=aviso,
         valores=_valores(d.alimento) if d.clave == "web" else {},
     )
+
+
+def _sin_suponer(i: Ingrediente, m: IngredienteMencionado) -> Ingrediente:
+    cambios: dict[str, Any] = {"mencion": m}
+    comun = _comun_de(i) if i.clave.startswith("usda:") else None
+    if m.estado == "crudo" and comun and comun.estado == "cocido":
+        cambios["aviso"] = "Valores ya cocido: no tengo los de este ingrediente crudo."
+    if i.clave and (i.supuesta or i.cantidad is None):
+        escrita = f"{describir_medida(m.cantidad, m.medida or 'unidad')}" if m.cantidad else ""
+        cambios.update(
+            cantidad=None, minimo=None, maximo=None, medida=None, supuesta=False, exacta=False,
+            aviso=f"No sé cuánto pesa «{escrita}»: indícalo." if escrita
+            else "Sin cantidad: indícala si la sabes.",
+        )
+    return i.model_copy(update=cambios)
 
 
 def _cantidad(m: IngredienteMencionado, d: _Datos) -> tuple[Optional[Cantidad], Optional[str]]:
@@ -406,10 +443,7 @@ def calcular(
         anchos.append(0.0)
         if a is None or i.cantidad is None:
             # Cuenta como desconocido: el total será «al menos».
-            calculados.append(ItemCalculado(
-                ref_tipo="alimento", ref_id="sin_datos", cantidad=1, unidad=Unidad.G,
-                nutrientes=Nutrientes(), fuente=Fuente.DESCONOCIDO,
-            ))
+            calculados.append(sin_calcular(al_gusto=es_condimento(i.nombre)))
             continue
         i.unidad = a.unidad_base.value  # type: ignore[assignment]
         i.minimo = min(i.minimo or i.cantidad, i.cantidad)

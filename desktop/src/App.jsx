@@ -206,6 +206,7 @@ export default function App() {
         return (
           <Alimentacion
             {...props}
+            proveedor={estado?.proveedor}
             sub={subAlimentacion}
             setSub={setSubAlimentacion}
             preguntar={preguntar}

@@ -13,7 +13,7 @@ from __future__ import annotations
 import json
 from datetime import date
 from enum import Enum
-from typing import Any, Literal, Optional, Union
+from typing import Annotated, Any, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -216,8 +216,21 @@ class Receta(BaseModel):
     rendimiento_porciones: float = Field(default=1.0, gt=0.0, le=1000.0)
     notas: Optional[str] = Field(default=None, max_length=1000)
     # «estimacion»: las cantidades se estimaron, no se pesaron.
-    origen: Optional[Literal["estimacion"]] = None
+    # «importada»: viene de un texto, enlace, foto o archivo del usuario.
+    origen: Optional[Literal["estimacion", "importada"]] = None
     confianza: Optional[Literal["alta", "media", "baja"]] = None
+    url: Optional[str] = Field(default=None, max_length=2000, pattern=r"^https?://\S+$")
+    pasos: list[Annotated[str, Field(min_length=1, max_length=1000)]] = Field(
+        default_factory=list, max_length=60
+    )
+    # Ingredientes de la receta que no entran en el cálculo. Los «al gusto» son
+    # condimentos: solo dejan incompletos los minerales, no las calorías.
+    sin_contar: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(
+        default_factory=list, max_length=60
+    )
+    al_gusto: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(
+        default_factory=list, max_length=60
+    )
 
     @field_validator("id")
     @classmethod

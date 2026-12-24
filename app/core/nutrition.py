@@ -183,6 +183,19 @@ def calcular_item(item: ItemComida, vault: Vault) -> ItemCalculado:
     )
 
 
+def sin_calcular(al_gusto: bool = False) -> ItemCalculado:
+    """Un ingrediente que falta. No es 0: deja el total como «al menos».
+
+    Un condimento «al gusto» no aporta calorías apreciables, así que solo deja
+    sin completar los minerales y demás nutrientes adicionales.
+    """
+    return ItemCalculado(
+        ref_tipo="alimento", ref_id="sin_datos", cantidad=1, unidad=Unidad.G,
+        nutrientes=Nutrientes(kcal=0, proteina_g=0, grasa_g=0, carbo_g=0) if al_gusto else Nutrientes(),
+        fuente=Fuente.CALCULADO if al_gusto else Fuente.DESCONOCIDO,
+    )
+
+
 def calcular_ingrediente(
     ing: IngredienteReceta,
     vault: Vault,
@@ -332,7 +345,9 @@ def calcular_receta(receta: Receta, vault: Vault) -> RecetaCalculada:
         )
 
     items_calc: list[ItemCalculado] = [
-        calcular_ingrediente(ing, vault) for ing in receta.ingredientes
+        *(calcular_ingrediente(ing, vault) for ing in receta.ingredientes),
+        *(sin_calcular() for _ in receta.sin_contar),
+        *(sin_calcular(al_gusto=True) for _ in receta.al_gusto),
     ]
 
     def _sumar(campo: str, etiqueta: str) -> Optional[float]:
@@ -355,7 +370,9 @@ def calcular_receta(receta: Receta, vault: Vault) -> RecetaCalculada:
 
     valores = [kcal, prot, grasa, carb]
     fuente = _resumen_fuente(valores)
-    if fuente == Fuente.CALCULADO and receta.origen == "estimacion":
+    # También si alguna cantidad salió de una medida casera.
+    aproximada = any(i.cantidad_min is not None for i in receta.ingredientes)
+    if fuente == Fuente.CALCULADO and (receta.origen == "estimacion" or aproximada):
         fuente = Fuente.ESTIMADO
 
     cobertura = cobertura_items(items_calc)

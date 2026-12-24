@@ -22,7 +22,7 @@ _RUTA = Path(__file__).resolve().parent / "porciones.json"
 # Una medida a ojo no es exacta aunque USDA dé un solo peso.
 _MARGEN = 0.15
 _ML_TAZA = 240.0
-_ML = {"taza": _ML_TAZA, "vaso": _ML_TAZA, "cucharada": 15.0, "cucharadita": 5.0, "copa": 180.0, "lata": 355.0}
+_ML = {"taza": _ML_TAZA, "vaso": _ML_TAZA, "cucharada": 15.0, "cucharadita": 5.0, "pizca": 0.3, "copa": 180.0, "lata": 355.0}
 # Palabras del usuario -> clave de «medidas».
 _SINONIMOS = {
     "rebanada": "tajada", "rodaja": "tajada", "lonja": "tajada", "loncha": "tajada",
@@ -32,7 +32,7 @@ _PLURALES = {
     "unidad": "unidades", "cucharadita": "cucharaditas", "cucharada": "cucharadas",
     "taza": "tazas", "tajada": "tajadas", "presa": "presas", "diente": "dientes",
     "hoja": "hojas", "lata": "latas", "copa": "copas", "trozo": "trozos",
-    "barra": "barras", "vaso": "vasos", "porcion": "porciones", "plato": "platos",
+    "barra": "barras", "atado": "atados", "sobre": "sobres", "pizca": "pizcas", "vaso": "vasos", "porcion": "porciones", "plato": "platos",
 }
 _FRACCIONES = {0.25: "¼", 0.33: "⅓", 0.35: "⅓", 0.5: "½", 0.67: "⅔", 0.65: "⅔", 0.75: "¾"}
 
@@ -43,7 +43,7 @@ _NEUTRAS = frozenset().union(
         "cocido cocida crudo cruda hervido hervida sancochado sancochada guisado guisada "
         "vapor plancha horno desmenuzado desmenuzada rallado rallada grande pequeño "
         "mediano maduro madura sin piel hueso deshuesado entero entera cubos tiras "
-        "blanco amarillo amarilla rojo roja graneado limpio salteado salteada mixto"
+        "blanco amarillo amarilla rojo roja graneado limpio freir opcional salteado salteada mixto"
     ).split())
 )
 
@@ -155,6 +155,14 @@ def describir_medida(n: float, medida: str) -> str:
     """«1 ½ tazas», «½ unidad»."""
     nombre = medida if n <= 1 else _PLURALES.get(medida, medida)
     return f"{_numero(n)} {'porción' if nombre == 'porcion' else nombre}"
+
+
+def singular_medida(medida: str) -> str:
+    """«cucharadas» -> «cucharada», «libras» -> «libra»."""
+    for singular, plural in _PLURALES.items():
+        if medida == plural:
+            return singular
+    return medida[:-1] if len(medida) > 3 and medida.endswith("s") else medida
 
 
 def _con_margen(central: float, sizes: tuple[float, float, float]) -> tuple[float, float]:
