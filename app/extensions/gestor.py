@@ -11,6 +11,7 @@ import json
 import logging
 import re
 from collections.abc import Callable
+from datetime import date
 from pathlib import Path
 from typing import Any, Optional
 
@@ -110,10 +111,12 @@ class GestorExtensiones:
             "sha256": p.sha256,
             "oficial": p.oficial,
             "activa": self.activa(p.id),
+            "aceptada": self._estado().get(p.id, {}).get("aceptada"),
             "version_instalada": actual.manifiesto.version if actual else None,
             "preguntas": [
                 {
                     "id": q.id, "texto": p.textos.mensajes[q.texto], "respuesta": q.respuesta,
+                    "ayuda": p.textos.mensajes[q.ayuda] if q.ayuda else None,
                     "opciones": q.opciones, "unidad": q.unidad,
                     "minimo": q.minimo, "maximo": q.maximo, "valor": respuestas.get(q.id),
                 }
@@ -155,15 +158,26 @@ class GestorExtensiones:
         temporal.replace(ruta)
         estado = self._estado()
         # Recién instalada queda inactiva; al actualizar conserva su estado.
-        estado[p.id] = {"activa": bool(actual) and self.activa(p.id), "sha256": p.sha256}
+        previo = estado.get(p.id, {}) if actual else {}
+        # Si cambia el aviso que se aceptó, hay que volver a leerlo y aceptarlo.
+        mismo = bool(actual) and actual.manifiesto.alcance == p.manifiesto.alcance
+        aceptada = previo.get("aceptada") if mismo else None
+        activa = previo.get("activa") is True and (not p.manifiesto.salud or bool(aceptada))
+        estado[p.id] = {"activa": activa, "sha256": p.sha256, "aceptada": aceptada}
         self._guardar_estado(estado)
         self._paquetes = None
         return self.ficha(p)
 
-    def activar(self, id_: str, activa: bool) -> dict[str, Any]:
+    def activar(self, id_: str, activa: bool, acepto: bool = False) -> dict[str, Any]:
+        """Las de salud solo se activan si se aceptó su aviso alguna vez."""
         p = self._existente(id_)
         estado = self._estado()
-        estado[id_] = {"activa": bool(activa), "sha256": p.sha256}
+        aceptada = estado.get(id_, {}).get("aceptada")
+        if activa and p.manifiesto.salud and not aceptada:
+            if acepto is not True:
+                raise ExtensionError("Antes de activarla tienes que leer y aceptar su aviso.")
+            aceptada = date.today().isoformat()
+        estado[id_] = {"activa": bool(activa), "sha256": p.sha256, "aceptada": aceptada}
         self._guardar_estado(estado)
         return self.ficha(p)
 
@@ -216,6 +230,11 @@ class GestorExtensiones:
         )
         atomic_write_text(self._ruta_respuestas(id_), texto)
         return self.ficha(p)
+
+    # --- salud ---
+    def de_salud(self) -> list[Paquete]:
+        """Extensiones activas que tratan una condición de salud."""
+        return [p for id_, p in self._instaladas().items() if p.manifiesto.salud and self.activa(id_)]
 
     # --- motor ---
     def motor(self, perfil: Optional[Perfil]) -> Optional[MotorReglas]:

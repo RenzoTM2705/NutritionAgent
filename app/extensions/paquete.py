@@ -44,6 +44,16 @@ Metrica = Literal[
     "kcal", "proteina_g", "grasa_g", "carbo_g", "sodio_mg", "potasio_mg",
     "fosforo_mg", "fibra_g", "azucares_g", "grasa_saturada_g",
 ]
+# Lo que se anota en Salud, y sobre qué periodo se mira.
+PERIODO_HABITO = {
+    "agua_ml": "dia", "cafeina_mg": "dia", "alcohol_bebidas": "dia",
+    "ejercicio_min": "semana", "fuerza_sesiones": "semana",
+    "presion_sistolica": "lectura", "presion_diastolica": "lectura",
+}
+Habito = Literal[
+    "agua_ml", "cafeina_mg", "alcohol_bebidas", "ejercicio_min", "fuerza_sesiones",
+    "presion_sistolica", "presion_diastolica",
+]
 
 
 class ExtensionError(ValueError):
@@ -64,6 +74,8 @@ class Manifiesto(_Estricto):
     autor: Linea
     # Se muestra antes de activar: para quién es y qué no hace.
     alcance: Texto
+    # Trata una condición de salud: exige aceptar el aviso y abre la vista Salud.
+    salud: bool = False
     revisado_por: Optional[Linea] = None
     revisado_en: Optional[Annotated[date, Field(strict=False)]] = None
 
@@ -78,11 +90,17 @@ class Condicion(_Estricto):
     """``dato`` es del perfil o la respuesta a una pregunta (``respuesta:id``)."""
 
     dato: Annotated[str, StringConstraints(pattern=r"^(edad|peso_kg|sexo|respuesta:[a-z0-9_-]{1,60})$")]
-    operador: Literal["igual", "distinto", "desde", "hasta"]
-    valor: Union[bool, float, Linea]
+    operador: Literal["igual", "distinto", "desde", "hasta", "sin_respuesta"]
+    valor: Optional[Union[bool, float, Linea]] = None
 
     @model_validator(mode="after")
     def _comparable(self) -> "Condicion":
+        if self.operador == "sin_respuesta":
+            if self.valor is not None or not self.dato.startswith("respuesta:"):
+                raise ValueError("«sin_respuesta» solo se usa con una pregunta y sin valor.")
+            return self
+        if self.valor is None:
+            raise ValueError(f"La condición sobre «{self.dato}» necesita un valor.")
         numero = isinstance(self.valor, float) and not isinstance(self.valor, bool)
         if (self.operador in ("desde", "hasta") or self.dato in ("edad", "peso_kg")) and not numero:
             raise ValueError(f"La condición sobre «{self.dato}» necesita un número.")
@@ -98,12 +116,16 @@ class Limite(_Estricto):
 
     valor: Optional[Numero] = None
     por_kg: bool = False
+    # Pregunta con el peso que se usa en lugar del peso del perfil, si se respondió.
+    peso: Optional[Id] = None
     respuesta: Optional[Id] = None
 
     @model_validator(mode="after")
     def _alguno(self) -> "Limite":
         if self.valor is None and self.respuesta is None:
             raise ValueError("Un límite necesita «valor», «respuesta» o ambos.")
+        if self.peso is not None and not (self.por_kg and self.valor is not None):
+            raise ValueError("«peso» solo tiene sentido en una cifra por kg.")
         return self
 
 
@@ -116,13 +138,16 @@ class _Regla(_Estricto):
 
 class ReglaLimite(_Regla):
     tipo: Literal["maximo", "minimo", "rango"]
-    metrica: Metrica
-    por: Literal["dia", "porcion"] = "dia"
+    metrica: Union[Metrica, Habito]
+    por: Literal["dia", "porcion", "semana", "lectura"] = "dia"
     minimo: Optional[Limite] = None
     maximo: Optional[Limite] = None
 
     @model_validator(mode="after")
     def _extremos(self) -> "ReglaLimite":
+        periodo = PERIODO_HABITO.get(self.metrica)
+        if self.por not in ((periodo,) if periodo else ("dia", "porcion")):
+            raise ValueError(f"La regla «{self.id}» no se puede medir por «{self.por}».")
         esperados = {"maximo": (False, True), "minimo": (True, False), "rango": (True, True)}
         if (self.minimo is not None, self.maximo is not None) != esperados[self.tipo]:
             raise ValueError(f"La regla «{self.id}» no lleva los extremos de su tipo.")
@@ -141,13 +166,29 @@ class ReglaAlimento(_Regla):
     salvo: list[Palabra] = Field(default_factory=list, max_length=100)
 
 
+class ReglaInformar(_Regla):
+    """Muestra cuánto hay, sin juzgarlo: ni anima ni advierte."""
+
+    tipo: Literal["informar"]
+    metrica: Habito
+    referencia: Optional[Id] = None  # pregunta con la cifra del médico
+
+
+class ReglaTema(_Regla):
+    """Texto que se muestra en el chat cuando el usuario menciona un tema."""
+
+    tipo: Literal["tema"]
+    palabras: list[Palabra] = Field(min_length=1, max_length=60)
+
+
 class ReglaPregunta(_Estricto):
     """Dato que solo sabe el usuario. La respuesta no sale de su equipo."""
 
     tipo: Literal["preguntar"]
     id: Id
     texto: Id
-    respuesta: Literal["si_no", "numero", "opcion"]
+    ayuda: Optional[Id] = None
+    respuesta: Literal["si_no", "numero", "opcion", "fecha"]
     opciones: list[Linea] = Field(default_factory=list, max_length=12)
     unidad: Optional[Annotated[str, StringConstraints(max_length=20)]] = None
     minimo: Optional[Numero] = None
@@ -171,11 +212,16 @@ class ReglaPregunta(_Estricto):
             if bajo <= valor <= alto:
                 return float(valor)
             raise ExtensionError(f"Escribe un número entre {bajo:g} y {alto:g}.")
+        if self.respuesta == "fecha" and isinstance(valor, str):
+            try:
+                return date.fromisoformat(valor).isoformat()
+            except ValueError as exc:
+                raise ExtensionError("Escribe una fecha válida.") from exc
         raise ExtensionError("La respuesta no corresponde a la pregunta.")
 
 
 Regla = Annotated[
-    Union[ReglaLimite, ReglaAlimento, ReglaPregunta], Field(discriminator="tipo")
+    Union[ReglaLimite, ReglaAlimento, ReglaInformar, ReglaTema, ReglaPregunta], Field(discriminator="tipo")
 ]
 
 
@@ -335,11 +381,17 @@ def _comprobar_referencias(
         if not ok:
             raise ExtensionError(f"Falta {que} «{nombre}».")
 
+    def numerica(clave: str) -> None:
+        existe(clave in preguntas, "la pregunta", clave)
+        if preguntas[clave].respuesta != "numero":
+            raise ExtensionError(f"La pregunta «{clave}» no es numérica.")
+
     for a in textos.guia:
         existe(a.fuente in citadas, "la fuente", a.fuente)
     for r in reglas:
         existe(r.texto in textos.mensajes, "el texto", r.texto)
         if isinstance(r, ReglaPregunta):
+            existe(r.ayuda is None or r.ayuda in textos.mensajes, "el texto", str(r.ayuda))
             continue
         existe(r.fuente in citadas, "la fuente", r.fuente)
         for c in r.cuando:
@@ -353,12 +405,12 @@ def _comprobar_referencias(
                         raise ExtensionError(
                             f"La regla «{r.id}» compara «{clave}» con una respuesta imposible."
                         ) from exc
-                elif preguntas[clave].respuesta != "numero":
-                    raise ExtensionError(f"La pregunta «{clave}» no es numérica.")
+                elif c.operador != "sin_respuesta":
+                    numerica(clave)
+        if isinstance(r, ReglaInformar) and r.referencia:
+            numerica(r.referencia)
         if isinstance(r, ReglaLimite):
             for limite in (r.minimo, r.maximo):
-                if limite and limite.respuesta:
-                    p = preguntas.get(limite.respuesta)
-                    existe(p is not None, "la pregunta", limite.respuesta)
-                    if p.respuesta != "numero":
-                        raise ExtensionError(f"La pregunta «{p.id}» no es numérica.")
+                for clave in (limite.respuesta, limite.peso) if limite else ():
+                    if clave:
+                        numerica(clave)
