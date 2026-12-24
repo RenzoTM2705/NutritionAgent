@@ -10,7 +10,10 @@ Todas las versiones notables de NutritionAgent.
 - **Modos de investigación** Auto, Web y Profundo, debajo del mensaje.
 - Cada fuente muestra el tipo de estudio, el año y si su evidencia es limitada. Se ordenan con reglas de la app; los estudios retractados y las redes sociales se descartan.
 - Caché local de estudios y páginas, con botón para borrarla en Configuración → Búsqueda. No guarda las preguntas.
-- Banco de 60 casos y evaluador del agente (`tools/eval`, `docs/EVALUACION.md`).
+- **Sodio, potasio, fósforo, fibra, azúcares y grasa saturada** en alimentos, recetas, panel del día, reportes y respuestas del agente. Si a alguna comida le falta el dato, se muestra «al menos 900 mg», nunca un total que parezca completo.
+- **Código de barras** escrito a mano, en el formulario o en el chat (Open Food Facts).
+- **Completar datos:** busca lo que le falta a un alimento guardado y añade solo lo que confirmes. No cambia los valores que ya tenías.
+- Banco de 63 casos y evaluador del agente (`tools/eval`, `docs/EVALUACION.md`).
 
 ### Cambiado
 
@@ -18,6 +21,10 @@ Todas las versiones notables de NutritionAgent.
 - Cada cifra se comprueba contra la fuente que cita su frase. Si no está en ninguna fuente, se quita la frase y se avisa.
 - Solo se enlazan las fuentes que la respuesta cita. Si no hay evidencia suficiente, no se enlazan páginas que no tratan la pregunta.
 - El texto de las páginas va delimitado como datos, para que una página no pueda dar órdenes al modelo.
+
+### Aviso
+
+- Un alimento guardado con alguno de los nutrientes nuevos **no se puede abrir con la 0.3.0**. Antes de escribir el primero, la app guarda una copia permanente en `backups/antes-de-nutrientes/`. Los alimentos sin esos datos se guardan igual que antes.
 
 ### Corregido
 
