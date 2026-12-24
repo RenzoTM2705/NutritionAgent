@@ -21,13 +21,16 @@ from app.extensions.paquete import (
     Condicion,
     Limite,
     Paquete,
+    PERIODO_HABITO,
     ReglaAlimento,
+    ReglaInformar,
     ReglaLimite,
+    ReglaTema,
 )
 from app.models.domain import Alimento, Objetivos, Perfil, Receta, RegistroDiario
 from app.models.nutrientes import NUTRIENTES_EXTRA
 
-Estado = Literal["cumple", "cerca", "supera", "por_debajo", "sin_datos"]
+Estado = Literal["cumple", "cerca", "supera", "por_debajo", "sin_datos", "en_curso", "informa"]
 
 # Desde qué parte de un máximo se avisa de que queda poco.
 CERCA = 0.8
@@ -43,6 +46,16 @@ NOMBRES: dict[str, tuple[str, str]] = {
     "grasa_g": ("Grasa", "g"),
     "carbo_g": ("Carbohidratos", "g"),
     **{n.campo: (n.etiqueta, n.unidad) for n in NUTRIENTES_EXTRA},
+}
+# Aparte de NOMBRES, que recorre lo que aporta la comida.
+NOMBRES_HABITO: dict[str, tuple[str, str]] = {
+    "agua_ml": ("Agua", "ml"),
+    "cafeina_mg": ("Cafeína", "mg"),
+    "alcohol_bebidas": ("Alcohol", "bebidas"),
+    "ejercicio_min": ("Ejercicio en 7 días", "min"),
+    "fuerza_sesiones": ("Fuerza en 7 días", "sesiones"),
+    "presion_sistolica": ("Presión alta (sistólica)", "mmHg"),
+    "presion_diastolica": ("Presión baja (diastólica)", "mmHg"),
 }
 _BASE = ("kcal", "proteina_g", "grasa_g", "carbo_g")
 _OBJETIVOS = {
@@ -94,7 +107,9 @@ class Pendiente:
 
 
 def cifra(valor: float, unidad: str) -> str:
-    decimales = 1 if unidad == "g" and valor < 10 and valor % 1 else 0
+    decimales = 1 if unidad in ("g", "bebidas") and valor < 10 and valor % 1 else 0
+    if valor == 1:
+        unidad = {"bebidas": "bebida", "sesiones": "sesión"}.get(unidad, unidad)
     return f"{valor:.{decimales}f} {unidad}".replace(".", ",")
 
 
@@ -107,17 +122,25 @@ class MotorReglas:
 
     def __post_init__(self) -> None:
         self.limites: list[_Limite] = []
+        # Límites sobre lo que se anota en Salud, no sobre la comida.
+        self.habitos: list[_Limite] = []
+        self.informar: list[tuple[Paquete, ReglaInformar]] = []
+        self.temas: list[tuple[Paquete, ReglaTema]] = []
         self.alimentos: list[tuple[Paquete, ReglaAlimento]] = []
         self.pendientes: list[Pendiente] = []
         for p in self.paquetes:
             for r in p.reglas:
-                if not isinstance(r, (ReglaLimite, ReglaAlimento)):
+                if r.tipo == "preguntar":
                     continue
                 aplica, falta = self._aplica(p, r.cuando)
                 if falta:
                     self.pendientes.append(Pendiente(p.id, r.id, falta))
                 elif aplica and isinstance(r, ReglaAlimento):
                     self.alimentos.append((p, r))
+                elif aplica and isinstance(r, ReglaInformar):
+                    self.informar.append((p, r))
+                elif aplica and isinstance(r, ReglaTema):
+                    self.temas.append((p, r))
                 elif aplica:
                     self._resolver(p, r)
 
@@ -135,7 +158,10 @@ class MotorReglas:
         falta = None
         for c in condiciones:
             valor, que = self._dato(p, c.dato)
-            if valor is None:
+            if c.operador == "sin_respuesta":
+                if valor is not None:
+                    return False, None
+            elif valor is None:
                 falta = que
             elif not {
                 "igual": lambda v=valor, c=c: v == c.valor,
@@ -154,12 +180,13 @@ class MotorReglas:
             if indicada is not None:
                 return float(indicada), None
         if limite.valor is None:
-            return None, "responder una pregunta"
+            return None, "la cifra de tu médico, si te dio una"
         if not limite.por_kg:
             return limite.valor, None
-        if self.perfil is None:
+        peso = self.respuestas.get(p.id, {}).get(limite.peso) if limite.peso else None
+        if peso is None and self.perfil is None:
             return None, "completar tu perfil"
-        return limite.valor * self.perfil.peso_kg, None
+        return limite.valor * (peso or self.perfil.peso_kg), None
 
     def _resolver(self, p: Paquete, r: ReglaLimite) -> None:
         minimo, falta_min = self._cifra(p, r.minimo)
@@ -167,8 +194,15 @@ class MotorReglas:
         falta = falta_min or falta_max
         if falta:
             self.pendientes.append(Pendiente(p.id, r.id, falta))
+        if minimo is not None and maximo is not None and minimo > maximo:
+            # La cifra del médico contradice a la guía: se queda la del médico.
+            if r.minimo.respuesta in self.respuestas.get(p.id, {}) and r.maximo.respuesta not in self.respuestas.get(p.id, {}):
+                maximo = None
+            else:
+                minimo = None
         if minimo is not None or maximo is not None:
-            self.limites.append(_Limite(p, r, minimo, maximo))
+            lista = self.habitos if r.metrica in PERIODO_HABITO else self.limites
+            lista.append(_Limite(p, r, minimo, maximo))
 
     # --- evaluación ---
     def _salida(
@@ -219,12 +253,17 @@ class MotorReglas:
                 ))
         return salida
 
-    def evaluar_dia(self, totales: TotalesDia, nombres: Iterable[str]) -> list[Evaluacion]:
+    def evaluar_dia(
+        self, totales: TotalesDia, nombres: Iterable[str], *, en_curso: bool = False
+    ) -> list[Evaluacion]:
+        """Con ``en_curso`` (hoy), un mínimo sin alcanzar todavía no es un fallo."""
         medidas = _del_dia(totales)
         salida = []
         for l in self.limites:
             if l.regla.por == "dia":
                 estado, detalle = self._comparar(l, medidas[l.regla.metrica])
+                if en_curso and estado == "por_debajo":
+                    estado = "en_curso"
                 salida.append(self._salida(l.paquete, l.regla, estado, NOMBRES[l.regla.metrica][0], detalle))
         return salida + self._por_nombre(nombres)
 
@@ -279,6 +318,52 @@ class MotorReglas:
                     estado = "sin_datos" if m.faltan else "cumple"
             salida.append(self._salida(l.paquete, l.regla, estado, titulo, detalle))
         return salida + self._por_nombre(nombres)
+
+    def evaluar_habitos(self, valores: Mapping[str, Optional[float]]) -> list[Evaluacion]:
+        """Lo anotado en Salud. Un mínimo sin alcanzar es solo un «vas por»."""
+        salida = []
+        con_maximo = {l.regla.metrica for l in self.habitos if l.maximo is not None}
+        for l in self.habitos:
+            campo = l.regla.metrica
+            titulo, unidad = NOMBRES_HABITO[campo]
+            hay = valores.get(campo)
+            if l.maximo is not None:
+                tope = f"máximo {cifra(l.maximo, unidad)}"
+                if hay is None:
+                    estado, detalle = "sin_datos", f"sin registros; {tope}"
+                else:
+                    estado = "supera" if hay > l.maximo else (
+                        # En la presión no hay «queda poco»: o pasa de la meta o no.
+                        "cerca" if hay > CERCA * l.maximo and l.regla.por != "lectura" else "cumple"
+                    )
+                    detalle = f"{cifra(hay, unidad)}; {tope}"
+            elif campo in con_maximo:
+                continue  # con un máximo indicado no se empuja a llegar a un mínimo
+            else:
+                meta = f"meta {cifra(l.minimo, unidad)}"
+                estado = "sin_datos" if hay is None else "cumple" if hay >= l.minimo else "en_curso"
+                detalle = f"{'sin registros' if hay is None else cifra(hay, unidad)}; {meta}"
+            salida.append(self._salida(l.paquete, l.regla, estado, titulo, detalle))
+        vigilados = {l.regla.metrica for l in self.habitos}
+        for p, r in self.informar:
+            if r.metrica in vigilados:
+                continue
+            titulo, unidad = NOMBRES_HABITO[r.metrica]
+            hay = valores.get(r.metrica)
+            detalle = "sin registros" if hay is None else cifra(hay, unidad)
+            if r.referencia and (ref := self.respuestas.get(p.id, {}).get(r.referencia)) is not None:
+                detalle += f"; tu médico indicó {cifra(ref, unidad)}"
+            salida.append(self._salida(p, r, "informa", titulo, detalle))
+        return salida
+
+    def temas_de(self, texto: str) -> list[Evaluacion]:
+        """Avisos sobre lo que el usuario acaba de mencionar."""
+        presentes = raices(texto)
+        return [
+            self._salida(p, r, "informa", "Aviso", ", ".join(halladas))
+            for p, r in self.temas
+            if (halladas := [w for w in r.palabras if (b := raices(w)) and b <= presentes])
+        ]
 
     # --- sugerencias ---
     def evitar(self, nombres: Iterable[str]) -> bool:

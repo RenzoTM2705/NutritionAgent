@@ -35,6 +35,8 @@ export default function PanelDia({
   const [alimentos, setAlimentos] = useState([]);
   const [recetas, setRecetas] = useState([]);
   const [objetivos, setObjetivos] = useState(null);
+  // Por qué una extensión cambia alguna meta.
+  const [notas, setNotas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [modal, setModal] = useState(null); // 'nuevo' | 'editar'
@@ -50,13 +52,14 @@ export default function PanelDia({
         call("items_crudos", diaHoy),
         call("alimentos"),
         call("recetas"),
-        call("objetivos"),
+        call("objetivos_del_dia"),
       ]);
       setResumen(r);
       setItemsDia(its || []);
       setAlimentos(al || []);
       setRecetas(rec || []);
-      setObjetivos(obj);
+      setObjetivos(obj?.objetivos ?? null);
+      setNotas(obj?.notas ?? []);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -283,6 +286,11 @@ export default function PanelDia({
               );
             })}
           </dl>
+          {notas.map((n) => (
+            <p key={n} className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
+              {n}
+            </p>
+          ))}
         </section>
 
         {resumen?.extensiones_danadas?.length ? (

@@ -177,6 +177,7 @@ class DesktopApi:
                 "proveedor": self._ctx.servicio.estado_proveedor(),
                 "data_dir": str(self._ctx.data_dir),
                 "tema": self._ctx.ajustes.tema,
+                "salud": bool(self._ctx.extensiones.de_salud()),
             }
         )
 
@@ -311,6 +312,9 @@ class DesktopApi:
 
     def objetivos(self) -> dict[str, Any]:
         return self._safe(lambda: self._ctx.servicio.objetivos())
+
+    def objetivos_del_dia(self) -> dict[str, Any]:
+        return self._safe(self._ctx.servicio.objetivos_del_dia)
 
     def guardar_objetivos(self, payload: dict[str, Any]) -> dict[str, Any]:
         def accion():
@@ -738,10 +742,12 @@ class DesktopApi:
         fecha: str | None = None,
         historial: list[dict[str, Any]] | None = None,
         modo: str = "auto",
+        enviar_salud: bool = False,
     ) -> dict[str, Any]:
         def accion():
             resultado = self._ctx.servicio.responder(
-                mensaje, fecha=self._fecha(fecha), historial=historial, modo=modo
+                mensaje, fecha=self._fecha(fecha), historial=historial, modo=modo,
+                enviar_salud=enviar_salud is True,
             )
             return {"resultado": self._turno(resultado, fecha)}
 
@@ -851,7 +857,50 @@ class DesktopApi:
                 else None
             ),
             "error": resultado.error,
+            "para_modelo": resultado.para_modelo,
         }
+
+    # --- salud ---
+    def salud(self, fecha: str | None = None) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.servicio.resumen_salud(self._fecha(fecha)))
+
+    def guardar_medicion(self, datos: dict[str, Any]) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.servicio.guardar_medicion(dict(datos)))
+
+    def borrar_medicion(self, id_: str, fecha: str) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.servicio.salud.borrar(id_, self._fecha(fecha)))
+
+    def borrar_salud(self) -> dict[str, Any]:
+        """Todas las mediciones, las hojas y sus copias. La interfaz lo confirma."""
+
+        def accion():
+            self._ctx.servicio.salud.borrar_todo()
+            return True
+
+        return self._safe(accion)
+
+    def usar_peso(self, peso_kg: float) -> dict[str, Any]:
+        """Pasa al perfil el peso medido: las metas por kg dependen de él."""
+
+        def accion():
+            perfil = self._ctx.servicio.perfil()
+            if perfil is None:
+                raise ValueError("Completa antes tu perfil.")
+            nuevo = Perfil.model_validate({**perfil.model_dump(), "peso_kg": peso_kg})
+            self._ctx.vault.write_perfil(nuevo)
+            return nuevo
+
+        return self._safe(accion)
+
+    def hoja_consulta(self, dias: int = 30, preguntas: str | None = None) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.servicio.hoja_consulta(dias, preguntas))
+
+    def guardar_hoja(self, dias: int = 30, preguntas: str | None = None) -> dict[str, Any]:
+        return self._safe(lambda: str(self._ctx.servicio.guardar_hoja(dias, preguntas)))
+
+    def cambios_receta(self, id_: str) -> dict[str, Any]:
+        """Qué ingrediente pesa más en un límite y qué cambios lo bajarían."""
+        return self._safe(lambda: self._ctx.servicio.cambios_receta(id_))
 
     # --- extensiones ---
     def extensiones(self) -> dict[str, Any]:
@@ -867,8 +916,10 @@ class DesktopApi:
     def instalar_extension(self, contenido: str, sha256: str) -> dict[str, Any]:
         return self._safe(lambda: self._ctx.extensiones.instalar(_paquete(contenido), sha256))
 
-    def activar_extension(self, id_: str, activa: bool) -> dict[str, Any]:
-        return self._safe(lambda: self._ctx.extensiones.activar(id_, bool(activa)))
+    def activar_extension(self, id_: str, activa: bool, acepto: bool = False) -> dict[str, Any]:
+        return self._safe(
+            lambda: self._ctx.extensiones.activar(id_, bool(activa), acepto=acepto is True)
+        )
 
     def responder_extension(self, id_: str, respuestas: dict[str, Any]) -> dict[str, Any]:
         return self._safe(lambda: self._ctx.extensiones.responder(id_, dict(respuestas)))

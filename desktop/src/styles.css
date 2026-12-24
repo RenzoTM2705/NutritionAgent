@@ -159,6 +159,34 @@ html.dark {
   }
 }
 
+/* Hoja para la consulta: al imprimir solo sale ella, en negro sobre blanco. */
+#impresion {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: #fff !important;
+  }
+
+  #root,
+  body > :not(#impresion) {
+    display: none !important;
+  }
+
+  #impresion {
+    display: block;
+    font-size: 11pt;
+  }
+
+  #impresion * {
+    color: #000 !important;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-fade-up,
   .animate-slide-in,

@@ -207,7 +207,7 @@ def test_minimo_y_rango(caso):
         {"tipo": "minimo", "id": "a", "metrica": "proteina_g", "minimo": {"valor": 60}},
         {"tipo": "rango", "id": "b", "metrica": "kcal", "minimo": {"valor": 100}, "maximo": {"valor": 1000}},
     )
-    assert [r["estado"] for r in caso.dia(pollo=100)] == ["por_debajo", "cumple"]
+    assert [r["estado"] for r in caso.dia(pollo=100)] == ["en_curso", "cumple"]
     assert [r["estado"] for r in caso.dia(pollo=200)] == ["cumple", "cumple"]
 
 
@@ -225,7 +225,7 @@ def test_la_respuesta_manda_sobre_la_referencia(caso):
     )
     assert [l.maximo for l in caso.motor.limites] == [2000]  # sin respuesta no hay meta de potasio
     assert caso.motor.pendientes[0].regla == "k"
-    assert caso.gestor.listar(None)["extensiones"][0]["sin_aplicar"][0]["falta"] == "responder una pregunta"
+    assert caso.gestor.listar(None)["extensiones"][0]["sin_aplicar"][0]["falta"].startswith("la cifra de tu médico")
     caso.gestor.responder("prueba", {"meta": 1500})
     assert [l.maximo for l in caso.motor.limites] == [1500, 1500]
     with pytest.raises(ExtensionError):

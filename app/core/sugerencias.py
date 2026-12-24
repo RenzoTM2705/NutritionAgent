@@ -321,10 +321,12 @@ def sugerir(
             f"No tienes alimentos guardados ricos en {nombre_macro}; puedo buscar alguno."
         )
     acciones = [o.accion(registro.fecha.isoformat()) for o in opciones]
+    # En genérico: ni la cifra ni el motivo del límite salen del equipo.
+    poca_sal = " y baja en sodio" if "sodio_mg" in margen else ""
     acciones.append(
         _investigar("¿Qué alimentos tienen grasas saludables?", "healthy dietary fats food sources")
         if clave == "grasa_g"
-        else _buscar_receta(f"Buscar una receta alta en {nombre_macro}", f"alta en {nombre_macro}")
+        else _buscar_receta(f"Buscar una receta alta en {nombre_macro}{poca_sal}", f"alta en {nombre_macro}{poca_sal}")
     )
     return {
         "mensaje": "\n".join(lineas) + aviso,

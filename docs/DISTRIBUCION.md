@@ -106,8 +106,8 @@ No entran en `requirements.txt` de runtime. Se documentan en `requirements-dev.t
 
 ## Versionado
 
-- La versión actual es `0.2.0`. Debe coincidir en `app/__init__.py`, `desktop/package.json` e `installer.iss` (`MyAppVersion`).
-- Cada release actualiza `docs/CHANGELOG.md` y `docs/RELEASE.md` (notas, SHA256 y pasos para publicar) y crea su tag de Git. Publicadas: `v0.1.0` (2026-11-13) y `v0.2.0` (2026-12-12).
+- La versión actual es `0.5.0`. Debe coincidir en `app/__init__.py`, `desktop/package.json` e `installer.iss` (`MyAppVersion`).
+- Cada release actualiza `docs/CHANGELOG.md` y `docs/RELEASE.md` (notas, SHA256 y pasos para publicar) y crea su tag de Git. Publicadas: `v0.1.0` (2026-11-13) `v0.2.0` (2026-12-12), `v0.3.0` (2026-12-16) y `v0.5.0` (2026-12-23).
 - Para la siguiente versión, sube el número en los tres archivos y abre una sección nueva `## [Sin publicar]` en el CHANGELOG.
 
 ## Prueba en máquina limpia

@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-23. En `develop`, versión 0.4.0 sin publicar: privacidad, evaluación, motor de investigación, micronutrientes, estimación de comidas, importación de recetas, asistente contextual y extensiones (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 866 pruebas pasan.
+Última actualización: 2026-12-23. Publicada: `v0.5.0`, con privacidad, evaluación, motor de investigación, micronutrientes, estimación de comidas, importación de recetas, asistente contextual, extensiones y seguimiento de salud. 960 pruebas pasan.
 
 ## Entorno
 
@@ -186,7 +186,7 @@ días incompletos en ámbar en Registro, pestañas con flechas, imports sin
 usar, versión 0.2.0 y URL del instalador. Lint (`ruff`, reglas E, F, W, B):
 solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 
-## Hacia la 0.4.0 — Inteligencia del agente (terminada, sin publicar)
+## Hacia la 0.4.0 — Inteligencia del agente (publicada con la 0.5.0)
 
 - **Fase 0, línea base y privacidad:** el perfil y los totales no salen a una IA remota; el agente ve los alimentos relacionados con el mensaje; prompts versionados en `app/prompts/`; banco y evaluador (`docs/EVALUACION.md`).
 - **Fase 1, investigación fiable:** `app/research/` (enrutador, Europe PMC, PubMed, evidencia, citas, motor) y `app/storage/cache.py`. Modos Auto, Web y Profundo.
@@ -197,7 +197,14 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 - **Enlaces:** la IP se comprueba con la conexión abierta y antes de enviar nada, así que ni una redirección ni un DNS cambiante llegan a la red local. No se usa Trafilatura: basta con `schema.org/Recipe` y un lector propio de HTML.
 - **Fase 5, asistente contextual:** `app/assistant/`. `capacidades.py` es el registro cerrado de lo que un botón puede hacer y de qué necesita cada función; `contextual.py` elige las acciones con reglas y recuerda lo mostrado (en memoria), lo usado y lo descartado (`AjustesApp.asistente`, sin nombres de alimentos). `AgentService.ejecutar_accion` lanza la operación: si escribe, solo la propone y la guarda `confirmar`.
 - **Fase 6, extensiones:** `app/extensions/` (`paquete.py` valida el formato cerrado; `reglas.py` es el motor, sin IA ni red; `gestor.py` instala, activa y guarda respuestas) y `docs/EXTENSIONES.md`. `AgentService.motor_reglas()` devuelve las reglas activas, y las usan sugerencias, panel, recetas, estimaciones, reportes y el aviso al registrar. No hay paquetes oficiales todavía: `OFICIALES` está vacío. La plantilla de prueba está en `docs/ejemplos/`.
-- **Siguiente, sin empezar:** extensión de riñón poliquístico (Fase 7). Cada fase necesita aprobación.
+
+## Versión 0.5.0 — Seguimiento de salud (publicada)
+
+- `app/salud/`: `seguridad.py` (filtro previo a la IA), `registro.py` (`05-Salud/AAAA-MM.md`) e `informe.py` (resumen y hoja para la consulta).
+- `app/core/cambios.py`: de dónde viene un exceso en una receta y qué cambiar.
+- `Resultado.para_modelo`: lo que puede volver a la IA en el historial; vacío significa nada.
+- `tests/test_salud.py`: reglas, conflictos y privacidad. Se omite si `extensiones/` no está en el equipo.
+- Las extensiones de salud no se versionan ni se publican sin revisión profesional.
 
 ## Reglas fijadas (todas las fases)
 
@@ -236,7 +243,7 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 
 ## Git
 
-- `main`: versiones publicadas (`v0.1.0`, `v0.2.0`). Se actualiza
+- `main`: versiones publicadas (`v0.1.0`, `v0.2.0`, `v0.3.0`, `v0.5.0`). Se actualiza
   fusionando `develop` por pull request al publicar.
 - `develop`: integración. Las ramas `feat/*`, `fix/*` y `docs/*` salen de
   `develop` y vuelven con `--no-ff` (o por pull request).

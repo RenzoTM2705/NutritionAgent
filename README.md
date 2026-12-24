@@ -13,12 +13,12 @@ Agente nutricional local impulsado por IA: hablas con él para registrar lo que 
 
 ## Descarga
 
-**[Descargar NutritionAgent para Windows (última versión)](https://github.com/RenzoTM2705/NutritionAgent/releases/latest)**: en la página de la release, baja `NutritionAgent-Setup-0.3.0.exe` desde *Assets* y ejecútalo. Los pasos están en [Instalación para usuarios finales](#instalación-para-usuarios-finales-windows).
+**[Descargar NutritionAgent para Windows (última versión)](https://github.com/RenzoTM2705/NutritionAgent/releases/latest)**: en la página de la release, baja `NutritionAgent-Setup-0.5.0.exe` desde *Assets* y ejecútalo. Los pasos están en [Instalación para usuarios finales](#instalación-para-usuarios-finales-windows).
 
 ## Estado
 
-- **Última versión:** [`v0.3.0`](https://github.com/RenzoTM2705/NutritionAgent/releases/tag/v0.3.0) (2026-12-16): nuevo nombre, rediseño completo centrado en el chat, avatar animado y agente que investiga con fuentes.
-- **Anteriores:** [`v0.2.0`](https://github.com/RenzoTM2705/NutritionAgent/releases/tag/v0.2.0) (app de escritorio, aún como NutricionAgent) y `v0.1.0` (CLI con instalador para Windows).
+- **Última versión:** [`v0.5.0`](https://github.com/RenzoTM2705/NutritionAgent/releases/tag/v0.5.0) (2026-12-23): literatura médica, estimación de comidas, importación de recetas, fotos, minerales, extensiones y seguimiento de salud.
+- **Anteriores:** [`v0.3.0`](https://github.com/RenzoTM2705/NutritionAgent/releases/tag/v0.3.0) (nuevo nombre, rediseño completo centrado en el chat, avatar animado y agente que investiga con fuentes), [`v0.2.0`](https://github.com/RenzoTM2705/NutritionAgent/releases/tag/v0.2.0) (app de escritorio, aún como NutricionAgent) y `v0.1.0` (CLI con instalador para Windows).
 
 Si vienes de la 0.2.0, instala encima: la app copia tus datos, ajustes y claves de la carpeta y el llavero de NutricionAgent, sin borrar nada.
 
@@ -199,6 +199,7 @@ Además de registrar comidas y actividad, el agente del **Chat**:
 - **Importa tus recetas** en **Alimentación → Recetas → Importar receta**: pega el texto, un enlace, una foto, un PDF o un Word (`.docx`). La IA solo separa la receta en ingredientes y pasos; la app comprueba que cada cantidad esté escrita en el original y calcula los valores. En una foto no puede comprobarlo, así que la muestra al lado para que compares. Revisas el borrador, corriges lo que haga falta y confirmas. La opción de foto solo aparece si el modelo activo lee imágenes. Límites: 10 MB y 20 páginas; un PDF escaneado se importa como foto.
 
 - **Admite extensiones** en **Configuración → Extensiones**: paquetes de datos con límites y avisos para un caso concreto (por ejemplo, un máximo de sodio). Se calculan en tu equipo y nada de ellos se envía a la IA. Cómo crear una: [`docs/EXTENSIONES.md`](docs/EXTENSIONES.md).
+- **Registra datos de salud**, solo con una extensión de salud activa: agua, presión, peso, análisis y hábitos, cambios para las recetas y una hoja para la consulta. Manda la cifra de tu médico y no sustituye la atención médica. La app no incluye ninguna extensión de salud.
 
 Las estimaciones son orientativas: frente a platos de referencia de USDA, el error habitual fue del 15 % si se indicaba el peso total y mucho mayor si no (`docs/EVALUACION.md`).
 

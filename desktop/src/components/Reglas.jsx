@@ -6,8 +6,10 @@ const ESTADOS = {
   supera: { texto: "Supera el límite", punto: "bg-rose-500", tono: "text-rose-700 dark:text-rose-300" },
   por_debajo: { texto: "Por debajo del mínimo", punto: "bg-amber-500", tono: "text-amber-800 dark:text-amber-200" },
   cerca: { texto: "Cerca del límite", punto: "bg-amber-500", tono: "text-amber-800 dark:text-amber-200" },
+  en_curso: { texto: "En curso", punto: "bg-slate-400", tono: "text-slate-600 dark:text-slate-300" },
   sin_datos: { texto: "Faltan datos", punto: "bg-slate-400", tono: "text-slate-600 dark:text-slate-300" },
   cumple: { texto: "Dentro del límite", punto: "bg-brand-500 dark:bg-brand-300", tono: "text-brand-800 dark:text-brand-300" },
+  informa: { texto: "Solo informa", punto: "bg-slate-400", tono: "text-slate-600 dark:text-slate-300" },
 };
 // Lo que pide atención, arriba.
 const ORDEN = Object.keys(ESTADOS);

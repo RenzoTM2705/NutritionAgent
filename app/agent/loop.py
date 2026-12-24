@@ -72,7 +72,8 @@ from app.agent.tools import (
     totales,
 )
 from app.core.errors import NutritionError, ReferenciaInexistente
-from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
+from app.providers.base import ProveedorError, ProveedorIA, es_local, nombre_de_modelo
+from app.salud.seguridad import lleva_datos_de_salud, revisar
 from app.storage.vault import Vault, VaultError
 
 
@@ -795,6 +796,14 @@ def run_loop(
                     "Puedes usar los comandos locales o configurar un modelo "
                     "en Ajustes.[/yellow]"
                 )
+                continue
+            if (aviso := revisar(linea)) is not None:
+                console.print(Panel(aviso.texto, border_style="yellow"))
+                continue
+            if not es_local(client) and lleva_datos_de_salud(linea) and not Confirm.ask(
+                "Tu mensaje parece incluir datos de salud y tu IA no está en este equipo. ¿Enviarlo?",
+                default=False, console=console,
+            ):
                 continue
             try:
                 op = interpretar(linea, vault=vault, client=client, registro=registro)

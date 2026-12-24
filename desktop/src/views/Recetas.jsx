@@ -547,6 +547,7 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
 
 function FichaReceta({ receta: r, calc, onEditar, onEliminar, onRegistrar, registrando, onPreguntar }) {
   const reglas = useReglas("reglas_receta", [r.id], JSON.stringify(r));
+  const cambios = useReglas("cambios_receta", [r.id], JSON.stringify(r));
   return (
     <article className="card animate-fade-up p-6" key={r.id} aria-labelledby="receta-nombre">
       <div className="flex flex-wrap items-start justify-between gap-4">
@@ -602,6 +603,28 @@ function FichaReceta({ receta: r, calc, onEditar, onEliminar, onRegistrar, regis
       )}
 
       <Reglas reglas={reglas} titulo="Una porción con tus límites" className="mt-6" />
+      {cambios.map((c) => (
+        <section key={c.regla} className="surface mt-3 p-4 text-sm" aria-label={`Cómo bajar ${c.titulo.toLowerCase()}`}>
+          <p className="text-slate-700 dark:text-slate-200">
+            <span className="font-semibold text-slate-900 dark:text-white">{c.titulo}.</span> {c.motivo}
+          </p>
+          {c.cambios.length ? (
+            <ul className="mt-2.5 space-y-2">
+              {c.cambios.map((x) => (
+                <li key={x.texto} className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-0.5">
+                  <span className="min-w-0 flex-1 basis-56 text-slate-600 dark:text-slate-300">{x.texto}</span>
+                  <span className="tabular text-xs font-semibold text-slate-900 dark:text-white">
+                    {x.antes} → {x.despues}
+                    <span className="ml-1.5 font-medium text-slate-500 dark:text-slate-400">
+                      {{ cumple: "dentro del límite", cerca: "aún alto", supera: "aún supera", sin_datos: "faltan datos" }[x.estado]}
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </section>
+      ))}
 
       {NUTRIENTES_EXTRA.some((n) => conocido(calc.extras[n.campo].minimo)) ? (
         <>
