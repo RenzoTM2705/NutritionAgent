@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import logging
 import re
-import unicodedata
 from typing import Any, Callable, Optional
 from urllib.parse import urlparse
 
+from app.core.texto import VACIAS, normalizar, raices
+from app.prompts import cargar_prompt
 from app.search.base import BusquedaError, json_de_respuesta, numero
 from app.search.web import aparece, consultar_tavily
 
@@ -35,26 +36,7 @@ _CITA = re.compile(r"\[(\d{1,2})\]")
 _CITA_AGRUPADA = re.compile(r"\[(\d{1,2}(?:\s*[,;–-]\s*\d{1,2})+)\]")
 _NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
 
-_PROMPT_PREGUNTA = """Eres el asistente de nutrición de NutritionAgent. \
-Responde en español a la pregunta usando SOLO la información de los \
-fragmentos numerados de páginas web.
-
-Reglas:
-- Cita la fuente de cada afirmación con su número entre corchetes: [1], [2].
-- Copia las cifras tal como aparecen en los fragmentos. No inventes datos ni \
-completes con tu conocimiento.
-- Si los fragmentos no responden la pregunta, dilo con claridad.
-- Responde a fondo pero sin relleno: 4 a 8 frases o una lista, con las \
-cifras, matices y diferencias entre fuentes que encuentres. Sin diagnósticos \
-médicos; si la pregunta lo requiere, recomienda consultar a un profesional.
-- Responde directamente con el JSON. No expliques tu razonamiento.
-
-Responde SOLO con JSON: {{"respuesta": "<texto con citas [n]>"}}
-
-Pregunta: {pregunta}
-
-Fragmentos:
-{fragmentos}"""
+_PROMPT_PREGUNTA = cargar_prompt("responder_con_fuentes")
 
 _LEER_PAGINAS = """Antes de responder, abre y lee completas estas páginas \
 con la herramienta de contexto de URL (los fragmentos de abajo son solo un \
@@ -64,28 +46,7 @@ numeración que los fragmentos:
 
 """
 
-_PROMPT_RECETA = """Eres un extractor de recetas. Debajo hay fragmentos de \
-páginas web numerados. Elige el fragmento que mejor describa una receta de \
-"{consulta}" con sus ingredientes y extráela.
-
-Reglas:
-- Copia las cantidades EXACTAMENTE como aparecen. No calcules ni conviertas.
-- "unidad" solo puede ser "g", "ml", "unidad" o null. Si la página usa tazas, \
-cucharadas u otra medida, pon "cantidad": null y deja la medida en "texto".
-- "porciones" es el número de porciones que indica la página, o null.
-- "texto" es la línea literal del ingrediente en la página.
-- Nombres de ingredientes en español y genéricos ("pechuga de pollo", "arroz").
-- "pasos" es un resumen breve de la preparación (máximo 6 pasos).
-- Responde directamente con el JSON. No expliques tu razonamiento.
-
-Responde SOLO con JSON:
-{{"fuente": <número del fragmento>, "nombre": "<nombre de la receta>", \
-"porciones": <número|null>, "ingredientes": [{{"nombre": "<ingrediente>", \
-"cantidad": <número|null>, "unidad": "g"|"ml"|"unidad"|null, \
-"texto": "<línea literal>"}}], "pasos": ["<paso>"]}}
-
-Fragmentos:
-{fragmentos}"""
+_PROMPT_RECETA = cargar_prompt("extraer_receta")
 
 
 # --- utilidades ---
@@ -190,14 +151,6 @@ def _consultar(
     return buscar(consulta, api_key.strip(), sufijo=sufijo, profundo=True)[:_MAX_FUENTES]
 
 
-def normalizar(texto: str) -> str:
-    """Minúsculas, sin tildes y con espacios simples (para comparar nombres)."""
-    sin_tildes = "".join(
-        c for c in unicodedata.normalize("NFD", texto or "") if unicodedata.category(c) != "Mn"
-    )
-    return " ".join(re.sub(r"[^\w\s]", " ", sin_tildes.casefold()).split())
-
-
 # --- preguntas de nutrición ---
 def cifras_sin_respaldo(respuesta: str, textos: list[str]) -> list[str]:
     """Cifras de la respuesta que no aparecen en ninguna de las páginas.
@@ -278,27 +231,22 @@ def emparejar_alimento(nombre: str, alimentos: list[Any]) -> Optional[Any]:
     el nombre del alimento o al revés. Entre varios, gana el más parecido en
     longitud (evita «leche» → «leche de coco»).
     """
-    vacias = {"de", "del", "la", "el", "los", "las", "en", "con", "y", "a", "al", "o"}
-    objetivo = {p for p in normalizar(nombre).split() if p not in vacias}
+    objetivo = {p for p in normalizar(nombre).split() if p not in VACIAS}
     if not objetivo:
         return None
     mejores: list[tuple[int, Any]] = []
     for a in alimentos:
-        palabras = {p for p in normalizar(a.nombre).split() if p not in vacias}
+        palabras = {p for p in normalizar(a.nombre).split() if p not in VACIAS}
         if not palabras:
             continue
         if objetivo <= palabras or palabras <= objetivo:
             mejores.append((abs(len(palabras) - len(objetivo)), a))
-        elif _singular(objetivo) <= _singular(palabras) or _singular(palabras) <= _singular(objetivo):
+        elif raices(nombre) <= raices(a.nombre) or raices(a.nombre) <= raices(nombre):
             mejores.append((abs(len(palabras) - len(objetivo)) + 1, a))
     if not mejores:
         return None
     mejores.sort(key=lambda par: par[0])
     return mejores[0][1]
-
-
-def _singular(palabras: set[str]) -> set[str]:
-    return {p[:-2] if p.endswith("es") and len(p) > 4 else p[:-1] if p.endswith("s") and len(p) > 3 else p for p in palabras}
 
 
 def buscar_receta_web(

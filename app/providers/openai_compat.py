@@ -25,6 +25,8 @@ from app.providers.base import (
     ProveedorNoDisponible,
     ProveedorRespuestaError,
     ProveedorTimeout,
+    modelo_en_la_nube,
+    url_en_este_equipo,
 )
 from app.providers.errores import error_http
 
@@ -60,6 +62,11 @@ class OpenAICompatibleClient:
     @property
     def api_key_configurada(self) -> bool:
         return bool(self._api_key) or not self._settings.requiere_api_key
+
+    @property
+    def es_local(self) -> bool:
+        """Si el modelo corre en este equipo (los datos no salen de él)."""
+        return url_en_este_equipo(self._base) and not modelo_en_la_nube(self.model)
 
     def with_model(self, nuevo_modelo: str) -> "OpenAICompatibleClient":
         return OpenAICompatibleClient(

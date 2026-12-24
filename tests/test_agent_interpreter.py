@@ -156,8 +156,9 @@ def test_interpretar_con_registro_en_contexto(vault: Vault):
         "arroz", 100, Unidad.G, vault=vault,
     )
     client = _client_respuesta('{"tipo":"consultar_totales"}')
+    client.es_local = True
     interpretar("total", vault=vault, client=client, registro=reg)
-    # El prompt debe mencionar los totales
+    # Un modelo local recibe los totales (uno remoto, no: test_privacidad_prompt).
     prompt_usado = client.generate.call_args.args[0]
     assert "Totales del día" in prompt_usado
     # Lista numerada: el modelo debe poder referirse a los items por índice.
