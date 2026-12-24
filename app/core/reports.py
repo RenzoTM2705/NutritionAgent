@@ -203,6 +203,13 @@ def _cobertura_dias(dias) -> dict:
     return cobertura_dias([t.cobertura for _, _, t, _ in dias])
 
 
+def _combinar(fuentes: list[Fuente]) -> Fuente:
+    """Varios días completos; basta uno estimado para que el conjunto lo sea."""
+    if any(f not in (Fuente.CALCULADO, Fuente.ESTIMADO) for f in fuentes):
+        return Fuente.PARCIAL
+    return Fuente.ESTIMADO if Fuente.ESTIMADO in fuentes else Fuente.CALCULADO
+
+
 def _balance_promedio(dias) -> tuple[BalanceResumen, list[str]]:
     notas: list[str] = []
     con_bal = [b for _, _, _, b in dias if b is not None]
@@ -226,7 +233,7 @@ def _balance_promedio(dias) -> tuple[BalanceResumen, list[str]]:
         c = sum(consumos) / len(consumos)  # type: ignore[arg-type]
         g = sum(gastos) / len(gastos)  # type: ignore[arg-type]
         b = sum(balances) / len(balances)  # type: ignore[arg-type]
-        fuente = Fuente.CALCULADO if all(f == Fuente.CALCULADO for f in fuentes) else Fuente.PARCIAL
+        fuente = _combinar(fuentes)
     return BalanceResumen(
         consumo_kcal=c, gasto_kcal=g, balance_kcal=b, fuente=fuente
     ), notas
@@ -236,9 +243,7 @@ def _fuente_global(dias) -> Fuente:
     if not dias:
         return Fuente.DESCONOCIDO
     fuentes = [t.fuente for _, _, t, _ in dias]
-    if all(f == Fuente.CALCULADO for f in fuentes):
-        return Fuente.CALCULADO
-    return Fuente.PARCIAL
+    return _combinar(fuentes)
 
 
 def generar_reporte_semanal(desde: date, hasta: date, vault: Vault) -> ReporteSemanal:

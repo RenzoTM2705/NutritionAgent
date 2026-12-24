@@ -61,7 +61,7 @@ def _resumen_fuente(valores: list[Optional[float]]) -> Fuente:
     return Fuente.CALCULADO
 
 
-def _calcular_desde_alimento(
+def calcular_desde_alimento(
     cantidad: float,
     unidad: Unidad,
     alimento: Alimento,
@@ -130,7 +130,7 @@ def calcular_item(item: ItemComida, vault: Vault) -> ItemCalculado:
             raise ReferenciaInexistente(
                 f"No existe el alimento {item.alimento_id!r} en la bóveda."
             )
-        return _calcular_desde_alimento(item.cantidad, item.unidad, alimento)
+        return calcular_desde_alimento(item.cantidad, item.unidad, alimento)
 
     # item.receta_id no es None (garantizado por el modelo)
     receta = vault.get_receta(item.receta_id or "")
@@ -193,7 +193,7 @@ def calcular_ingrediente(
         raise ReferenciaInexistente(
             f"No existe el alimento {ing.alimento_id!r} en la bóveda."
         )
-    return _calcular_desde_alimento(ing.cantidad, ing.unidad, alimento)
+    return calcular_desde_alimento(ing.cantidad, ing.unidad, alimento)
 
 
 def calcular_totales_dia(registro: RegistroDiario, vault: Vault) -> TotalesDia:
@@ -236,6 +236,8 @@ def calcular_totales_dia(registro: RegistroDiario, vault: Vault) -> TotalesDia:
 
     valores = [kcal, prot, grasa, carb]
     fuente = _resumen_fuente(valores)
+    if fuente == Fuente.CALCULADO and any(it.fuente == Fuente.ESTIMADO for it in items_calc):
+        fuente = Fuente.ESTIMADO
 
     cobertura = cobertura_items(items_calc)
 
@@ -289,7 +291,7 @@ def calcular_balance(
 
     # Determinar fuente del balance a partir del TDEE.
     if tdee.fuente == Fuente.CALCULADO:
-        fuente = Fuente.CALCULADO
+        fuente = Fuente.ESTIMADO if totales.fuente == Fuente.ESTIMADO else Fuente.CALCULADO
     else:
         # TDEE parcial (usó actividad habitual o le faltaba algo)
         fuente = Fuente.PARCIAL
@@ -353,6 +355,8 @@ def calcular_receta(receta: Receta, vault: Vault) -> RecetaCalculada:
 
     valores = [kcal, prot, grasa, carb]
     fuente = _resumen_fuente(valores)
+    if fuente == Fuente.CALCULADO and receta.origen == "estimacion":
+        fuente = Fuente.ESTIMADO
 
     cobertura = cobertura_items(items_calc)
     total = Nutrientes(

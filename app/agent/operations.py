@@ -14,6 +14,7 @@ from typing import Annotated, Literal, Optional, Union
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
 from app.core.catalogo import id_unico, por_100
+from app.estimation.motor import MAX_INGREDIENTES, IngredienteMencionado
 from app.models.domain import Alimento, Unidad, ValorExtra, validar_unidad_base
 from app.models.nutrientes import CAMPOS_EXTRA_POR_100, sal_g_a_sodio_mg
 
@@ -219,6 +220,22 @@ class BuscarRecetaWebOp(_BaseOp):
     consulta: str = Field(min_length=2, max_length=100)
 
 
+class EstimarComidaOp(_BaseOp):
+    """Descompone una comida sin datos en ingredientes; la app calcula.
+
+    El modelo nunca escribe calorías ni gramos supuestos: solo lo que dijo el
+    usuario. Nada se guarda hasta que el usuario confirma la tarjeta.
+    """
+
+    tipo: Literal["estimar_comida"]
+    plato: str = Field(min_length=1, max_length=100)
+    ingredientes: list[IngredienteMencionado] = Field(min_length=1, max_length=MAX_INGREDIENTES)
+    # Peso total del plato, si el usuario lo dijo ("300 g de causa").
+    total_g: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
+    etiqueta: Optional[str] = Field(default=None, max_length=60)
+    fecha: Optional[str] = None
+
+
 class SugerirOp(_BaseOp):
     """Qué comer para acercarse a los objetivos del día (cálculo en la app)."""
 
@@ -242,6 +259,7 @@ Operacion = Annotated[
         RegistrarActividadOp,
         ResponderOp,
         BuscarAlimentoOp,
+        EstimarComidaOp,
     ],
     Field(discriminator="tipo"),
 ]

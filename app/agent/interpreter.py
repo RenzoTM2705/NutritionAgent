@@ -37,7 +37,7 @@ _TIPOS_OPERACION = (
     "agregar_item, agregar_receta, eliminar_item, editar_item, "
     "consultar_totales, listar_items, consultar_alimentos, alta_alimento, "
     "registrar_actividad, responder, buscar_alimento, investigar, "
-    "buscar_receta_web, sugerir"
+    "buscar_receta_web, sugerir, estimar_comida"
 )
 
 
