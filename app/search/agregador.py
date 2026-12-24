@@ -36,6 +36,8 @@ class OpcionesBusqueda:
     open_food_facts: bool = True
     usda: bool = True
     web: bool = True
+    # Europe PMC y PubMed: solo para investigar preguntas, no para alimentos.
+    literatura: bool = True
 
 
 @dataclass
@@ -87,6 +89,9 @@ class BuscadorAlimentos:
         # La IA no es obligatoria: el lector sin IA entiende los formatos
         # habituales; con IA se leen además las páginas menos estructuradas.
         return bool(self._opciones().web and self._clave("tavily"))
+
+    def literatura_activa(self) -> bool:
+        return self._opciones().literatura
 
     def clave(self, servicio: str) -> Optional[str]:
         """API Key de un servicio de búsqueda (None si no está configurada)."""

@@ -371,7 +371,18 @@ class DesktopApi:
                 "web_con_ia": buscador.web_con_ia(),
                 "motivo_web": buscador.motivo_web_no_disponible(),
                 "keyring_disponible": keyring_disponible(),
+                "cache_entradas": self._ctx.servicio.cache.total() if self._ctx.servicio.cache else 0,
             }
+
+        return self._safe(accion)
+
+    def vaciar_cache_busqueda(self) -> dict[str, Any]:
+        """Borra las páginas y artículos guardados al investigar."""
+
+        def accion():
+            if self._ctx.servicio.cache:
+                self._ctx.servicio.cache.vaciar()
+            return {"cache_entradas": 0}
 
         return self._safe(accion)
 
@@ -528,10 +539,11 @@ class DesktopApi:
         mensaje: str,
         fecha: str | None = None,
         historial: list[dict[str, Any]] | None = None,
+        modo: str = "auto",
     ) -> dict[str, Any]:
         def accion():
             resultado = self._ctx.servicio.responder(
-                mensaje, fecha=self._fecha(fecha), historial=historial
+                mensaje, fecha=self._fecha(fecha), historial=historial, modo=modo
             )
             return {"resultado": self._dump_resultado(resultado)}
 

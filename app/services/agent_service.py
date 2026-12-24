@@ -15,7 +15,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Mapping, Optional
 
 from app.agent.interpreter import interpretar
 from app.agent.operations import (
@@ -56,14 +56,16 @@ from app.models.domain import (
     Receta,
     RegistroDiario,
 )
-from app.agent.investigacion import buscar_receta_web, investigar
+from app.agent.investigacion import buscar_receta_web
 from app.agent.tema import MENSAJE_FUERA_DE_TEMA, fuera_de_tema
 from app.core.nutrition import calcular_receta
 from app.core.sugerencias import sugerir
 from app.models.domain import IngredienteReceta
 from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
+from app.research.motor import LITERATURA, investigar
 from app.search import BuscadorAlimentos, BusquedaError, ResultadoBusqueda
 from app.search.web import consultar_tavily
+from app.storage.cache import CacheInvestigacion
 from app.storage.vault import Vault
 
 
@@ -92,6 +94,8 @@ class AgentService:
         hoy: Callable[[], date] = date.today,
         buscador: BuscadorAlimentos | None = None,
         buscar_web: Callable[..., list[dict[str, str]]] = consultar_tavily,
+        literatura: Mapping[str, Callable[..., list[Any]]] = LITERATURA,
+        cache: CacheInvestigacion | None = None,
     ) -> None:
         self.vault = vault
         self.proveedor = proveedor
@@ -99,6 +103,9 @@ class AgentService:
         self.buscador = buscador or BuscadorAlimentos(proveedor=proveedor)
         # Búsqueda web en bruto (Tavily) para investigar y leer recetas.
         self._buscar_web = buscar_web
+        # Europe PMC y PubMed; no necesitan clave.
+        self._literatura = literatura
+        self.cache = cache
 
     def buscar_en_internet(
         self,
@@ -290,14 +297,19 @@ class AgentService:
         fecha: date | None = None,
         confirmado: bool = False,
         historial: list[dict[str, Any]] | None = None,
+        modo: str = "auto",
     ) -> Resultado:
         """Interpreta y ejecuta un mensaje de lenguaje natural.
 
         ``historial`` son los últimos turnos de la conversación, para que el
-        modelo entienda referencias como «agrégalos».
+        modelo entienda referencias como «agrégalos». ``modo`` (auto, web o
+        profundo) solo cambia cómo se investiga; registrar comidas no varía.
         """
         reg = self.registro(fecha)
         op = self.interpretar(mensaje, registro=reg, historial=historial)
+        if isinstance(op, InvestigarOp):
+            # El modo es del usuario: se ignora el que haya puesto el modelo.
+            op = op.model_copy(update={"modo": modo if modo in ("web", "profundo") else "auto"})
         return self.ejecutar(op, reg, confirmado=confirmado)
 
     def ejecutar(
@@ -668,15 +680,20 @@ class AgentService:
         return None
 
     def _investigar(self, op: InvestigarOp) -> Resultado:
-        corte = self._web_lista(op, op.pregunta)
-        if corte is not None:
-            return corte
+        if fuera_de_tema(op.pregunta):
+            return Resultado(mensaje=MENSAJE_FUERA_DE_TEMA, operacion=op)
         try:
             datos = investigar(
                 op.pregunta,
-                api_key=self.buscador.clave("tavily"),
+                # Con la web desactivada en Configuración no se usa la clave.
+                api_key=self.buscador.clave("tavily") if self.buscador.web_disponible() else None,
                 proveedor=self.proveedor,
                 buscar=self._buscar_web,
+                consulta_en=op.consulta_en,
+                tema=op.tema,
+                modo=op.modo,
+                literatura=self._literatura if self.buscador.literatura_activa() else {},
+                cache=self.cache,
             )
         except BusquedaError as exc:
             return Resultado(mensaje=str(exc), operacion=op, error="busqueda")

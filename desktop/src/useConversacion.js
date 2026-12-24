@@ -25,6 +25,8 @@ function historialPara(mensajes) {
 export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
   const [mensajes, setMensajes] = useState([]);
   const [texto, setTexto] = useState("");
+  // Cómo investigar: "auto", "web" o "profundo". No afecta a los registros.
+  const [modo, setModo] = useState("auto");
   const [enviando, setEnviando] = useState(false);
   const [pendiente, setPendiente] = useState(null);
   const [error, setError] = useState("");
@@ -108,7 +110,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
       agregar({ rol: "user", texto: limpio });
       setEnviando(true);
       try {
-        const data = await call("responder", limpio, diaHoy, historial);
+        const data = await call("responder", limpio, diaHoy, historial, modo);
         if (actual !== sesion.current) return;
         recibirResultado(data.resultado);
       } catch (e) {
@@ -120,7 +122,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
         if (actual === sesion.current) setEnviando(false);
       }
     },
-    [agregar, avisarSiFuera, diaHoy, enviando, recibirResultado, texto],
+    [agregar, avisarSiFuera, diaHoy, enviando, modo, recibirResultado, texto],
   );
 
   const confirmar = useCallback(async () => {
@@ -329,6 +331,8 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     mensajes,
     texto,
     setTexto,
+    modo,
+    setModo,
     enviando,
     pendiente,
     error,

@@ -1,73 +1,33 @@
-"""Investigación en la web para el agente: preguntas y recetas.
+"""Recetas de la web para el agente.
 
-Usa la misma búsqueda que los alimentos (Tavily) con otro enfoque, y pasa
-los fragmentos al proveedor de IA para que redacte o extraiga. Igual que en
-web.py, lo que se muestra se contrasta con el texto de las páginas:
-
-- En las respuestas, cada cita [n] debe ser una fuente real y las cifras que
-  no aparezcan en ninguna página se señalan con un aviso.
-- En las recetas, las cantidades y las porciones solo se aceptan si están
-  escritas en la página; si no, quedan sin indicar.
+Usa la misma búsqueda que los alimentos (Tavily) con otro enfoque y pasa las
+páginas al proveedor de IA para que extraiga la receta. Las cantidades y las
+porciones solo se aceptan si están escritas en la página; si no, quedan sin
+indicar. Las preguntas de nutrición van por app/research/motor.py.
 
 Nada se guarda aquí: la receta vuelve como propuesta y el usuario decide.
 """
 
 from __future__ import annotations
 
-import logging
-import re
 from typing import Any, Callable, Optional
-from urllib.parse import urlparse
 
 from app.core.texto import VACIAS, normalizar, raices
 from app.prompts import cargar_prompt
-from app.search.base import BusquedaError, json_de_respuesta, numero
+from app.research.lectura import generar_leyendo, host
+from app.search.base import BusquedaError, numero
 from app.search.web import aparece, consultar_tavily
-
-logger = logging.getLogger(__name__)
 
 Buscar = Callable[..., list[dict[str, str]]]
 
-SUFIJO_PREGUNTA = "nutrición alimentación evidencia"
 SUFIJO_RECETA = "receta ingredientes cantidades gramos porciones"
 _MAX_FUENTES = 5
-_MAX_RESPUESTA = 4000
-_CITA = re.compile(r"\[(\d{1,2})\]")
-_CITA_AGRUPADA = re.compile(r"\[(\d{1,2}(?:\s*[,;–-]\s*\d{1,2})+)\]")
-_NUMERO = re.compile(r"\d+(?:[.,]\d+)?")
-
-_PROMPT_PREGUNTA = cargar_prompt("responder_con_fuentes")
-
-_LEER_PAGINAS = """Antes de responder, abre y lee completas estas páginas \
-con la herramienta de contexto de URL (los fragmentos de abajo son solo un \
-anticipo; usa el texto completo de cada página). Las páginas siguen la misma \
-numeración que los fragmentos:
-{urls}
-
-"""
-
 _PROMPT_RECETA = cargar_prompt("extraer_receta")
-
-
-# --- utilidades ---
-def _separar_citas(m: re.Match[str]) -> str:
-    salida: list[int] = []
-    for parte in re.split(r"\s*[,;]\s*", m.group(1)):
-        rango = re.split(r"\s*[–-]\s*", parte)
-        if len(rango) == 2 and int(rango[0]) < int(rango[1]) <= int(rango[0]) + 10:
-            salida.extend(range(int(rango[0]), int(rango[1]) + 1))
-        else:
-            salida.extend(int(x) for x in rango)
-    return "".join(f"[{n}]" for n in dict.fromkeys(salida))
-
-
-def _host(url: str) -> str:
-    return (urlparse(url).hostname or "web").removeprefix("www.")
 
 
 def _fuentes(resultados: list[dict[str, str]]) -> list[dict[str, Any]]:
     return [
-        {"n": i, "titulo": r.get("titulo") or _host(r["url"]), "url": r["url"], "host": _host(r["url"])}
+        {"n": i, "titulo": r.get("titulo") or host(r["url"]), "url": r["url"], "host": host(r["url"])}
         for i, r in enumerate(resultados, 1)
     ]
 
@@ -77,153 +37,13 @@ def _texto(r: dict[str, str]) -> str:
     return r.get("texto") or r["contenido"]
 
 
-def _fragmentos(resultados: list[dict[str, str]], limite: int = 900) -> str:
+def _fragmentos(resultados: list[dict[str, str]], limite: int) -> str:
     return "\n\n".join(
-        f"[{i}] {r.get('titulo') or _host(r['url'])}\n{_texto(r)[:limite]}"
+        f"[{i}] {r.get('titulo') or host(r['url'])}\n{_texto(r)[:limite]}"
         for i, r in enumerate(resultados, 1)
     )
 
 
-def _con_url_context(proveedor: Any) -> bool:
-    return bool(getattr(proveedor, "admite_url_context", False))
-
-
-def _generar_leyendo(
-    proveedor: Any,
-    prompt: str,
-    clave: str,
-    resultados: list[dict[str, str]],
-    avisos: list[str],
-) -> dict[str, Any]:
-    """Como _generar, pero con Gemini lee antes las páginas completas.
-
-    Si URL Context falla (cuota, páginas que no se dejan leer), se responde
-    con el texto de la búsqueda, como con cualquier otro proveedor.
-    """
-    if not _con_url_context(proveedor):
-        return _generar(proveedor, prompt, clave)
-    urls = "\n".join(f"[{i}] {r['url']}" for i, r in enumerate(resultados, 1))
-    try:
-        crudo, estados = proveedor.leer_urls(_LEER_PAGINAS.format(urls=urls) + prompt, timeout=120)
-    except Exception as exc:
-        logger.warning("URL Context falló; se usa el texto de la búsqueda: %s", exc)
-        return _generar(proveedor, prompt, clave)
-    datos = json_de_respuesta(crudo, clave)
-    if datos is None:
-        return _generar(proveedor, prompt, clave)
-    leidas = sum(1 for e in estados.values() if e.endswith("SUCCESS"))
-    if estados and leidas < len(resultados):
-        avisos.append(
-            f"Se leyeron completas {leidas} de {len(resultados)} páginas; "
-            "del resto se usó el extracto del buscador."
-        )
-    return datos
-
-
-def _generar(proveedor: Any, prompt: str, clave: str) -> dict[str, Any]:
-    try:
-        crudo = proveedor.generate(
-            prompt,
-            format_json=True,
-            options={"temperature": 0, "num_predict": 2048},
-            timeout=120,
-        )
-    except Exception as exc:
-        logger.warning("La IA no respondió al investigar: %s", exc)
-        raise BusquedaError(f"La IA no respondió: {exc}") from exc
-    datos = json_de_respuesta(crudo, clave)
-    if datos is None:
-        raise BusquedaError(
-            "El modelo no devolvió la respuesta en el formato esperado. Prueba "
-            "de nuevo o elige otro modelo en Configuración → Inteligencia artificial."
-        )
-    return datos
-
-
-def _consultar(
-    buscar: Buscar, consulta: str, api_key: Optional[str], sufijo: str
-) -> list[dict[str, str]]:
-    if not (api_key or "").strip():
-        raise BusquedaError(
-            "Para investigar en internet pega tu API Key gratuita de Tavily en "
-            "Configuración → Búsqueda."
-        )
-    return buscar(consulta, api_key.strip(), sufijo=sufijo, profundo=True)[:_MAX_FUENTES]
-
-
-# --- preguntas de nutrición ---
-def cifras_sin_respaldo(respuesta: str, textos: list[str]) -> list[str]:
-    """Cifras de la respuesta que no aparecen en ninguna de las páginas.
-
-    Se ignoran los marcadores de cita y los enteros de un dígito (pasos de
-    una lista, «2 huevos»), que rara vez son datos.
-    """
-    sin_citas = _CITA.sub(" ", respuesta)
-    faltan: list[str] = []
-    for token in _NUMERO.findall(sin_citas):
-        valor = float(token.replace(",", "."))
-        if valor < 10 and token.isdigit():
-            continue
-        if not any(aparece(valor, t) for t in textos) and token not in faltan:
-            faltan.append(token)
-    return faltan
-
-
-def investigar(
-    pregunta: str,
-    *,
-    api_key: Optional[str],
-    proveedor: Any,
-    buscar: Buscar = consultar_tavily,
-) -> dict[str, Any]:
-    """Responde una pregunta de nutrición con fuentes citadas.
-
-    Devuelve ``{"respuesta", "fuentes", "avisos"}``. Lanza BusquedaError si no
-    hay clave, la web no responde o la IA falla.
-    """
-    texto = " ".join((pregunta or "").split())
-    if not texto:
-        raise BusquedaError("Escribe qué quieres saber.")
-    if proveedor is None:
-        raise BusquedaError("Para investigar hace falta un proveedor de IA activo.")
-    resultados = _consultar(buscar, texto, api_key, SUFIJO_PREGUNTA)
-    if not resultados:
-        return {
-            "respuesta": f"No encontré fuentes que respondan «{texto}». Prueba a formularlo de otra forma.",
-            "fuentes": [],
-            "avisos": [],
-        }
-    avisos: list[str] = []
-    datos = _generar_leyendo(
-        proveedor,
-        _PROMPT_PREGUNTA.format(pregunta=texto, fragmentos=_fragmentos(resultados, 3500)),
-        "respuesta",
-        resultados,
-        avisos,
-    )
-    respuesta = str(datos.get("respuesta") or "").strip()[:_MAX_RESPUESTA]
-    if not respuesta:
-        raise BusquedaError("El modelo no redactó ninguna respuesta.")
-
-    # «[1, 2, 3]» o «[1-3]» → «[1][2][3]»: la interfaz enlaza cada [n].
-    respuesta = _CITA_AGRUPADA.sub(_separar_citas, respuesta)
-    # Citas a fuentes inexistentes: se quitan para no apuntar a nada.
-    validas = set(range(1, len(resultados) + 1))
-    respuesta = _CITA.sub(lambda m: m.group(0) if int(m.group(1)) in validas else "", respuesta)
-
-    if not _CITA.search(respuesta):
-        avisos.append("La respuesta no cita ninguna fuente concreta; contrástala con los enlaces.")
-    faltan = cifras_sin_respaldo(respuesta, [_texto(r) for r in resultados])
-    if faltan:
-        avisos.append(
-            "Estas cifras no aparecen en las páginas consultadas; tómalas con cautela: "
-            + ", ".join(faltan[:6])
-            + "."
-        )
-    return {"respuesta": respuesta, "fuentes": _fuentes(resultados), "avisos": avisos}
-
-
-# --- recetas de la web ---
 def emparejar_alimento(nombre: str, alimentos: list[Any]) -> Optional[Any]:
     """El alimento guardado que mejor corresponde a un ingrediente, o None.
 
@@ -266,15 +86,21 @@ def buscar_receta_web(
         raise BusquedaError("Escribe qué receta quieres buscar.")
     if proveedor is None:
         raise BusquedaError("Para leer recetas de la web hace falta un proveedor de IA activo.")
-    resultados = _consultar(buscar, texto, api_key, SUFIJO_RECETA)
+    clave = (api_key or "").strip()
+    if not clave:
+        raise BusquedaError(
+            "Para buscar recetas en internet pega tu API Key gratuita de Tavily en "
+            "Configuración → Búsqueda."
+        )
+    resultados = buscar(texto, clave, sufijo=SUFIJO_RECETA, profundo=True)[:_MAX_FUENTES]
     if not resultados:
         return {"receta": None, "fuentes": [], "avisos": []}
     avisos: list[str] = []
-    datos = _generar_leyendo(
+    datos = generar_leyendo(
         proveedor,
         _PROMPT_RECETA.format(consulta=texto, fragmentos=_fragmentos(resultados, 5000)),
         "ingredientes",
-        resultados,
+        {i: r["url"] for i, r in enumerate(resultados, 1)},
         avisos,
     )
     try:
@@ -345,6 +171,6 @@ def buscar_receta_web(
         "ingredientes": ingredientes,
         "pasos": pasos,
         "url": pagina["url"],
-        "fuente": _host(pagina["url"]),
+        "fuente": host(pagina["url"]),
     }
     return {"receta": receta, "fuentes": _fuentes([pagina]), "avisos": avisos}

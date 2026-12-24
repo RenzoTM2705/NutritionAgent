@@ -56,6 +56,7 @@ class AjustesBusqueda(BaseModel):
     open_food_facts: bool = True
     usda: bool = True
     web: bool = True
+    literatura: bool = True
 
 
 class AjustesApp(BaseModel):
@@ -97,6 +98,10 @@ def _appdata_dir() -> Path:
 def _ruta_ajustes_antigua(settings: Settings) -> Path:
     """Ubicación anterior: junto a la carpeta de datos (dentro de la bóveda)."""
     return settings.data_dir.parent / "settings.json"
+
+
+def ruta_cache_investigacion() -> Path:
+    return _appdata_dir() / "cache" / "investigacion.sqlite3"
 
 
 def ruta_ajustes(settings: Settings) -> Path:

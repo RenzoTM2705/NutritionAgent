@@ -943,10 +943,9 @@ export default function Ajustes({
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
                 <p className="font-semibold">Aviso de privacidad</p>
                 <p className="mt-1">
-                  Con un proveedor remoto, tu perfil, alimentos y registros se
-                  envían fuera de este equipo para que el modelo los
-                  interprete. No se envían archivos, solo el texto necesario
-                  para responder.
+                  Con un proveedor remoto, tus mensajes, alimentos, recetas y
+                  comidas del día se envían fuera de este equipo para que el
+                  modelo los interprete. Tu perfil y tus totales no se envían.
                 </p>
                 <label className="mt-2 flex cursor-pointer items-center gap-2 font-semibold">
                   <input

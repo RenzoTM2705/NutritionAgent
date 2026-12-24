@@ -640,7 +640,7 @@ def _ok(respuesta):
 
 def test_api_opciones_y_claves_de_busqueda(api, llavero):
     estado = _ok(api.estado_busqueda())
-    assert estado["opciones"] == {"open_food_facts": True, "usda": True, "web": True}
+    assert estado["opciones"] == {"open_food_facts": True, "usda": True, "web": True, "literatura": True}
     assert estado["tavily_clave"] is False and estado["web_disponible"] is False
 
     _ok(api.guardar_clave_busqueda("tavily", "tvly-abc"))

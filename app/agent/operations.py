@@ -192,6 +192,10 @@ class InvestigarOp(_BaseOp):
     tipo: Literal["investigar"]
     pregunta: str = Field(min_length=3, max_length=200)
     tema: Literal["nutricion", "alimento", "actividad", "salud", "receta"] = "nutricion"
+    # Palabras clave en inglés para la literatura médica.
+    consulta_en: Optional[str] = Field(default=None, max_length=120)
+    # Lo elige el usuario en el chat, no el modelo.
+    modo: Literal["auto", "web", "profundo"] = "auto"
 
 
 class BuscarRecetaWebOp(_BaseOp):
