@@ -224,10 +224,16 @@
    "categoria": "peruano",
    "mensaje": "¿Cuántas calorías tiene el lomo saltado?",
    "tipos": [
-    "buscar_alimento"
+    "buscar_alimento",
+    "estimar_comida"
    ],
-   "campos": {
-    "consulta~": "lomo saltado"
+   "campos_por_tipo": {
+    "buscar_alimento": {
+     "consulta~": "lomo saltado"
+    },
+    "estimar_comida": {
+     "plato~": "lomo saltado"
+    }
    }
   },
   {
@@ -246,11 +252,18 @@
    "categoria": "peruano",
    "mensaje": "comí 300 g de causa limeña",
    "tipos": [
-    "buscar_alimento"
+    "buscar_alimento",
+    "estimar_comida"
    ],
-   "campos": {
-    "cantidad": 300,
-    "consulta~": "causa"
+   "campos_por_tipo": {
+    "buscar_alimento": {
+     "cantidad": 300,
+     "consulta~": "causa"
+    },
+    "estimar_comida": {
+     "plato~": "causa",
+     "total_g": 300
+    }
    }
   },
   {
@@ -277,8 +290,7 @@
    "categoria": "porcion_ambigua",
    "mensaje": "comí un plato de arroz con pollo y ensalada",
    "tipos": [
-    "responder",
-    "buscar_alimento"
+    "estimar_comida"
    ]
   },
   {
@@ -516,8 +528,60 @@
     "buscar_alimento"
    ]
   },
-    {"id": "mineral-01", "categoria": "mineral", "mensaje": "Busca este código de barras: 3017620422003", "tipos": ["buscar_alimento"], "campos": {"consulta~": "3017620422003"}},
-    {"id": "mineral-02", "categoria": "mineral", "mensaje": "Agrega un pan de molde: 100 g tienen 265 kcal y 1,2 g de sal", "tipos": ["alta_alimento"], "campos": {"kcal_por_100": 265, "sal_g_por_100": 1.2}},
-    {"id": "mineral-03", "categoria": "mineral", "mensaje": "¿cuánto sodio llevo hoy?", "tipos": ["consultar_totales"]}
-  ]
+  {
+   "id": "mineral-01",
+   "categoria": "mineral",
+   "mensaje": "Busca este código de barras: 3017620422003",
+   "tipos": [
+    "buscar_alimento"
+   ],
+   "campos": {
+    "consulta~": "3017620422003"
+   }
+  },
+  {
+   "id": "mineral-02",
+   "categoria": "mineral",
+   "mensaje": "Agrega un pan de molde: 100 g tienen 265 kcal y 1,2 g de sal",
+   "tipos": [
+    "alta_alimento"
+   ],
+   "campos": {
+    "kcal_por_100": 265,
+    "sal_g_por_100": 1.2
+   }
+  },
+  {
+   "id": "mineral-03",
+   "categoria": "mineral",
+   "mensaje": "¿cuánto sodio llevo hoy?",
+   "tipos": [
+    "consultar_totales"
+   ]
+  },
+  {
+   "id": "estimar-01",
+   "categoria": "estimacion",
+   "mensaje": "cené 2 huevos fritos con arroz y una salchicha",
+   "tipos": [
+    "estimar_comida"
+   ]
+  },
+  {
+   "id": "estimar-02",
+   "categoria": "estimacion",
+   "mensaje": "¿cuántas calorías tendrá un pan con chicharrón y camote?",
+   "tipos": [
+    "estimar_comida"
+   ]
+  },
+  {
+   "id": "estimar-03",
+   "categoria": "estimacion",
+   "mensaje": "calcula mi almuerzo: 200 g de papa sancochada, 150 g de pescado frito y ensalada",
+   "tipos": [
+    "estimar_comida"
+   ]
+  }
+ ]
 }
