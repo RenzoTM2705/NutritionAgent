@@ -80,7 +80,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
         busqueda:
           resultado.operacion?.tipo === "buscar_alimento" ? resultado.datos : null,
         // Investigación y recetas de la web: enlaces citados y avisos de
-        // verificación; sugerencias: frases listas para enviar.
+        // verificación; acciones: botones con una operación ya validada.
         fuentes: resultado.datos?.fuentes?.length ? resultado.datos.fuentes : null,
         avisos:
           resultado.operacion?.tipo !== "buscar_alimento" && resultado.datos?.avisos?.length
@@ -93,7 +93,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
         estimacionPara: resultado.datos?.estimacion
           ? { fecha: resultado.datos.fecha || null, etiqueta: resultado.datos.etiqueta || null }
           : null,
-        sugerencias: resultado.datos?.sugerencias?.length ? resultado.datos.sugerencias : null,
+        acciones: resultado.acciones?.length ? resultado.acciones : null,
       });
       if (resultado.requiere_confirmacion && resultado.operacion) {
         setPendiente(resultado);
@@ -135,6 +135,40 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     },
     [agregar, avisarSiFuera, diaHoy, enviando, modo, recibirResultado, texto],
   );
+
+  // Botón sugerido: lanza su operación sin volver a pasar por la IA. Lo que
+  // escribe en el registro vuelve como confirmación pendiente.
+  const ejecutarAccion = useCallback(
+    async (accion) => {
+      if (enviando || !accion.operacion) return;
+      const actual = sesion.current;
+      setError("");
+      setPendiente(null);
+      agregar({ rol: "user", texto: accion.etiqueta });
+      setEnviando(true);
+      try {
+        const data = await call("ejecutar_accion", accion.operacion, diaHoy, accion.clave);
+        if (actual !== sesion.current) return;
+        recibirResultado(data.resultado);
+      } catch (e) {
+        if (actual !== sesion.current) return;
+        agregar({ rol: "bot", texto: e.message, error: true });
+        avisarSiFuera("El asistente no pudo responder.", "error");
+      } finally {
+        if (actual === sesion.current) setEnviando(false);
+      }
+    },
+    [agregar, avisarSiFuera, diaHoy, enviando, recibirResultado],
+  );
+
+  // «Ocultar»: quita las sugerencias del mensaje; tres veces y no vuelven.
+  const descartarAcciones = useCallback((mensaje) => {
+    const claves = mensaje.acciones.map((a) => a.clave).filter(Boolean);
+    setMensajes((ms) =>
+      ms.map((m) => (m.id === mensaje.id ? { ...m, acciones: m.acciones.filter((a) => !a.clave) } : m)),
+    );
+    call("descartar_sugerencias", claves).catch(() => {});
+  }, []);
 
   const confirmar = useCallback(async () => {
     if (!pendiente) return;
@@ -473,6 +507,8 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     guardados,
     guardandoClave,
     enviar,
+    ejecutarAccion,
+    descartarAcciones,
     confirmar,
     cancelar,
     guardarCandidato,

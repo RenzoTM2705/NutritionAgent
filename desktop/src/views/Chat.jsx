@@ -23,21 +23,18 @@ function saludo() {
   return "Buenas noches";
 }
 
-function sugerencias() {
-  const h = new Date().getHours();
-  const comida =
-    h < 11
-      ? "Desayuné pan con palta y un huevo frito"
-      : h < 16
-        ? "Almorcé arroz con pollo y ensalada"
-        : "Cené una ensalada con 100 g de atún";
-  return [
-    { icon: "plus", texto: comida },
-    { icon: "objetivo", texto: "¿Qué me falta comer hoy para llegar a mis metas?" },
-    { icon: "mundo", texto: "Busca en internet si la quinua tiene gluten" },
-    { icon: "libro", texto: "Busca una receta de ceviche y propónmela" },
-  ];
-}
+// Icono de cada ejemplo según la función que abre.
+const ICONOS = {
+  conversar: "plus",
+  sugerir: "objetivo",
+  objetivos: "objetivo",
+  importar: "libro",
+  foto: "camara",
+  investigar: "mundo",
+  buscar_receta_web: "libro",
+  consultar_totales: "datos",
+  agregar_receta: "plus",
+};
 
 function panelInicial() {
   const guardado = window.localStorage?.getItem(CLAVE_PANEL);
@@ -66,6 +63,7 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
     guardados,
     guardandoClave,
     enviar,
+    ejecutarAccion,
     confirmar,
     cancelar,
     guardarCandidato,
@@ -155,6 +153,17 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
     }
   };
 
+  // Un botón lanza una operación, abre una pantalla o envía un ejemplo.
+  const lanzarAccion = (a) => {
+    if (a.operacion) return ejecutarAccion(a);
+    if (a.mensaje) return enviar(a.mensaje);
+    call("usar_funcion", a.destino, a.clave).catch(() => {});
+    if (a.destino === "foto") return selectorFoto.current?.click();
+    if (a.destino === "historial") return setHistorial(true);
+    if (a.destino === "objetivos" || a.destino === "busqueda") return props.onNavigate?.("configuracion", a.destino);
+    return props.onNavigate?.(a.destino);
+  };
+
   const pedirLimpieza = async () => {
     if (enviando) return;
     const ok = await confirmarModal({
@@ -234,14 +243,14 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
                 estado={estadoAvatar}
                 pulso={pulso.n}
                 sinIA={sinIA}
-                onElegir={(t) => enviar(t)}
+                onAccion={lanzarAccion}
                 ocupado={enviando}
                 onConfigurar={() => props.onNavigate?.("configuracion", "ia")}
                 diaHoy={props.diaHoy}
                 refreshKey={props.refreshKey}
               />
             ) : (
-              mensajes.map((m) => (
+              mensajes.map((m, i) => (
                 <Mensaje
                   key={m.id}
                   mensaje={m}
@@ -251,7 +260,8 @@ export default function Chat({ conversacion, proveedor, historialPedido, ...prop
                   guardando={guardandoClave}
                   onBuscarWeb={buscarEnWeb}
                   onRegistrar={registrarCantidad}
-                  onPreguntar={(t) => enviar(t)}
+                  onAccion={lanzarAccion}
+                  esUltimo={i === mensajes.length - 1}
                   ocupado={enviando}
                   conversacion={conversacion}
                   diaHoy={props.diaHoy}
@@ -452,12 +462,17 @@ function SelectorModo({ modo, onCambio, disabled }) {
   );
 }
 
-function Bienvenida({ estado, pulso, sinIA, onElegir, ocupado, onConfigurar, diaHoy, refreshKey }) {
-  const opciones = useMemo(sugerencias, []);
-  const proactiva = useSugerenciaProactiva(diaHoy, refreshKey, !sinIA);
+function Bienvenida({ estado, pulso, sinIA, onAccion, ocupado, onConfigurar, diaHoy, refreshKey }) {
+  const [datos, setDatos] = useBienvenida(diaHoy, refreshKey, sinIA);
+  const { proactiva, ejemplos } = datos;
+  const ocultar = () => {
+    setDatos((d) => ({ ...d, ejemplos: [] }));
+    call("guardar_ejemplos_bienvenida", false).catch(() => {});
+  };
   return (
     <div className="flex flex-col items-center text-center">
-      <Avatar key={`b-${pulso}`} estado={estado} size={176} />
+      {/* Más pequeño con propuesta, para que sus botones queden a la vista. */}
+      <Avatar key={`b-${pulso}`} estado={estado} size={proactiva ? 104 : 176} />
       <h1 className="mt-2 font-display text-[32px] font-extrabold leading-tight text-slate-950 dark:text-white">
         {saludo()}. ¿Qué comiste hoy?
       </h1>
@@ -475,70 +490,93 @@ function Bienvenida({ estado, pulso, sinIA, onElegir, ocupado, onConfigurar, dia
         </p>
       ) : null}
       {proactiva ? (
-        <div className="mt-7 w-full rounded-2xl bg-brand-50 px-4 py-3.5 text-left dark:bg-brand-300/[0.06]">
+        <div className="mt-5 w-full rounded-2xl bg-brand-50 px-4 py-3.5 text-left dark:bg-brand-300/[0.06]">
           <div className="flex gap-3">
             <Icon name="chispa" size={17} className="mt-1 shrink-0 text-brand-700 dark:text-brand-300" />
             <div className="min-w-0 flex-1 text-sm">
               <Markdown texto={proactiva.mensaje} />
-              {proactiva.sugerencias?.length ? (
-                <div className="mt-2.5 flex flex-wrap gap-1.5">
-                  {proactiva.sugerencias.map((s) => (
-                    <button
-                      key={s}
-                      type="button"
-                      onClick={() => onElegir(s)}
-                      disabled={ocupado}
-                      className="rounded-full bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:text-brand-200"
-                    >
-                      {s}
-                    </button>
-                  ))}
-                </div>
-              ) : null}
+              <Acciones acciones={proactiva.acciones} onAccion={onAccion} ocupado={ocupado} />
             </div>
           </div>
         </div>
       ) : null}
-      <div className={cx("grid w-full gap-2 sm:grid-cols-2", proactiva ? "mt-3" : "mt-8")}>
-        {opciones.map((s) => (
-          <button
-            key={s.texto}
-            type="button"
-            onClick={() => onElegir(s.texto)}
-            disabled={ocupado || sinIA}
-            className="group flex items-start gap-3 rounded-2xl bg-white px-4 py-3 text-left text-sm text-slate-700 shadow-card transition hover:-translate-y-px hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-300 dark:shadow-none dark:hover:bg-slate-800/80 dark:hover:text-white"
-          >
-            <Icon
-              name={s.icon}
-              size={17}
-              className="mt-0.5 shrink-0 text-brand-600 transition group-hover:text-brand-700 dark:text-brand-300"
-            />
-            {s.texto}
+      {ejemplos.length ? (
+        <div className={cx("w-full", proactiva ? "mt-3" : "mt-8")}>
+          <ul className="grid gap-2 sm:grid-cols-3" aria-label="Ejemplos">
+            {ejemplos.map((a) => (
+              <li key={a.etiqueta}>
+                <button
+                  type="button"
+                  onClick={() => onAccion(a)}
+                  disabled={ocupado}
+                  className="group flex h-full w-full items-start gap-3 rounded-2xl bg-white px-4 py-3 text-left text-sm text-slate-700 shadow-card transition hover:-translate-y-px hover:text-slate-950 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-300 dark:shadow-none dark:hover:bg-slate-800/80 dark:hover:text-white"
+                >
+                  <Icon
+                    name={ICONOS[a.capacidad] || "chispa"}
+                    size={17}
+                    className="mt-0.5 shrink-0 text-brand-600 transition group-hover:text-brand-700 dark:text-brand-300"
+                  />
+                  {a.etiqueta}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <button type="button" className="btn-quiet mt-2 !px-3 !py-1.5 text-xs" onClick={ocultar}>
+            Ocultar ejemplos
           </button>
-        ))}
-      </div>
+        </div>
+      ) : null}
     </div>
   );
 }
 
-// Sugerencia de qué comer al abrir el chat (cálculo local, sin IA ni web).
-// Devuelve null si está desactivada en Configuración o no hace falta.
-function useSugerenciaProactiva(diaHoy, refreshKey, activa) {
-  const [datos, setDatos] = useState(null);
+const SIN_BIENVENIDA = { proactiva: null, ejemplos: [] };
+
+// Propuesta del día y ejemplos: cálculo local, sin IA ni web.
+function useBienvenida(diaHoy, refreshKey, sinIA) {
+  const [datos, setDatos] = useState(SIN_BIENVENIDA);
   useEffect(() => {
-    if (!activa || !diaHoy) {
-      setDatos(null);
-      return undefined;
-    }
+    if (!diaHoy) return undefined;
     let vigente = true;
-    call("sugerencia_proactiva", diaHoy)
-      .then((d) => vigente && setDatos(d || null))
-      .catch(() => vigente && setDatos(null));
+    call("bienvenida", diaHoy)
+      .then((d) => vigente && setDatos(d || SIN_BIENVENIDA))
+      .catch(() => vigente && setDatos(SIN_BIENVENIDA));
     return () => {
       vigente = false;
     };
-  }, [activa, diaHoy, refreshKey]);
-  return datos;
+  }, [diaHoy, refreshKey, sinIA]);
+  return [datos, setDatos];
+}
+
+/** Botones con el siguiente paso. ``onOcultar`` solo si hay alguno sugerido. */
+function Acciones({ acciones, onAccion, onOcultar, ocupado }) {
+  if (!acciones?.length) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="Siguiente paso">
+      {acciones.map((a) => (
+        <button
+          key={a.etiqueta}
+          type="button"
+          className="rounded-full bg-white px-3 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-brand-100 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-brand-300/10 dark:hover:text-brand-200"
+          onClick={() => onAccion(a)}
+          disabled={ocupado}
+        >
+          {a.etiqueta}
+        </button>
+      ))}
+      {onOcultar && acciones.some((a) => a.clave) ? (
+        <button
+          type="button"
+          className="btn-icon h-7 w-7"
+          onClick={onOcultar}
+          aria-label="Ocultar estas sugerencias"
+          title="Ocultar. Si lo haces tres veces, dejan de aparecer"
+        >
+          <Icon name="x" size={13} />
+        </button>
+      ) : null}
+    </div>
+  );
 }
 
 function Avisos({ avisos }) {
@@ -647,7 +685,8 @@ function Mensaje({
   guardando,
   onBuscarWeb,
   onRegistrar,
-  onPreguntar,
+  onAccion,
+  esUltimo,
   ocupado,
   conversacion,
   diaHoy,
@@ -739,21 +778,6 @@ function Mensaje({
             onGuardar={() => onGuardarReceta?.(mensaje.receta, `${mensaje.id}-receta`)}
           />
         ) : null}
-        {mensaje.sugerencias?.length ? (
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {mensaje.sugerencias.map((s) => (
-              <button
-                key={s}
-                type="button"
-                className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-brand-100 hover:text-brand-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400/60 disabled:opacity-50 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-brand-300/10 dark:hover:text-brand-200"
-                onClick={() => onPreguntar(s)}
-                disabled={ocupado}
-              >
-                {s}
-              </button>
-            ))}
-          </div>
-        ) : null}
         {mensaje.candidatos ? (
           <div className="mt-3">
             <ListaCandidatos
@@ -779,6 +803,13 @@ function Mensaje({
             />
           </div>
         ) : null}
+        <Acciones
+          // Las sugeridas caducan con el siguiente mensaje; las de la respuesta, no.
+          acciones={mensaje.acciones?.filter((a) => esUltimo || !a.clave)}
+          onAccion={onAccion}
+          onOcultar={() => conversacion.descartarAcciones(mensaje)}
+          ocupado={ocupado}
+        />
       </div>
     </div>
   );
