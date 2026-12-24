@@ -49,7 +49,7 @@ from app.core.cobertura import describir
 from app.core.errors import NutritionError
 from app.core.nutrition import calcular_balance, calcular_item
 from app.estimation.fotos import Etiqueta, identificar_plato, leer_etiqueta
-from app.estimation.guardar import preparar
+from app.estimation.guardar import preparar, preparar_importada
 from app.estimation.motor import (
     Estimacion,
     Ingrediente,
@@ -86,6 +86,7 @@ from app.research.motor import LITERATURA, investigar
 from app.search import BuscadorAlimentos, BusquedaError, ResultadoBusqueda
 from app.search.web import consultar_tavily
 from app.storage.cache import CacheInvestigacion
+from app.recetas_import.borrador import Borrador, cambiar_ingrediente, importar
 from app.storage.vault import Vault
 
 
@@ -771,17 +772,66 @@ class AgentService:
         return calcular(plato, ingredientes, self.vault.read_alimentos())
 
     def agregar_a_estimacion(
-        self, plato: str, ingredientes: list[Ingrediente], nombre: str
+        self, plato: str, ingredientes: list[Ingrediente], nombre: str, receta: bool = False
     ) -> Estimacion:
-        """Añade un ingrediente por su nombre, sin IA."""
+        """Añade un ingrediente por su nombre, sin IA.
+
+        En una receta entra crudo y sin cantidad supuesta: la escribe el usuario.
+        """
         alimentos = self.vault.read_alimentos()
         nuevo = estimar(
             plato,
-            [IngredienteMencionado(nombre=nombre.strip())],
+            [IngredienteMencionado(nombre=nombre.strip(), estado="crudo" if receta else None)],
             alimentos,
             buscar=self.buscar_en_internet,
+            suponer=not receta,
         )
         return calcular(plato, [*ingredientes, *nuevo.ingredientes], alimentos)
+
+    # --- recetas importadas ---
+    def importar_receta(self, origen: str, contenido: str) -> Borrador:
+        """Lee una receta del usuario. Devuelve un borrador; no guarda nada."""
+        return importar(
+            origen,
+            contenido,
+            proveedor=self.proveedor,
+            alimentos=self.vault.read_alimentos(),
+            buscar=self.buscar_en_internet,
+        )
+
+    def cambiar_ingrediente(
+        self, plato: str, ingredientes: list[Ingrediente], indice: int, nombre: str
+    ) -> Estimacion:
+        """Empareja un ingrediente del borrador con otro alimento. Sin IA."""
+        return cambiar_ingrediente(
+            plato, ingredientes, indice, nombre, self.vault.read_alimentos(), self.buscar_en_internet
+        )
+
+    def guardar_receta_importada(
+        self,
+        nombre: str,
+        porciones: float,
+        ingredientes: list[Ingrediente],
+        *,
+        pasos: list[str],
+        url: str | None = None,
+    ) -> Resultado:
+        """Guarda el borrador que confirmó el usuario."""
+        alimentos = self.vault.read_alimentos()
+        nuevos, receta = preparar_importada(
+            nombre, porciones, ingredientes, alimentos, self.vault.read_recetas(), pasos=pasos, url=url
+        )
+        if nuevos:
+            self.vault.write_alimentos([*alimentos, *nuevos])
+        self.vault.add_receta(receta)
+        return Resultado(
+            mensaje=f"Receta «{receta.nombre}» guardada.",
+            cambio=True,
+            datos={
+                "receta": receta.model_dump(mode="json"),
+                "alimentos_nuevos": [a.nombre for a in nuevos],
+            },
+        )
 
     def guardar_estimacion(
         self,

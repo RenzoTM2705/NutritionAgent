@@ -118,7 +118,8 @@ _DATOS_REPORTE_ENCABEZADO = "## Datos de la aplicación"
 _DATOS_REPORTE_FENCE = "```json"
 
 # Campos opcionales de las recetas; las versiones hasta la 0.3.0 no los leen.
-_CAMPOS_ESTIMACION = ("origen", "confianza")
+_CAMPOS_ESTIMACION = ("origen", "confianza", "url", "pasos", "sin_contar", "al_gusto")
+_CAMPOS_LISTA = ("pasos", "sin_contar", "al_gusto")  # JSON en una línea
 _CAMPOS_RANGO = ("cantidad_min", "cantidad_max")
 
 
@@ -528,9 +529,9 @@ class Vault:
             }
             # Solo con valor: así las recetas de siempre se escriben igual.
             meta.update({
-                c: v for c in _CAMPOS_ESTIMACION if (v := getattr(r, c)) is not None
+                c: v for c in _CAMPOS_ESTIMACION if (v := getattr(r, c)) not in (None, [])
             })
-            block = frontmatter.dump(meta, "")
+            block = frontmatter.dump(_meta_plana(meta), "")
             inner = block.splitlines()
             inner = inner[1:-1] if inner and inner[0] == "---" else inner
             out.extend(inner)
@@ -574,6 +575,9 @@ class Vault:
                 for ing in ingredients_raw:
                     ing.pop("_order", None)
                     ingredients.append(IngredienteReceta(**ing))
+                for c in _CAMPOS_LISTA:
+                    if isinstance(r.get(c), str):
+                        r[c] = json.loads(r[c])
                 result.append(Receta(ingredientes=ingredients, **r))
             if self._cache_depth:
                 self._cache_recetas = result
@@ -605,7 +609,7 @@ class Vault:
         """Copia permanente del último archivo de recetas que abre la 0.3.0."""
         def tiene(recetas: list[Receta]) -> bool:
             return any(
-                getattr(r, c) is not None for r in recetas for c in _CAMPOS_ESTIMACION
+                getattr(r, c) not in (None, []) for r in recetas for c in _CAMPOS_ESTIMACION
             )
 
         destino = self.backup_root / "antes-de-estimaciones" / self.recetas_path.name
