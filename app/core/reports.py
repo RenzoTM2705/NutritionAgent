@@ -13,6 +13,7 @@ Reglas:
 from __future__ import annotations
 
 from calendar import monthrange
+from collections import Counter
 from datetime import date, timedelta
 from typing import Optional
 
@@ -28,6 +29,7 @@ from app.core.report_models import (
     ReporteSemanal,
 )
 from app.core.results import Fuente, Nutrientes
+from app.extensions.reglas import MotorReglas, nombres_registro
 from app.storage.vault import Vault
 
 
@@ -76,7 +78,9 @@ def _items_resumen_crudos(registro) -> list[ItemResumen]:
     return out
 
 
-def generar_reporte_diario(fecha: date, vault: Vault) -> ReporteDiario:
+def generar_reporte_diario(
+    fecha: date, vault: Vault, motor: Optional[MotorReglas] = None
+) -> ReporteDiario:
     """Reporte del día `fecha`. Si no hay registro, devuelve vacío con nota."""
     registro = vault.read_registro(fecha)
     if registro is None or not registro.items:
@@ -129,8 +133,60 @@ def generar_reporte_diario(fecha: date, vault: Vault) -> ReporteDiario:
             cobertura=_cobertura_conocida(totales),
             balance=bal_res,
             fuente=fuente,
-            notas=notas,
+            notas=notas + _notas_dia(registro, totales, vault, motor),
         )
+
+
+# --- reglas de extensiones ---
+_ESTADOS = {
+    "supera": "por encima del límite", "cerca": "cerca del límite", "cumple": "dentro del límite",
+    "por_debajo": "por debajo del mínimo", "sin_datos": "faltan datos para saberlo",
+}
+
+
+def _evaluar(registro, totales, vault: Vault, motor: MotorReglas) -> list:
+    return motor.evaluar_dia(
+        totales,
+        nombres_registro(
+            registro,
+            {a.id: a for a in vault.read_alimentos()},
+            {r.id: r for r in vault.read_recetas()},
+        ),
+    )
+
+
+def _notas_dia(registro, totales, vault: Vault, motor: Optional[MotorReglas]) -> list[str]:
+    if motor is None:
+        return []
+    return [
+        f"{e.extension} · {e.titulo}: {e.detalle}"
+        + ("" if e.tipo in ("evitar", "avisar") else f" ({_ESTADOS[e.estado]})")
+        + "."
+        for e in _evaluar(registro, totales, vault, motor)
+    ]
+
+
+def _notas_periodo(dias, vault: Vault, motor: Optional[MotorReglas]) -> list[str]:
+    """Cuántos días se cumplió cada límite, con las reglas de hoy."""
+    if motor is None or not dias:
+        return []
+    cuentas: dict[str, tuple[str, Counter]] = {}
+    with vault.cache_lecturas():
+        for _, reg, tot, _ in dias:
+            for e in _evaluar(reg, tot, vault, motor):
+                nombre = f"{e.extension} · {e.titulo}"
+                cuentas.setdefault(e.regla, (nombre, Counter()))[1][
+                    "aparece" if e.tipo in ("evitar", "avisar") else e.estado
+                ] += 1
+    estados = {**_ESTADOS, "aparece": "aparece"}
+    return [
+        f"{nombre}: "
+        + ", ".join(
+            f"{estados[k]} {n} {'día' if n == 1 else 'días'}" for k, n in c.most_common()
+        )
+        + f" (de {len(dias)} con datos)."
+        for nombre, c in cuentas.values()
+    ]
 
 
 def _vacia_actividad():
@@ -246,7 +302,9 @@ def _fuente_global(dias) -> Fuente:
     return _combinar(fuentes)
 
 
-def generar_reporte_semanal(desde: date, hasta: date, vault: Vault) -> ReporteSemanal:
+def generar_reporte_semanal(
+    desde: date, hasta: date, vault: Vault, motor: Optional[MotorReglas] = None
+) -> ReporteSemanal:
     """Reporte de [desde, hasta] con comparación a la semana anterior."""
     if hasta < desde:
         desde, hasta = hasta, desde
@@ -302,11 +360,14 @@ def generar_reporte_semanal(desde: date, hasta: date, vault: Vault) -> ReporteSe
         comparacion_kcal=comparacion_kcal,
         comparacion_peso=None,
         fuente=fuente,
-        notas=notas_p + notas_b + notas_dias + ["Sin histórico de peso disponible."],
+        notas=_notas_periodo(dias, vault, motor) + notas_p + notas_b + notas_dias
+        + ["Sin histórico de peso disponible."],
     )
 
 
-def generar_reporte_mensual(anio: int, mes: int, vault: Vault) -> ReporteMensual:
+def generar_reporte_mensual(
+    anio: int, mes: int, vault: Vault, motor: Optional[MotorReglas] = None
+) -> ReporteMensual:
     """Reporte del mes natural `anio`-`mes` con comparación al mes anterior."""
     if mes < 1 or mes > 12:
         raise ValueError(f"Mes fuera de rango: {mes}")
@@ -371,5 +432,6 @@ def generar_reporte_mensual(anio: int, mes: int, vault: Vault) -> ReporteMensual
         comparacion_kcal=comparacion_kcal,
         comparacion_peso=None,
         fuente=fuente,
-        notas=notas_p + notas_b + notas_dias + ["Sin histórico de peso disponible."],
+        notas=_notas_periodo(dias, vault, motor) + notas_p + notas_b + notas_dias
+        + ["Sin histórico de peso disponible."],
     )

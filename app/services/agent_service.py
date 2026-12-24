@@ -61,6 +61,14 @@ from app.estimation.motor import (
     estimar,
     solo_mencionadas,
 )
+from app.extensions.gestor import GestorExtensiones
+from app.extensions.reglas import (
+    Evaluacion,
+    MotorReglas,
+    evaluar_receta,
+    medidas_estimacion,
+    nombres_registro,
+)
 from app.models.domain import (
     ActividadDia,
     ActividadHabitual,
@@ -129,6 +137,7 @@ class AgentService:
         buscar_web: Callable[..., list[dict[str, str]]] = consultar_tavily,
         literatura: Mapping[str, Callable[..., list[Any]]] = LITERATURA,
         cache: CacheInvestigacion | None = None,
+        extensiones: GestorExtensiones | None = None,
     ) -> None:
         self.vault = vault
         self.proveedor = proveedor
@@ -139,6 +148,65 @@ class AgentService:
         # Europe PMC y PubMed; no necesitan clave.
         self._literatura = literatura
         self.cache = cache
+        self._extensiones = extensiones
+
+    # --- reglas de las extensiones ---
+    def motor_reglas(self) -> MotorReglas | None:
+        """Límites activos. Se calculan en local: nunca llegan a la IA."""
+        if self._extensiones is None:
+            return None
+        return self._extensiones.motor(self.vault.read_perfil())
+
+    def _reglas_dia(self, reg: RegistroDiario, motor: MotorReglas | None) -> list[Evaluacion]:
+        if motor is None:
+            return []
+        nombres = nombres_registro(
+            reg,
+            {a.id: a for a in self.vault.read_alimentos()},
+            {r.id: r for r in self.vault.read_recetas()},
+        )
+        return motor.evaluar_dia(totales(reg, self.vault), nombres)
+
+    def reglas_receta(self, id_: str) -> list[Evaluacion]:
+        """Una porción frente a los límites activos."""
+        motor = self.motor_reglas()
+        receta = next((r for r in self.vault.read_recetas() if r.id == id_), None)
+        if motor is None or receta is None:
+            return []
+        with self.vault.cache_lecturas():
+            return evaluar_receta(motor, receta, self.vault)
+
+    def reglas_estimacion(
+        self, plato: str, ingredientes: list[Ingrediente], fecha: date | None = None
+    ) -> list[Evaluacion]:
+        """El plato frente a los límites; con ``fecha``, sumado a lo de ese día."""
+        motor = self.motor_reglas()
+        if motor is None:
+            return []
+        e = self.recalcular_estimacion(plato, ingredientes)
+        nombres = [i.alimento or i.nombre for i in e.ingredientes]
+        dia = totales(self.registro(fecha), self.vault) if fecha else None
+        return motor.evaluar_porcion(medidas_estimacion(e), nombres, dia)
+
+    def _nuevos_avisos(self, reg: RegistroDiario) -> str:
+        """Lo que este cambio acaba de incumplir, para decirlo en el chat."""
+        try:
+            motor = self.motor_reglas()
+            if motor is None:
+                return ""
+            antes = {
+                (e.regla, e.tipo == "evitar" and e.detalle)
+                for e in self._reglas_dia(self.registro(reg.fecha), motor)
+                if e.estado == "supera"
+            }
+            return "".join(
+                f"\n\n**{e.extension}:** "
+                + (f"conviene evitar {e.detalle}." if e.tipo == "evitar" else f"{e.titulo.lower()}, {e.detalle}.")
+                for e in self._reglas_dia(reg, motor)
+                if e.estado == "supera" and (e.regla, e.tipo == "evitar" and e.detalle) not in antes
+            )
+        except (NutritionError, OSError, ValueError):
+            return ""  # el registro no depende de esto; el panel mostrará el error
 
     def buscar_en_internet(
         self,
@@ -227,6 +295,8 @@ class AgentService:
             "fuente": "desconocido",
             "balance": None,
             "error": None,
+            "reglas": [],
+            "extensiones_danadas": self._extensiones.danadas_activas() if self._extensiones else [],
         }
         try:
             t = totales(reg, self.vault)
@@ -237,6 +307,9 @@ class AgentService:
                 k: {**c.model_dump(mode="json"), "faltan": c.faltan}
                 for k, c in t.cobertura.items()
             }
+            salida["reglas"] = [
+                e.model_dump(mode="json") for e in self._reglas_dia(reg, self.motor_reglas())
+            ]
         except NutritionError as exc:
             salida["error"] = str(exc)
         salida["balance"] = self._balance(reg)
@@ -581,9 +654,10 @@ class AgentService:
     def _guardar(
         self, reg: RegistroDiario, *, mensaje: str, datos: dict[str, Any]
     ) -> Resultado:
+        avisos = self._nuevos_avisos(reg)
         self.vault.write_registro(reg)
         return Resultado(
-            mensaje=mensaje,
+            mensaje=mensaje + avisos,
             cambio=True,
             datos=datos,
             registro=reg,
@@ -916,7 +990,7 @@ class AgentService:
         reg = registro or self.registro(fecha)
         try:
             with self.vault.cache_lecturas():
-                return sugerir(self.vault, reg)
+                return sugerir(self.vault, reg, self.motor_reglas())
         except NutritionError as exc:
             return {
                 "mensaje": f"No pude calcular tus totales de hoy: {exc}",

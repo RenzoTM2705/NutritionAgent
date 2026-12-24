@@ -381,10 +381,14 @@ def _ejecutar_operacion(
     
     if isinstance(op, SugerirOp):
         from app.core.sugerencias import sugerir
+        from app.extensions.gestor import GestorExtensiones
+        from app.settings_store import ruta_extensiones
 
         fecha = parsear_fecha(op.fecha)
         reg = registro if fecha == registro.fecha else _nuevo_registro(fecha, vault)
-        console.print(Panel(sugerir(vault, reg)["mensaje"], border_style="green"))
+        gestor = GestorExtensiones(ruta_extensiones(), lambda: vault.data_dir)
+        motor = gestor.motor(vault.read_perfil())
+        console.print(Panel(sugerir(vault, reg, motor)["mensaje"], border_style="green"))
         return registro, False
 
     if isinstance(op, (InvestigarOp, BuscarRecetaWebOp, EstimarComidaOp)):

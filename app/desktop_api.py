@@ -8,6 +8,7 @@ se quede con una promesa rota.
 
 from __future__ import annotations
 
+import base64
 import os
 from datetime import date, datetime
 from typing import Any, Callable
@@ -32,6 +33,7 @@ from app.core.reports import (
     generar_reporte_mensual,
     generar_reporte_semanal,
 )
+from app.extensions.paquete import MAX_PAQUETE, ExtensionError
 from app.estimation.motor import Ingrediente
 from app.recetas_import.borrador import MAX_INGREDIENTES_RECETA
 from app.models.domain import (
@@ -121,6 +123,15 @@ def _conservar_estimacion(anterior: Receta, nueva: Receta) -> Receta:
             ],
         }
     )
+
+
+def _paquete(contenido: str) -> bytes:
+    if len(contenido) > MAX_PAQUETE * 4 // 3 + 200:
+        raise ExtensionError("El paquete es demasiado grande (máximo 1 MB).")
+    try:
+        return base64.b64decode(contenido.rpartition(",")[2], validate=True)
+    except ValueError as exc:
+        raise ExtensionError("No se pudo leer el archivo.") from exc
 
 
 class DesktopApi:
@@ -842,11 +853,51 @@ class DesktopApi:
             "error": resultado.error,
         }
 
+    # --- extensiones ---
+    def extensiones(self) -> dict[str, Any]:
+        return self._safe(self._listar_extensiones)
+
+    def _listar_extensiones(self) -> dict[str, Any]:
+        return self._ctx.extensiones.listar(self._ctx.servicio.perfil())
+
+    def revisar_extension(self, contenido: str) -> dict[str, Any]:
+        """Comprueba un ``.nutriext`` (base64) y lo describe, sin instalarlo."""
+        return self._safe(lambda: self._ctx.extensiones.revisar(_paquete(contenido)))
+
+    def instalar_extension(self, contenido: str, sha256: str) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.extensiones.instalar(_paquete(contenido), sha256))
+
+    def activar_extension(self, id_: str, activa: bool) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.extensiones.activar(id_, bool(activa)))
+
+    def responder_extension(self, id_: str, respuestas: dict[str, Any]) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.extensiones.responder(id_, dict(respuestas)))
+
+    def quitar_extension(self, id_: str, borrar_respuestas: bool = False) -> dict[str, Any]:
+        def accion():
+            self._ctx.extensiones.quitar(id_, bool(borrar_respuestas))
+            return self._listar_extensiones()
+
+        return self._safe(accion)
+
+    def reglas_receta(self, id_: str) -> dict[str, Any]:
+        """Una porción frente a los límites de las extensiones activas."""
+        return self._safe(lambda: self._ctx.servicio.reglas_receta(id_))
+
+    def reglas_estimacion(
+        self, plato: str, ingredientes: list[dict[str, Any]], fecha: str | None = None
+    ) -> dict[str, Any]:
+        return self._safe(
+            lambda: self._ctx.servicio.reglas_estimacion(
+                plato, self._ingredientes(ingredientes), self._fecha(fecha) if fecha else None
+            )
+        )
+
     # --- reportes ---
     def reporte_diario(self, fecha: str | None = None) -> dict[str, Any]:
         def accion():
             d = self._fecha(fecha)
-            r = generar_reporte_diario(d, self._ctx.vault)
+            r = generar_reporte_diario(d, self._ctx.vault, self._ctx.servicio.motor_reglas())
             path = self._ctx.vault.write_reporte_diario(r)
             return {"reporte": _dump(r), "archivo": str(path)}
 
@@ -857,7 +908,9 @@ class DesktopApi:
             from datetime import timedelta
 
             fin = self._fecha(hasta)
-            r = generar_reporte_semanal(fin - timedelta(days=6), fin, self._ctx.vault)
+            r = generar_reporte_semanal(
+                fin - timedelta(days=6), fin, self._ctx.vault, self._ctx.servicio.motor_reglas()
+            )
             path = self._ctx.vault.write_reporte_semanal(r)
             return {"reporte": _dump(r), "archivo": str(path)}
 
@@ -865,7 +918,9 @@ class DesktopApi:
 
     def reporte_mensual(self, anio: int, mes: int) -> dict[str, Any]:
         def accion():
-            r = generar_reporte_mensual(anio, mes, self._ctx.vault)
+            r = generar_reporte_mensual(
+                anio, mes, self._ctx.vault, self._ctx.servicio.motor_reglas()
+            )
             path = self._ctx.vault.write_reporte_mensual(r)
             return {"reporte": _dump(r), "archivo": str(path)}
 

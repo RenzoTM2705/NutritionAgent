@@ -14,6 +14,7 @@ from typing import Callable
 
 from app.config import Settings, get_settings
 from app.entorno import migrar_carpeta_antigua
+from app.extensions.gestor import GestorExtensiones
 from app.providers.base import ProveedorIA
 from app.providers.factory import crear_proveedor
 from app.search import BuscadorAlimentos, OpcionesBusqueda
@@ -25,6 +26,7 @@ from app.settings_store import (
     guardar_ajustes,
     resolver_data_dir,
     ruta_cache_investigacion,
+    ruta_extensiones,
 )
 from app.storage.cache import CacheInvestigacion
 from app.storage.vault import Vault
@@ -54,6 +56,7 @@ def _crear_servicio(
     vault: Vault,
     proveedor: ProveedorIA | None,
     ajustes: Callable[[], AjustesApp],
+    extensiones: GestorExtensiones,
 ) -> AgentService:
     """Servicio con el buscador de alimentos ya configurado.
 
@@ -69,7 +72,7 @@ def _crear_servicio(
 
     buscador = BuscadorAlimentos(proveedor=proveedor, opciones=opciones, clave=leer_api_key)
     cache = CacheInvestigacion(ruta_cache_investigacion())
-    return AgentService(vault, proveedor, buscador=buscador, cache=cache)
+    return AgentService(vault, proveedor, buscador=buscador, cache=cache, extensiones=extensiones)
 
 
 @dataclass
@@ -81,6 +84,7 @@ class AppContext:
     vault: Vault
     proveedor: ProveedorIA | None
     servicio: AgentService
+    extensiones: GestorExtensiones
 
     @property
     def data_dir(self) -> Path:
@@ -107,7 +111,7 @@ class AppContext:
             except Exception:  # cerrar nunca debe romper la reconfiguración
                 logger.debug("No se pudo cerrar el proveedor anterior", exc_info=True)
         self.proveedor = crear_proveedor(ai)
-        self.servicio = _crear_servicio(self.vault, self.proveedor, lambda: self.ajustes)
+        self.servicio = _crear_servicio(self.vault, self.proveedor, lambda: self.ajustes, self.extensiones)
 
     def cerrar(self) -> None:
         if self.proveedor is not None:
@@ -141,7 +145,9 @@ def construir_contexto(settings: Settings | None = None) -> AppContext:
         vault=vault,
         proveedor=proveedor,
         servicio=AgentService(vault, proveedor),
+        # Las respuestas siguen a la bóveda si el usuario cambia de carpeta.
+        extensiones=GestorExtensiones(ruta_extensiones(), lambda: ctx.vault.data_dir),
     )
     # El buscador lee ctx.ajustes en cada búsqueda, así ve los cambios.
-    ctx.servicio = _crear_servicio(vault, proveedor, lambda: ctx.ajustes)
+    ctx.servicio = _crear_servicio(vault, proveedor, lambda: ctx.ajustes, ctx.extensiones)
     return ctx
