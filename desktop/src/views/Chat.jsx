@@ -6,6 +6,7 @@ import Avatar from "../components/Avatar.jsx";
 import Markdown from "../components/Markdown.jsx";
 import EstimacionComida from "../components/EstimacionComida.jsx";
 import { EtiquetaLeida, FotoElegida, prepararFoto } from "../components/Fotos.jsx";
+import Reglas from "../components/Reglas.jsx";
 import PanelDia from "../components/PanelDia.jsx";
 import Historial from "../components/Historial.jsx";
 
@@ -579,6 +580,37 @@ function Acciones({ acciones, onAccion, onOcultar, ocupado }) {
   );
 }
 
+/** Qué hacer con un mensaje que no se envió, o con una medición reconocida. */
+function BotonesSalud({ mensaje, ocupado, onElegir }) {
+  const { tipo, medicion } = mensaje.salud;
+  if (mensaje.saludHecho) {
+    return (
+      <p className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <Icon name="check" size={13} /> {mensaje.saludHecho}
+      </p>
+    );
+  }
+  if (!medicion && tipo !== "permiso") return null;
+  return (
+    <div className="mt-3 flex flex-wrap gap-2">
+      {medicion ? (
+        <button type="button" className="btn-primary" disabled={ocupado} onClick={() => onElegir(mensaje, "guardar")}>
+          <Icon name="check" size={15} /> Guardar en Salud
+        </button>
+      ) : (
+        <>
+          <button type="button" className="btn-primary" disabled={ocupado} onClick={() => onElegir(mensaje, "editar")}>
+            <Icon name="edit" size={15} /> Editar mensaje
+          </button>
+          <button type="button" className="btn-ghost" disabled={ocupado} onClick={() => onElegir(mensaje, "enviar")}>
+            Enviarlo así
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function Avisos({ avisos }) {
   return (
     <ul className="mt-2.5 space-y-1">
@@ -668,6 +700,7 @@ function RecetaPropuesta({ receta, guardada, onGuardar, ocupado }) {
           </li>
         ))}
       </ul>
+      <Reglas reglas={receta.reglas} titulo="Una porción con tus límites" className="mt-4" />
       {receta.ingredientes?.some((g) => !guardable(g)) ? (
         <p className="mt-3 text-[11px] text-slate-500 dark:text-slate-400">
           Solo se guardan los ingredientes que ya tienes en Alimentación y con cantidad. Pide al agente que busque los demás.
@@ -735,9 +768,17 @@ function Mensaje({
             <Icon name="alerta" size={17} className="mt-0.5 shrink-0" />
             <span className="whitespace-pre-wrap">{mensaje.texto}</span>
           </p>
+        ) : ["emergencia", "atencion"].includes(mensaje.salud?.tipo) ? (
+          <div role="alert" className="flex items-start gap-2.5 rounded-2xl bg-rose-50 px-4 py-3 text-rose-900 dark:bg-rose-500/10 dark:text-rose-100">
+            <Icon name="alerta" size={18} className="mt-1 shrink-0" />
+            <Markdown texto={mensaje.texto} />
+          </div>
         ) : (
           <Markdown texto={mensaje.texto} />
         )}
+        {mensaje.salud ? (
+          <BotonesSalud mensaje={mensaje} ocupado={ocupado} onElegir={conversacion.responderSalud} />
+        ) : null}
         {mensaje.cambio ? (
           <span className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-brand-100 px-2.5 py-1 text-xs font-semibold text-brand-800 dark:bg-brand-300/10 dark:text-brand-300">
             <Icon name="check" size={13} /> Registro actualizado

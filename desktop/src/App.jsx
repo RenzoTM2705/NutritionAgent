@@ -5,6 +5,7 @@ import { Icon, Spinner, Toast } from "./ui.jsx";
 import Chat from "./views/Chat.jsx";
 import Alimentacion from "./views/Alimentacion.jsx";
 import Ajustes from "./views/Ajustes.jsx";
+import Salud from "./views/Salud.jsx";
 import { useConversacion } from "./useConversacion.js";
 
 const BRAND = `${import.meta.env.BASE_URL}brand`;
@@ -12,6 +13,8 @@ const BRAND = `${import.meta.env.BASE_URL}brand`;
 const NAV = [
   { id: "chat", label: "Chat", icon: "chat" },
   { id: "alimentacion", label: "Alimentación", icon: "manzana" },
+  // Solo aparece con una extensión de salud activa.
+  { id: "salud", label: "Salud", icon: "actividad" },
   { id: "configuracion", label: "Configuración", icon: "ajustes" },
 ];
 
@@ -24,6 +27,7 @@ const ALIAS = {
   recetas: { view: "alimentacion", sub: "recetas" },
   importar: { view: "alimentacion", sub: "recetas", importar: true },
   alimentacion: { view: "alimentacion" },
+  salud: { view: "salud" },
   ajustes: { view: "configuracion" },
   configuracion: { view: "configuracion" },
 };
@@ -217,6 +221,8 @@ export default function App() {
             preguntar={preguntar}
           />
         );
+      case "salud":
+        return <Salud {...props} />;
       case "configuracion":
         return (
           <Ajustes
@@ -299,7 +305,7 @@ export default function App() {
           className="mb-4 h-11 w-11"
         />
         <nav className="flex w-full flex-1 flex-col gap-1" aria-label="Secciones">
-          {NAV.map((item) => {
+          {NAV.filter((item) => item.id !== "salud" || estado?.salud).map((item) => {
             const activo = view === item.id;
             const esChat = item.id === "chat";
             return (

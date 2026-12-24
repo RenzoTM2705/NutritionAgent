@@ -1441,7 +1441,7 @@ export default function Ajustes({
         </div>
       ) : null}
 
-      {tab === "extensiones" ? <AjustesExtensiones notify={notify} /> : null}
+      {tab === "extensiones" ? <AjustesExtensiones notify={notify} onSettingsSaved={onSettingsSaved} /> : null}
 
       {tab === "acerca" ? (
         <div className="card overflow-hidden">

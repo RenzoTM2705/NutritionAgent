@@ -10,9 +10,9 @@ const ROLES = { user: "usuario", bot: "asistente", sistema: "sistema" };
 /** Últimos turnos en el formato que espera el backend. */
 function historialPara(mensajes) {
   return mensajes
-    .filter((m) => ROLES[m.rol] && (m.paraModelo || m.texto))
+    .filter((m) => ROLES[m.rol] && (m.paraModelo ?? m.texto))
     .slice(-TURNOS_MEMORIA)
-    .map((m) => ({ rol: ROLES[m.rol], texto: m.paraModelo || m.texto }));
+    .map((m) => ({ rol: ROLES[m.rol], texto: m.paraModelo ?? m.texto }));
 }
 
 /**
@@ -63,14 +63,17 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
   );
 
   const recibirResultado = useCallback(
-    (resultado) => {
+    (resultado, pregunta = null) => {
       agregar({
         rol: "bot",
         // La tarjeta ya muestra las cifras; el resumen completo queda para la IA.
         texto: resultado.datos?.estimacion
           ? "Esta es mi estimación. Ajusta lo que no coincida: nada se guarda hasta que lo confirmes."
           : resultado.mensaje || "(sin mensaje)",
-        paraModelo: resultado.datos?.estimacion ? resultado.mensaje : undefined,
+        paraModelo:
+          resultado.para_modelo ?? (resultado.datos?.estimacion ? resultado.mensaje : undefined),
+        // Filtro de salud: urgencia, permiso para enviar o una medición.
+        salud: resultado.datos?.salud ? { ...resultado.datos.salud, original: pregunta } : null,
         cambio: resultado.cambio,
         error: resultado.error === "busqueda",
         candidatos: resultado.datos?.candidatos?.length
@@ -109,7 +112,8 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
   );
 
   const enviar = useCallback(
-    async (mensaje) => {
+    // ``permiso``: el usuario acepta enviar un mensaje con datos de salud.
+    async (mensaje, permiso = false) => {
       const limpio = (mensaje ?? texto).trim();
       if (!limpio || enviando) return;
       const actual = sesion.current;
@@ -118,12 +122,17 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
       setError("");
       setTexto("");
       setPendiente(null);
-      agregar({ rol: "user", texto: limpio });
+      const id = Date.now() + Math.random();
+      if (!permiso) agregar({ id, rol: "user", texto: limpio });
       setEnviando(true);
       try {
-        const data = await call("responder", limpio, diaHoy, historial, modo);
+        const data = await call("responder", limpio, diaHoy, historial, modo, permiso);
         if (actual !== sesion.current) return;
-        recibirResultado(data.resultado);
+        if (data.resultado.datos?.salud) {
+          // Ese mensaje tampoco acompaña a los siguientes.
+          setMensajes((ms) => ms.map((m) => (m.id === id ? { ...m, paraModelo: "" } : m)));
+        }
+        recibirResultado(data.resultado, limpio);
       } catch (e) {
         if (actual !== sesion.current) return;
         setError(e.message);
@@ -360,6 +369,32 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     setMensajes((ms) => ms.map((m) => (m.id === id ? { ...m, ...cambios } : m)));
   }, []);
 
+  // Botones del filtro de salud. Guardar una medición no pasa por la IA.
+  const responderSalud = useCallback(
+    async (mensaje, que) => {
+      const { original, medicion } = mensaje.salud;
+      if (que === "editar") {
+        setTexto(original);
+        return;
+      }
+      if (que === "enviar") {
+        cambiarMensaje(mensaje.id, { saludHecho: "Enviado" });
+        await enviar(original, true);
+        return;
+      }
+      try {
+        const r = await call("guardar_medicion", medicion);
+        cambiarMensaje(mensaje.id, { saludHecho: "Guardado en Salud" });
+        if (r.aviso) agregar({ rol: "bot", texto: r.aviso, paraModelo: "", salud: { tipo: "emergencia" } });
+        onRefresh?.();
+        notify(`Guardado: ${r.texto}`);
+      } catch (e) {
+        notify(e.message, "error");
+      }
+    },
+    [agregar, cambiarMensaje, enviar, notify, onRefresh],
+  );
+
   // Editar la tarjeta de estimación. Recalcula Python, sin IA; si dos cambios
   // se cruzan, el botón queda bloqueado mientras «calculando» está activo.
   const actualizarEstimacion = useCallback(
@@ -507,6 +542,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     guardados,
     guardandoClave,
     enviar,
+    responderSalud,
     ejecutarAccion,
     descartarAcciones,
     confirmar,

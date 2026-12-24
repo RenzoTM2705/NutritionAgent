@@ -3,7 +3,7 @@ import { call } from "../api.js";
 import { cx } from "../utils.js";
 import { Empty, ErrorBox, Field, Icon, Modal, Pill, Spinner, useConfirmar } from "../ui.jsx";
 
-const TIPOS = { maximo: "Máximo", minimo: "Mínimo", rango: "Rango", evitar: "Evitar", avisar: "Aviso" };
+const TIPOS = { maximo: "Máximo", minimo: "Mínimo", rango: "Rango", evitar: "Evitar", avisar: "Aviso", informar: "Solo informa", tema: "Aviso en el chat" };
 const MAX_BYTES = 1024 * 1024;
 
 const leerArchivo = (archivo) =>
@@ -83,13 +83,15 @@ function ListaReglas({ x }) {
 }
 
 /** Configuración → Extensiones: instalar, activar, configurar, actualizar y quitar. */
-export default function AjustesExtensiones({ notify }) {
+export default function AjustesExtensiones({ notify, onSettingsSaved }) {
   const confirmar = useConfirmar();
   const selector = useRef(null);
   const [datos, setDatos] = useState(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(null);
   const [ocupado, setOcupado] = useState(false);
+  // Extensión de salud cuyo aviso hay que aceptar antes de activarla.
+  const [porAceptar, setPorAceptar] = useState(null);
 
   const cargar = useCallback(async () => {
     try {
@@ -168,6 +170,16 @@ export default function AjustesExtensiones({ notify }) {
     });
   };
 
+  const activar = (x, acepto = false) =>
+    ejecutar(async () => {
+      await call("activar_extension", x.id, !x.activa, acepto);
+      setPorAceptar(null);
+      await cargar();
+      // La pestaña Salud aparece o desaparece.
+      await onSettingsSaved?.();
+      notify(x.activa ? `«${x.nombre}» desactivada` : `«${x.nombre}» activada`);
+    });
+
   const ficha = revision?.ficha;
 
   return (
@@ -209,13 +221,7 @@ export default function AjustesExtensiones({ notify }) {
           key={x.id}
           x={x}
           ocupado={ocupado}
-          onActivar={() =>
-            ejecutar(async () => {
-              await call("activar_extension", x.id, !x.activa);
-              await cargar();
-              notify(x.activa ? `«${x.nombre}» desactivada` : `«${x.nombre}» activada`);
-            })
-          }
+          onActivar={() => (x.salud && !x.activa && !x.aceptada ? setPorAceptar(x) : activar(x))}
           onResponder={(respuestas) =>
             ejecutar(async () => {
               await call("responder_extension", x.id, respuestas);
@@ -227,6 +233,8 @@ export default function AjustesExtensiones({ notify }) {
           onBorrar={() => borrarRespuestas(x)}
         />
       ))}
+
+      <Aceptar x={porAceptar} ocupado={ocupado} onClose={() => setPorAceptar(null)} onAceptar={() => activar(porAceptar, true)} />
 
       <Modal
         open={Boolean(ficha)}
@@ -277,6 +285,43 @@ export default function AjustesExtensiones({ notify }) {
   );
 }
 
+function Aceptar({ x, ocupado, onClose, onAceptar }) {
+  const [leido, setLeido] = useState(false);
+  useEffect(() => setLeido(false), [x]);
+  return (
+    <Modal
+      open={Boolean(x)}
+      onClose={onClose}
+      title={`Antes de activar «${x?.nombre ?? ""}»`}
+      footer={
+        <>
+          <button type="button" className="btn-ghost" onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="button" className="btn-primary" onClick={onAceptar} disabled={!leido || ocupado}>
+            Activar
+          </button>
+        </>
+      }
+    >
+      {x ? (
+        <div className="space-y-4 text-sm text-slate-700 dark:text-slate-200">
+          <Alcance x={x} />
+          <ul className="list-disc space-y-1.5 pl-5">
+            <li>Lo que respondas y anotes en Salud se guarda en tu bóveda como texto sin cifrar. Quien use este equipo podría leerlo.</li>
+            <li>Nada de eso se envía a la IA. Si escribes datos de salud en el chat, se te pregunta antes de enviarlos.</li>
+            <li>Puedes borrar tus datos de salud cuando quieras, desde la pestaña Salud.</li>
+          </ul>
+          <label className="flex cursor-pointer items-start gap-2.5 font-medium text-slate-900 dark:text-white">
+            <input type="checkbox" className="mt-0.5 h-4 w-4 accent-brand-600" checked={leido} onChange={(e) => setLeido(e.target.checked)} />
+            Lo he leído y acepto guardar estos datos en mi equipo.
+          </label>
+        </div>
+      ) : null}
+    </Modal>
+  );
+}
+
 function Extension({ x, ocupado, onActivar, onResponder, onQuitar, onBorrar }) {
   const faltan = x.preguntas.filter((q) => q.valor === null || q.valor === undefined).length;
   return (
@@ -312,8 +357,8 @@ function Extension({ x, ocupado, onActivar, onResponder, onQuitar, onBorrar }) {
         <div className="text-sm text-slate-600 dark:text-slate-300">
           <p className="font-semibold text-slate-800 dark:text-slate-100">Todavía sin vigilar</p>
           <ul className="mt-1 space-y-1">
-            {x.sin_aplicar.map((s) => (
-              <li key={s.texto}>
+            {x.sin_aplicar.map((s, i) => (
+              <li key={i}>
                 {s.texto} <span className="text-amber-800 dark:text-amber-200">Falta {s.falta}.</span>
               </li>
             ))}
@@ -395,8 +440,15 @@ function Preguntas({ preguntas, faltan, ocupado, onGuardar }) {
         </span>
       </p>
       {preguntas.map((q) => (
-        <Field key={q.id} label={q.unidad ? `${q.texto} (${q.unidad})` : q.texto}>
-          {q.respuesta === "numero" ? (
+        <Field key={q.id} label={q.unidad ? `${q.texto} (${q.unidad})` : q.texto} hint={q.ayuda}>
+          {q.respuesta === "fecha" ? (
+            <input
+              type="date"
+              className="input"
+              value={valores[q.id]}
+              onChange={(e) => setValores({ ...valores, [q.id]: e.target.value })}
+            />
+          ) : q.respuesta === "numero" ? (
             <input
               type="number"
               step="any"
