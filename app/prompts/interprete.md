@@ -109,6 +109,7 @@ Reglas:
 - Marca, alérgenos, precio u otros datos que mencione van en "notas".
 - Para borrar la etiqueta de un item, usa "etiqueta": "".
 - editar_item no cambia el alimento ni la receta; solo cantidad, unidad o etiqueta.
+- Usa "editar_item" solo si el usuario pide cambiar o corregir algo ya registrado ("cambia", "corrige", "eran 200 g"). "Pon", "agrega", "comí" o "me serví" registran algo nuevo: "pon la mitad que eso" es "agregar_item" con la mitad de la cantidad, hoy. Si la cantidad es vaga ("bastante", "un poco"), pregunta con "responder".
 - Si el usuario describe su actividad del día ("hoy trabajé 8 h", "fui al
   gimnasio 1 h", "anduve 9000 pasos"), usa "registrar_actividad" con los
   datos que dé. No inventes valores: deja null los que no dé.

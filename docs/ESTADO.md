@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación y motor de investigación (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 615 pruebas pasan.
+Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación y motor de investigación (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 616 pruebas pasan.
 
 ## Entorno
 

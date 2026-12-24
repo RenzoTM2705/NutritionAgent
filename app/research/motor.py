@@ -107,7 +107,8 @@ def investigar(
         raise BusquedaError("El modelo no redactó ninguna respuesta.")
     suficiente = datos.get("evidencia_suficiente") is not False
 
-    textos = [f"{e.titulo}\n{e.resumen or ''}\n{e.texto}" for e in fuentes]
+    # El año va en la cabecera que lee el modelo: también es un dato de la fuente.
+    textos = [f"{e.titulo}\n{e.anio or ''}\n{e.resumen or ''}\n{e.texto}" for e in fuentes]
     revision = revisar(respuesta, textos)
     if modo == "profundo" and not revision.limpia:
         respuesta, revision = _corregir(proveedor, prompt, respuesta, revision, textos)

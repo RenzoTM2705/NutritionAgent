@@ -253,6 +253,7 @@ def evaluar_investigacion(
 ) -> list[dict[str, Any]]:
     import requests
 
+    from app.research.motor import LITERATURA
     from app.search import BuscadorAlimentos
     from app.search.web import consultar_tavily
     from app.security.credentials import leer_api_key
@@ -272,13 +273,22 @@ def evaluar_investigacion(
         leidos.update({p["url"]: p.get("texto") or p["contenido"] for p in paginas})
         return paginas
 
+    def con_registro(funcion: Any) -> Any:
+        def medica(*a: Any, **kw: Any) -> Any:
+            halladas = funcion(*a, **kw)
+            leidos.update({e.url: e.texto for e in halladas})
+            return halladas
+
+        return medica
+
+    literatura = {nombre: con_registro(f) for nombre, f in LITERATURA.items()}
     filas = []
     requests.Session.request = contar  # type: ignore[method-assign]
     try:
         with tempfile.TemporaryDirectory() as tmp:
             vault, registro = boveda_de_prueba(Path(tmp))
             buscador = BuscadorAlimentos(proveedor=proveedor, clave=leer_api_key)
-            servicio = AgentService(vault, proveedor, buscador=buscador, buscar_web=buscar)
+            servicio = AgentService(vault, proveedor, buscador=buscador, buscar_web=buscar, literatura=literatura)
             for caso in casos:
                 proveedor.empezar(caso["id"])
                 externas.clear()

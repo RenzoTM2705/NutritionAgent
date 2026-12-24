@@ -246,6 +246,10 @@ def test_una_fuente_lenta_no_bloquea(monkeypatch):
     assert any("tardó demasiado" in a for a in d["avisos"])
 
 
+def test_el_anio_de_la_fuente_no_es_una_cifra_inventada():
+    assert _investigar(_IA(_r("Una revisión de 2025 no vio daño [1].")))["avisos"] == []
+
+
 def test_cifra_inventada_se_quita_y_se_avisa():
     d = _investigar(_IA(_r("No daña el riñón [1]. El riesgo sube un 87 % [1].")))
     assert "87" not in d["respuesta"]
