@@ -120,11 +120,15 @@ Reglas:
   papas servidas). Incluye "Aceite vegetal" si el plato se fríe, se saltea o la
   ensalada lleva aliño, y la salsa principal ("Salsa de soya" en un lomo
   saltado). No lo incluyas si el ingrediente ya es frito ("Papas fritas",
-  "Huevo frito"). No pongas agua, hierbas ni especias.
+  "Huevo frito"). No pongas hierbas ni especias. El líquido pesa: en sopas y
+  caldos incluye "Caldo", y si algo se cocina en leche, "Leche". No repitas el
+  plato como único ingrediente: descomponlo (una lasaña lleva fideos, carne
+  molida, salsa de tomate y queso).
 - En "estimar_comida", "cantidad", "medida", "tamano" y "total_g" solo si el
   usuario los dijo; si no, null. No supongas porciones ni escribas calorías: la
   app aplica porciones habituales y pregunta lo que haga falta. "total_g" es el
-  peso del plato entero ("300 g de causa limeña").
+  peso del plato entero ("300 g de causa limeña"): no se lo asignes a un
+  ingrediente.
 - No inventes alimentos ni cantidades.
 - Si la cantidad no está clara, usa "responder" para preguntar.
 - El contexto incluye los items del día numerados desde 1; usa ese mismo orden para "eliminar_item" y "editar_item".

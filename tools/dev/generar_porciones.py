@@ -38,7 +38,7 @@ TABLA = """
 2708952|Arroz chaufa (arroz frito)|arroz chaufa;chaufa;arroz frito|cocido|taza 1,1.5,2.5|taza=1 cup
 2708400|Quinua cocida|quinua;quinoa|cocido|taza 0.5,0.75,1.5|taza=1 cup, cooked
 168874|Quinua cruda|quinua;quinoa|crudo|taza 0.25,0.35,0.5|taza=1.0 cup
-2708357|Fideos cocidos|fideos;tallarines;pasta;espagueti;spaghetti;tallarin;macarrones|cocido|taza 0.75,1.25,2.5|taza=1 cup, cooked
+2708357|Fideos cocidos|fideos;tallarines;pasta;espagueti;spaghetti;tallarin;macarrones;laminas de lasana;fideos de lasana;pasta de lasana|cocido|taza 0.75,1.25,2.5|taza=1 cup, cooked
 169736|Fideos crudos|fideos;tallarines;pasta;espagueti|crudo|taza 0.75,1,1.5|taza=1.0 cup spaghetti
 2708381|Avena cocida en agua|avena;avena cocida|cocido|taza 0.75,1,1.5|taza=1 cup, cooked
 172989|Avena cruda en hojuelas|avena;avena cruda;hojuelas de avena|crudo|taza 0.33,0.5,1|taza=0.5 cup*2
@@ -90,10 +90,12 @@ TABLA = """
 2709719|Tomate|tomate;tomates;jitomate|crudo|unidad 0.35,0.6,1.25|unidad=1 whole;taza=1 cup;tajada=1 slice
 2709721|Tomate cocido|tomate|cocido|unidad 0.25,0.5,1|unidad=1 whole;taza=1 cup
 2709795|Cebolla|cebolla;cebolla roja;cebollas;salsa criolla;sarsa criolla|crudo|taza 0.1,0.25,0.6|unidad=1 whole;taza=1 cup;tajada=1 slice
+2709794|Cebolla china|cebolla china;cebollita china;cebolleta;cebolla de verdeo|crudo|unidad 0.5,1,3|unidad=1 whole;taza=1 cup
 2709660|Zanahoria cruda|zanahoria;zanahorias;zanahoria rallada|crudo|taza 0.2,0.4,0.8|unidad=1 regular carrot;taza=1 cup
 2709664|Zanahoria cocida|zanahoria;zanahorias|cocido|taza 0.2,0.4,0.8|unidad=1 regular carrot;taza=1 cup
 2709784|Pepino|pepino;pepinillo|crudo|taza 0.25,0.5,1|taza=1 cup;tajada=1 piece/slice;unidad=1 regular
 2709645|Brócoli cocido|brocoli|cocido|taza 0.35,0.75,1.5|taza=1 cup
+2710013|Verduras mixtas cocidas|verduras;verduras mixtas;verduras salteadas;vegetales;verduras cocidas|cocido|taza 0.25,0.5,1|taza=1 cup
 2709615|Espinaca cocida|espinaca;espinacas;acelga|cocido|taza 0.25,0.5,1|taza=1 cup
 2709773|Col cruda|col;repollo|crudo|taza 0.5,1,2|taza=1 cup
 2709694|Zapallo cocido|zapallo;calabaza;auyama|cocido|taza 0.25,0.5,1|taza=1 cup
@@ -127,10 +129,13 @@ TABLA = """
 2708167|Galletas saladas|galleta salada;galletas saladas;galleta de soda;galletas de soda|listo|unidad 4,6,10|unidad=1 cracker
 2707899|Galletas dulces|galleta;galletas;galleta dulce|listo|unidad 1,2,4|unidad=1 small/1 medium/1 large
 2705385|Leche entera|leche;leche entera;leche fresca|listo|taza 0.75,1,1.5|taza=1 cup
+2705388|Leche descremada|leche descremada;leche light;leche sin grasa|listo|taza 0.75,1,1.5|taza=1 cup
 2705399|Leche evaporada|leche evaporada;leche de tarro|listo|taza 0.06,0.25,0.5|taza=1 cup
 2705418|Yogur natural entero|yogur;yogurt;yogur natural;yogurt natural|listo|taza 0.5,0.75,1.25|taza=1 cup
 2705745|Queso fresco|queso;queso fresco|listo|tajada 1,1.5,3|tajada=1 slice;taza=1 cup
 2705722|Queso mozzarella|mozzarella;queso mozzarella;queso derretido|listo|tajada 1,1.5,3|tajada=1 slice;taza=1 cup, shredded
+2705709|Queso cheddar|cheddar;queso cheddar|listo|tajada 1,1.5,3|tajada=1 slice;taza=1 cup, shredded
+2705717|Queso edam o gouda|queso edam;edam;queso gouda;gouda;queso mantecoso|listo|tajada 1,1.5,3|tajada=1 slice;taza=1 cup, diced
 2705728|Queso parmesano rallado|queso parmesano;parmesano;queso rallado|listo|cucharada 0.5,1,3|cucharada=1 tablespoon
 2705597|Crema de leche|crema de leche;crema;nata|listo|taza 0.06,0.12,0.25|taza=1 cup
 2710154|Mantequilla|mantequilla|listo|cucharada 0.35,0.7,1.5|cucharada=1 tablespoon
@@ -164,11 +169,13 @@ TABLA = """
 2710375|Café sin azúcar|cafe;cafe pasado;cafe negro;cafe solo|listo|taza 0.75,1,1.5|taza=1 cup
 2710502|Infusión sin azúcar|infusion;manzanilla;mate;te;anis|listo|taza 0.75,1,1.5|taza=1 cup
 2709187|Jugo de naranja|jugo de naranja;zumo de naranja|listo|taza 0.75,1,1.75|taza=1 fl oz (no ice)*8
+2707132|Caldo|caldo;caldo de pollo;caldo de carne;caldo de verduras|cocido|taza 0.75,1,1.5|taza=1 cup
 2709149|Sopa de pollo con fideos|sopa;sopa de pollo;caldo de gallina;sopa de fideos;dieta de pollo|cocido|taza 1,1.5,2.5|taza=1 cup
 2706678|Guiso de pollo con verduras|guiso;guiso de pollo;estofado;estofado de pollo|cocido|taza 0.75,1.25,2|taza=1 cup
 2708799|Tallarín saltado|tallarin saltado;fideos saltados|cocido|taza 1,1.5,2.5|taza=1 cup
 2708838|Fideos con salsa de tomate y carne|tallarines rojos;espagueti a la bolonesa;fideos con carne;lasana;lasagna|cocido|taza 0.75,1.25,2|taza=1 cup
 2706470|Salsa de tomate con carne|salsa bolonesa;salsa de carne|cocido|taza 0.25,0.5,1|taza=1 cup
+2709745|Salsa de tomate|salsa de tomate;salsa roja;salsa para pasta|cocido|taza 0.25,0.5,1|taza=1 cup
 2706920|Hamburguesa|hamburguesa;hamburguesa con pan|listo|unidad 0.75,1,1.5|unidad=1 hamburger
 2706888|Hamburguesa con queso|hamburguesa con queso;cheeseburger|listo|unidad 0.75,1,1.5|unidad=1 cheeseburger
 2708614|Pizza de queso|pizza;pizza de queso;pizza americana|listo|tajada 1,2,4|tajada=1 piece, large pizza;unidad=1 personal size pizza

@@ -53,7 +53,7 @@ _CAMPOS = (*_BASICOS, *CAMPOS_EXTRA)
 # Reglas de confianza: amplitud del rango de kcal respecto al valor central.
 _AMPLITUD_ALTA = 0.15
 _AMPLITUD_MEDIA = 0.40
-_REPARTO = 0.25
+_REPARTO = 0.40
 # Por debajo de esto, precisar un ingrediente ya no cambia el resultado.
 _PREGUNTA_MINIMA = 0.05
 
@@ -286,9 +286,13 @@ def estimar(
 
     ingredientes = [_ingrediente(m, d) for m, d in zip(mencionados, datos)]
     supuestos: list[str] = []
-    if total_g and ingredientes and all(i.cantidad for i in ingredientes):
-        factor = total_g / sum(i.cantidad for i in ingredientes)  # type: ignore[misc]
-        for i in ingredientes:
+    con_datos = [i for i in ingredientes if i.clave and i.cantidad]
+    suma = sum(i.cantidad for i in con_datos)  # type: ignore[misc]
+    # Si falta algún ingrediente, el resto del peso es suyo: solo se reduce lo
+    # que no cabría en el plato, nunca se estira lo conocido para llenarlo.
+    if total_g and suma and (len(con_datos) == len(ingredientes) or suma > total_g):
+        factor = total_g / suma
+        for i in con_datos:
             # Con el peso total fijo, lo que sube uno baja otro: margen menor.
             i.cantidad *= factor  # type: ignore[operator]
             i.minimo, i.maximo = (i.cantidad * (1 - _REPARTO), i.cantidad * (1 + _REPARTO))
@@ -481,7 +485,7 @@ def _confianza(
 
     central = total.get("kcal") or al_menos.get("kcal") or 0.0
     bajo, alto = rango.get("kcal", (0.0, 0.0))
-    amplitud = (alto - bajo) / (2 * central) if central else (1.0 if alto > bajo else 0.0)
+    amplitud = round((alto - bajo) / (2 * central), 3) if central else (1.0 if alto > bajo else 0.0)
     supuestas = [i.nombre for i in lista if i.supuesta]
     if supuestas:
         motivos.append(f"Cantidad supuesta de {', '.join(supuestas)}.")
