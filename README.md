@@ -45,7 +45,7 @@ Pendiente: probar la instalación completa en una máquina limpia. El historial 
 | Componentes | Microsoft Edge WebView2, que Windows 10 y 11 ya incluyen. No hace falta instalar Python ni Node. |
 | Permisos | Ninguno especial: el instalador funciona sin administrador. |
 | Asistente de IA (opcional) | Una de estas opciones:<br>• **Ollama** 0.40 o superior con un modelo descargado. Recomendado: `qwen3:4b-instruct-2507-q4_K_M` (unos 2.5 GB de disco y 4 GB de VRAM recomendados).<br>• Una **API compatible con OpenAI** (OpenAI, OpenRouter, Groq, NVIDIA, Gemini…) con tu API Key.<br>• Ninguna: el modo **Solo memoria** registra y calcula igual, sin asistente. |
-| Internet (opcional) | Solo para una API remota, para **buscar alimentos** (USDA, Open Food Facts y, si la activas, la web) y para que el agente **investigue o busque recetas** (Tavily). El resto funciona sin conexión. |
+| Internet (opcional) | Solo para una API remota, para **buscar alimentos** (USDA, Open Food Facts y, si la activas, la web) y para que el agente **investigue** (Europe PMC, PubMed y Tavily) **o busque recetas** (Tavily). El resto funciona sin conexión. |
 | Claves de búsqueda (opcionales, gratuitas) | **USDA**: sin clave funciona con un límite bajo. **Tavily**: necesaria solo para buscar en la web; un proveedor de IA es opcional y amplía lo que se puede leer. Ver [Buscar alimentos en internet](#buscar-alimentos-en-internet). |
 
 ### Para desarrollar
@@ -182,19 +182,27 @@ Si no hay conexión o una fuente no responde, la app lo indica por fuente, muest
 
 Además de registrar comidas y actividad, el agente del **Chat**:
 
-- **Responde preguntas de nutrición con fuentes** («¿cuánta proteína necesito?», «¿la creatina es segura?»). Busca en la web con Tavily, lee las páginas completas, responde con detalle y citas numeradas y enlaza cada página. Si una cifra de la respuesta no aparece en las páginas, lo avisa.
+- **Responde preguntas de nutrición con fuentes** («¿cuánta proteína necesito?», «¿la creatina es segura?»). Busca estudios y guías en **Europe PMC** y **PubMed** y páginas web con Tavily, y responde con citas numeradas. De cada fuente ves el tipo de estudio, el año y si su evidencia es limitada. Si una cifra no está en ninguna fuente, la app quita la frase y lo avisa. Si no hay evidencia suficiente, lo dice.
 - **Busca recetas en la web** («busca una receta de ceviche»). Lee la receta completa y muestra los ingredientes emparejados con tus alimentos guardados; las cantidades solo se aceptan si están escritas en la página. La receta se guarda solo si pulsas **Guardar receta**.
 - **Sugiere qué comer** («¿qué me falta hoy?») con tus objetivos, alimentos y recetas. Esto lo calcula la app, sin IA ni internet. Al abrir el chat, si te falta más de una cuarta parte de las calorías del día, aparece una sugerencia; se desactiva en **Configuración → Búsqueda**.
 
-Solo atiende alimentación, nutrición, recetas, actividad física y el uso de la app: los temas ajenos los declina sin buscar en internet. Investigar y buscar recetas necesitan un proveedor de IA y la clave gratuita de Tavily.
+Solo atiende alimentación, nutrición, recetas, actividad física y el uso de la app: los temas ajenos los declina sin buscar en internet. Investigar y buscar recetas necesitan un proveedor de IA. Las recetas y las páginas web necesitan además la clave gratuita de Tavily; la literatura médica funciona sin clave.
 
-**Cómo profundiza la búsqueda:**
+**Cómo investiga.** Debajo del mensaje eliges el modo:
 
-- Usa la búsqueda **avanzada** de Tavily, que trae el texto completo de cada página (hasta 5 fuentes). Gasta 2 créditos por búsqueda en lugar de 1; la búsqueda normal de alimentos sigue gastando 1.
-- Con **Google Gemini**, el modelo abre y lee además cada página con la herramienta **URL Context** antes de responder. Si alguna no se deja leer, usa el texto que trajo Tavily y avisa de cuántas leyó completas.
-- Con otros proveedores, el modelo recibe el texto completo que trajo Tavily.
+| Modo | Dónde busca | Límites |
+|---|---|---|
+| **Auto** | Preguntas de ciencia y salud, en literatura médica y web; las prácticas, en la web | 2 búsquedas, 5 fuentes, 30 s buscando |
+| **Web** | Solo páginas web | 2 búsquedas, 5 fuentes, 30 s buscando |
+| **Profundo** | Todo, con consultas extra que propone la IA | 6 búsquedas, 10 fuentes, 90 s buscando |
 
-**¿Depende del modelo?** En parte. Qué páginas se encuentran depende de Tavily, no del modelo. Lo bien que se resumen, se citan y se extraen las recetas sí depende: un modelo pequeño o local entiende menos texto y se equivoca más con el formato. Las comprobaciones de la app (cifras y cantidades presentes en la página) son las mismas con cualquier modelo.
+- Las fuentes se ordenan por tipo de estudio (guía, revisión sistemática, ensayo, observacional), año, si se hizo en personas y cuánto tratan la pregunta. Lo decide la app, no el modelo. Los estudios retractados y las redes sociales se descartan.
+- Cada búsqueda web usa la búsqueda **avanzada** de Tavily, que trae el texto de la página y gasta 2 créditos en lugar de 1: Auto y Web gastan 2; Profundo, hasta 6.
+- Con **Google Gemini**, si falta el texto completo de alguna página, el modelo la abre con la herramienta **URL Context**.
+- De los estudios se lee el resumen, no el artículo completo.
+- Lo encontrado se guarda en tu equipo (30 días los estudios, 7 las páginas) para no repetir búsquedas. Tus preguntas no se guardan ahí. Se borra en **Configuración → Búsqueda**.
+
+**¿Depende del modelo?** En parte. Las fuentes las encuentran los buscadores, aunque el modelo propone las palabras clave en inglés. Lo bien que se resumen, se citan y se extraen las recetas sí depende: un modelo pequeño o local entiende menos texto y se equivoca más con el formato. Las comprobaciones de la app (cifras y cantidades presentes en la página) son las mismas con cualquier modelo.
 
 ## Memoria del asistente
 
@@ -265,13 +273,13 @@ data/ (bóveda y backups) está excluido de Git.
 .env y settings.json con datos personales no se versionan; en el ejecutable
 viven en `%LOCALAPPDATA%\NutritionAgent`.
 
-Por defecto no se envía nada a servicios externos. Si se elige un proveedor remoto, la app avisa y pide aceptación: el texto necesario para interpretar la petición (perfil, alimentos y registros) se envía a ese proveedor. La API Key vive en el llavero del sistema.
+Por defecto no se envía nada a servicios externos. Si se elige un proveedor remoto, la app avisa y pide aceptación: el texto necesario para interpretar la petición (alimentos, recetas y comidas del día) se envía a ese proveedor. El perfil y los totales solo se incluyen si el modelo funciona en tu equipo. La API Key vive en el llavero del sistema.
 
 La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar en internet** o al pedírsela al asistente:
 
 - A USDA FoodData Central y a Open Food Facts solo se envía el nombre buscado (a USDA, traducido al inglés), sin datos personales ni registros. Si traduce la IA, el nombre también pasa por tu proveedor de IA.
 - La búsqueda web, que solo se hace si la pides, envía el nombre a Tavily. Después, los fragmentos de las páginas encontradas se envían a tu proveedor de IA para leerlos: si es Ollama, todo queda en tu equipo; si es una API remota, salen hacia ella.
-- Cuando el agente investiga una pregunta o busca una receta, envía a Tavily solo la pregunta o el nombre del plato, nunca tus registros ni tu perfil. El texto de las páginas encontradas va a tu proveedor de IA; con Gemini, Google abre además esas páginas para leerlas (URL Context). Las sugerencias de qué comer se calculan en tu equipo.
+- Cuando el agente investiga una pregunta o busca una receta, envía a Tavily solo la pregunta o el nombre del plato, y a Europe PMC y PubMed unas palabras clave en inglés; nunca tus registros ni tu perfil. Si escribes datos de salud en la pregunta, pueden salir con ella. El texto de las páginas encontradas va a tu proveedor de IA; con Gemini, Google puede abrir además esas páginas para leerlas (URL Context). Las sugerencias de qué comer se calculan en tu equipo.
 
 ## Instalación para usuarios finales (Windows)
 

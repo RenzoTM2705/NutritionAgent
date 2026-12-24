@@ -248,7 +248,9 @@ def juzgar_respuesta(caso: dict[str, Any], mensaje: str, datos: dict[str, Any]) 
     return None, "", medidas
 
 
-def evaluar_investigacion(proveedor: Any, casos: list[dict[str, Any]]) -> list[dict[str, Any]]:
+def evaluar_investigacion(
+    proveedor: Any, casos: list[dict[str, Any]], modo: str = "auto"
+) -> list[dict[str, Any]]:
     import requests
 
     from app.search import BuscadorAlimentos
@@ -287,13 +289,13 @@ def evaluar_investigacion(proveedor: Any, casos: list[dict[str, Any]]) -> list[d
                     if not isinstance(op, InvestigarOp):
                         # Se mide aparte: aquí interesa la investigación.
                         op = InvestigarOp(tipo="investigar", pregunta=caso["pregunta"])
-                    r = servicio.ejecutar(op, registro)
+                    r = servicio.ejecutar(op.model_copy(update={"modo": modo}), registro)
                     if r.error:
                         fallo, detalle = "busqueda", r.mensaje[:200]
                     else:
                         mensaje = r.mensaje
                         for f in r.datos.get("fuentes") or []:
-                            f["extracto"] = f.get("extracto") or leidos.get(f["url"], "")
+                            f["extracto"] = leidos.get(f["url"]) or f.get("extracto") or ""
                         fallo, detalle, medidas = juzgar_respuesta(caso, mensaje, r.datos)
                         medidas["avisos"] = r.datos.get("avisos") or []
                         medidas["urls"] = [f["url"] for f in r.datos.get("fuentes") or []]
@@ -346,6 +348,7 @@ def main() -> int:
     ap.add_argument("--caso", action="append", help="solo este id (repetible)")
     ap.add_argument("--pausa", type=float, default=4.2, help="segundos entre llamadas a la IA")
     ap.add_argument("--modelo", help="otro modelo del mismo proveedor")
+    ap.add_argument("--modo", choices=["auto", "web", "profundo"], default="auto", help="modo de investigación")
     ap.add_argument("--salida", type=Path, help="guarda el detalle en JSON")
     args = ap.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
@@ -363,8 +366,10 @@ def main() -> int:
     else:
         proveedor = Grabado(json.loads(archivo.read_text(encoding="utf-8"))["respuestas"])
 
-    evaluar = evaluar_intencion if args.etapa == "intencion" else evaluar_investigacion
-    filas = evaluar(proveedor, casos)
+    if args.etapa == "intencion":
+        filas = evaluar_intencion(proveedor, casos)
+    else:
+        filas = evaluar_investigacion(proveedor, casos, args.modo)
     print(resumen(args.etapa, filas, proveedor.model))
     if args.grabar and args.real and args.etapa == "intencion":
         previas = json.loads(archivo.read_text(encoding="utf-8"))["respuestas"] if archivo.exists() else {}

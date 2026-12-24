@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-16. `v0.3.0` (NutritionAgent: rediseño, chat con avatar y agente investigador) publicada. 556 pruebas pasan.
+Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación y motor de investigación (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 615 pruebas pasan.
 
 ## Entorno
 
@@ -185,6 +185,12 @@ Escape en los modales, kcal de recetas con las reglas de
 días incompletos en ámbar en Registro, pestañas con flechas, imports sin
 usar, versión 0.2.0 y URL del instalador. Lint (`ruff`, reglas E, F, W, B):
 solo queda `B905` en `app/core/reports.py`, fuera de alcance.
+
+## Hacia la 0.4.0 — Inteligencia del agente (en curso)
+
+- **Fase 0, línea base y privacidad:** el perfil y los totales no salen a una IA remota; el agente ve los alimentos relacionados con el mensaje; prompts versionados en `app/prompts/`; banco y evaluador (`docs/EVALUACION.md`).
+- **Fase 1, investigación fiable:** `app/research/` (enrutador, Europe PMC, PubMed, evidencia, citas, motor) y `app/storage/cache.py`. Modos Auto, Web y Profundo.
+- **Siguiente, sin empezar:** micronutrientes (Fase 2), estimación de comidas, recetas propias, asistente contextual, extensiones y riñón poliquístico. Cada fase necesita aprobación.
 
 ## Reglas fijadas (todas las fases)
 
