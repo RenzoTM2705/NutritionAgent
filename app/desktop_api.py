@@ -57,6 +57,8 @@ from app.security.credentials import (
     keyring_disponible,
     leer_api_key,
 )
+from app.models.nutrientes import CAMPOS_EXTRA_POR_100
+from app.services import completar
 from app.services.agent_service import Resultado
 from app.settings_store import AjustesApp, AjustesBusqueda, COLUMNAS_ALIMENTOS
 from app.settings_store import guardar_ajustes as guardar_ajustes_en_disco
@@ -79,6 +81,7 @@ _NUTRIENTES_POR_100 = (
     "proteina_g_por_100",
     "grasa_g_por_100",
     "carbo_g_por_100",
+    *CAMPOS_EXTRA_POR_100,
 )
 
 
@@ -357,6 +360,52 @@ class DesktopApi:
         return self._safe(
             lambda: self._ctx.servicio.buscar_en_internet(consulta, web=bool(web)).to_dict()
         )
+
+    def completar_alimento(self, id_: str, consulta: str | None = None) -> dict[str, Any]:
+        """Opciones para rellenar los nutrientes que le faltan a un alimento.
+
+        No guarda nada. Se busca por el nombre del alimento o por el texto o
+        código de barras que indique el usuario.
+        """
+
+        def accion():
+            alimento = self._alimento_existente(id_)
+            texto = (consulta or "").strip() or alimento.nombre
+            resultado = self._ctx.servicio.buscar_en_internet(texto)
+            opciones = []
+            for c in resultado.candidatos:
+                propuesta = completar.proponer(alimento, c)
+                if propuesta["valores"]:
+                    opciones.append({**c.to_dict(), "propuesta": propuesta})
+            return {
+                "consulta": texto,
+                "faltan": len(completar.campos_que_faltan(alimento)),
+                "opciones": opciones,
+                "avisos": list(resultado.avisos),
+            }
+
+        return self._safe(accion)
+
+    def guardar_completado(
+        self, id_: str, valores: dict[str, Any], origen: str = ""
+    ) -> dict[str, Any]:
+        """Guarda los datos confirmados. Nunca reemplaza un valor existente."""
+
+        def accion():
+            with self._ctx.vault.bloqueo_escritura(self._ctx.vault.alimentos_path):
+                nuevo = completar.aplicar(self._alimento_existente(id_), valores, origen)
+                self._ctx.vault.write_alimentos(
+                    [nuevo if a.id == id_ else a for a in self._ctx.vault.read_alimentos()]
+                )
+            return nuevo
+
+        return self._safe(accion)
+
+    def _alimento_existente(self, id_: str) -> Alimento:
+        alimento = self._ctx.vault.get_alimento(id_)
+        if alimento is None:
+            raise ValueError(f"No existe el alimento {id_!r}.")
+        return alimento
 
     # --- ajustes de búsqueda ---
     def estado_busqueda(self) -> dict[str, Any]:

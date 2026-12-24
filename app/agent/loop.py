@@ -455,6 +455,7 @@ def _buscar_en_internet(console: Console, op: BuscarAlimentoOp, vault: Vault) ->
             proteina_g_por_100=c.proteina_g_por_100,
             grasa_g_por_100=c.grasa_g_por_100,
             carbo_g_por_100=c.carbo_g_por_100,
+            **c.extras_conocidos(),
             notas=c.notas(),
         )
         vault.add_alimento(alimento)

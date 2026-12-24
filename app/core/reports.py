@@ -16,6 +16,7 @@ from calendar import monthrange
 from datetime import date, timedelta
 from typing import Optional
 
+from app.core.cobertura import cobertura_dias, exactos
 from app.core.errors import NutritionError
 from app.core.nutrition import calcular_balance, calcular_totales_dia
 from app.core.report_models import (
@@ -31,12 +32,11 @@ from app.storage.vault import Vault
 
 
 def _nutrientes_desde_totales(t) -> Nutrientes:
-    return Nutrientes(
-        kcal=t.total.kcal,
-        proteina_g=t.total.proteina_g,
-        grasa_g=t.total.grasa_g,
-        carbo_g=t.total.carbo_g,
-    )
+    return t.total.model_copy()
+
+
+def _cobertura_conocida(t) -> dict:
+    return {k: c for k, c in t.cobertura.items() if c.minimo is not None}
 
 
 def _items_resumen(items_calc, registro) -> list[ItemResumen]:
@@ -126,6 +126,7 @@ def generar_reporte_diario(fecha: date, vault: Vault) -> ReporteDiario:
             fecha=fecha,
             items=_items_resumen(totales.items, registro),
             totales=_nutrientes_desde_totales(totales),
+            cobertura=_cobertura_conocida(totales),
             balance=bal_res,
             fuente=fuente,
             notas=notas,
@@ -191,7 +192,15 @@ def _promedios(dias) -> tuple[Nutrientes, list[str]]:
     carb = _promedio([t.total.carbo_g for _, _, t, _ in dias])
     if kcal is None and any(t.total.kcal is not None for _, _, t, _ in dias):
         notas.append("Promedio de kcal no calculable: algún día sin dato.")
-    return Nutrientes(kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb), notas
+    extras = exactos(_cobertura_dias(dias))
+    return (
+        Nutrientes(kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb, **extras),
+        notas,
+    )
+
+
+def _cobertura_dias(dias) -> dict:
+    return cobertura_dias([t.cobertura for _, _, t, _ in dias])
 
 
 def _balance_promedio(dias) -> tuple[BalanceResumen, list[str]]:
@@ -283,6 +292,7 @@ def generar_reporte_semanal(desde: date, hasta: date, vault: Vault) -> ReporteSe
         dias_sin_datos=dias_sin,
         dias_entrenados=dias_entrenados,
         promedios=promedios,
+        cobertura=_cobertura_dias(dias),
         balance_promedio=bal,
         comparacion_kcal=comparacion_kcal,
         comparacion_peso=None,
@@ -351,6 +361,7 @@ def generar_reporte_mensual(anio: int, mes: int, vault: Vault) -> ReporteMensual
         dias_entrenados=dias_entrenados,
         consistencia_pct=consistencia,
         promedios=promedios,
+        cobertura=_cobertura_dias(dias),
         balance_promedio=bal,
         comparacion_kcal=comparacion_kcal,
         comparacion_peso=None,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "../api.js";
+import { NUTRIENTES_EXTRA, conocido, textoCobertura } from "../nutrientes.js";
 import { UNIDADES, cx, hoyISO, kcal, num, slug } from "../utils.js";
 import {
   Empty,
@@ -185,10 +186,19 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
   const resumenReceta = (r) => {
     const tot = { kcal: 0, proteina: 0, carbo: 0, grasa: 0 };
     let parcial = false;
+    const extras = Object.fromEntries(
+      NUTRIENTES_EXTRA.map((n) => [n.campo, { minimo: null, faltan: 0 }]),
+    );
     const filas = (r.ingredientes || []).map((ing) => {
       const a = porId.get(ing.alimento_id);
       const base = a ? cantidadEnBase(ing, a) : null;
       const k = a && base !== null && a.kcal_por_100 != null ? (a.kcal_por_100 * base) / 100 : null;
+      NUTRIENTES_EXTRA.forEach((n) => {
+        const e = extras[n.campo];
+        if (a && base !== null && conocido(a[n.por100])) {
+          e.minimo = (e.minimo ?? 0) + (a[n.por100] * base) / 100 / (r.rendimiento_porciones || 1);
+        } else e.faltan += 1;
+      });
       if (k === null) parcial = true;
       else {
         tot.kcal += k;
@@ -203,6 +213,7 @@ export default function Recetas({ refreshKey, notify, onRefresh, preguntar, diaH
     return {
       filas,
       parcial,
+      extras, // por porción
       kcalTotal: parcial ? null : tot.kcal,
       porPorcion: dividir(tot.kcal),
       proteina: dividir(tot.proteina),
@@ -506,6 +517,33 @@ function FichaReceta({ receta: r, calc, onEditar, onEliminar, onRegistrar, regis
           ))}
         </dl>
       )}
+
+      {NUTRIENTES_EXTRA.some((n) => conocido(calc.extras[n.campo].minimo)) ? (
+        <>
+          <h3 className="mt-6 text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+            Minerales y otros por porción
+          </h3>
+          <dl className="mt-2 grid gap-x-8 gap-y-1.5 text-sm xl:grid-cols-2">
+            {NUTRIENTES_EXTRA.filter((n) => conocido(calc.extras[n.campo].minimo)).map((n) => {
+              const e = calc.extras[n.campo];
+              return (
+                <div key={n.campo} className="flex items-baseline justify-between gap-3">
+                  <dt className="text-slate-600 dark:text-slate-300">{n.etiqueta}</dt>
+                  <dd className="tabular text-right text-slate-800 dark:text-slate-100">
+                    {textoCobertura(e, n.unidad)}
+                    {e.faltan ? (
+                      <span className="text-xs text-slate-500 dark:text-slate-400">
+                        {" "}
+                        · {e.faltan === 1 ? "falta 1 ingrediente" : `faltan ${e.faltan} ingredientes`}
+                      </span>
+                    ) : null}
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+        </>
+      ) : null}
 
       <h3 className="mt-8 text-[13px] font-semibold text-slate-600 dark:text-slate-300">Ingredientes</h3>
       <table className="mt-2 w-full text-sm">

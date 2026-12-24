@@ -515,6 +515,9 @@
     "responder",
     "buscar_alimento"
    ]
-  }
- ]
+  },
+    {"id": "mineral-01", "categoria": "mineral", "mensaje": "Busca este código de barras: 3017620422003", "tipos": ["buscar_alimento"], "campos": {"consulta~": "3017620422003"}},
+    {"id": "mineral-02", "categoria": "mineral", "mensaje": "Agrega un pan de molde: 100 g tienen 265 kcal y 1,2 g de sal", "tipos": ["alta_alimento"], "campos": {"kcal_por_100": 265, "sal_g_por_100": 1.2}},
+    {"id": "mineral-03", "categoria": "mineral", "mensaje": "¿cuánto sodio llevo hoy?", "tipos": ["consultar_totales"]}
+  ]
 }

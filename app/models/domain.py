@@ -17,6 +17,8 @@ from typing import Any, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.models.nutrientes import SinExtrasVacios
+
 ValorExtra = Union[str, int, float, bool]
 
 
@@ -124,7 +126,7 @@ class ActividadDia(BaseModel):
     notas: Optional[str] = Field(default=None, max_length=1000)
 
 # --- Alimentos ---
-class Alimento(BaseModel):
+class Alimento(SinExtrasVacios):
     """Valores nutricionales por 100 g (o 100 ml si unidad base es ml).
 
     ``extras`` permite guardar datos libres (código de barras, alérgenos,
@@ -143,6 +145,12 @@ class Alimento(BaseModel):
     proteina_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
     grasa_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
     carbo_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
+    sodio_mg_por_100: Optional[float] = Field(default=None, ge=0.0, le=60000.0)
+    potasio_mg_por_100: Optional[float] = Field(default=None, ge=0.0, le=60000.0)
+    fosforo_mg_por_100: Optional[float] = Field(default=None, ge=0.0, le=60000.0)
+    fibra_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    azucares_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    grasa_saturada_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     fuente: Optional[str] = Field(default=None, max_length=200)
     notas: Optional[str] = Field(default=None, max_length=1000)
     extras: dict[str, ValorExtra] = Field(default_factory=dict)

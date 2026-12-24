@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "./api.js";
+import { extrasDe } from "./nutrientes.js";
 
 // Turnos que se envían al modelo como memoria. El backend vuelve a recortar;
 // pocos turnos porque un modelo local pequeño se pierde con prompts largos.
@@ -197,6 +198,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
           proteina_g_por_100: c.proteina_g_por_100,
           grasa_g_por_100: c.grasa_g_por_100,
           carbo_g_por_100: c.carbo_g_por_100,
+          ...extrasDe(c),
           notas: c.notas,
         });
         setGuardados((g) => [...g, clave]);

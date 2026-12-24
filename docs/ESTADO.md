@@ -1,6 +1,6 @@
 # Estado de NutritionAgent
 
-Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación y motor de investigación (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 616 pruebas pasan.
+Última actualización: 2026-12-23. En `develop`, camino de la 0.4.0: privacidad, evaluación, motor de investigación y micronutrientes (ver «Hacia la 0.4.0»). Publicada: `v0.3.0`. 640 pruebas pasan.
 
 ## Entorno
 
@@ -190,7 +190,9 @@ solo queda `B905` en `app/core/reports.py`, fuera de alcance.
 
 - **Fase 0, línea base y privacidad:** el perfil y los totales no salen a una IA remota; el agente ve los alimentos relacionados con el mensaje; prompts versionados en `app/prompts/`; banco y evaluador (`docs/EVALUACION.md`).
 - **Fase 1, investigación fiable:** `app/research/` (enrutador, Europe PMC, PubMed, evidencia, citas, motor) y `app/storage/cache.py`. Modos Auto, Web y Profundo.
-- **Siguiente, sin empezar:** micronutrientes (Fase 2), estimación de comidas, recetas propias, asistente contextual, extensiones y riñón poliquístico. Cada fase necesita aprobación.
+- **Fase 2, micronutrientes:** catálogo en `app/models/nutrientes.py`, cobertura en `app/core/cobertura.py`, completado en `app/services/completar.py`. No alteran la `Fuente` ni kcal y macros. Un total incompleto queda en `None` y `cobertura[...].minimo` guarda la suma conocida.
+- **Ciqual (ANSES, Francia):** la edición 2020 está en data.gouv.fr con Licence Ouverte, que permite incluirla en una app citando a la Anses y la fecha. La licencia de la edición que la reemplaza no se pudo comprobar (servidor en mantenimiento). No se ha incluido: USDA ya cubre estos datos.
+- **Siguiente, sin empezar:** estimación de comidas (Fase 3), recetas propias, asistente contextual, extensiones y riñón poliquístico. Cada fase necesita aprobación.
 
 ## Reglas fijadas (todas las fases)
 

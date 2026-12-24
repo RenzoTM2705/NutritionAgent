@@ -160,6 +160,12 @@ USDA y Open Food Facts se consultan **a la vez**. La web se usa cuando la pides 
 - **Desde el asistente:** “busca las calorías de la quinua”, o registra un alimento que no tengas. Para la web, pídelo expresamente (“búscalo en la web”) o usa el botón bajo los resultados. Cada opción tiene un botón **Guardar**.
 - **Claves y fuentes:** en **Configuración → Búsqueda** activas o desactivas cada fuente y guardas, pruebas o borras las claves. Se guardan en el Administrador de credenciales de Windows. También se pueden definir por entorno con `NUTRITIONAGENT_API_KEY_USDA` y `NUTRITIONAGENT_API_KEY_TAVILY`; la clave de la IA nunca se envía a estas fuentes.
 
+**Código de barras.** Escríbelo en el formulario o en el chat; se consulta en Open Food Facts. Si algún número está mal copiado, la app lo detecta y avisa.
+
+**Completar datos.** En la ficha de un alimento guardado, este botón busca lo que le falta (sodio, potasio, fósforo, fibra…). Eliges la opción y los datos que quieres añadir; los valores que ya tenías no cambian. Si las calorías no se parecen a las tuyas, avisa de que puede ser otro alimento.
+
+**Datos que faltan.** Pocas etiquetas traen potasio o fósforo. Un total al que le faltan comidas se muestra como «al menos 900 mg», porque el valor real puede ser mayor.
+
 **USDA está en inglés.** La app traduce el nombre con el proveedor de IA, o con un diccionario de alimentos comunes (incluidos varios peruanos) si estás en modo Solo memoria. El alimento se guarda con tu nombre en español.
 
 **Por qué la IA no busca por su cuenta.** Un modelo, sobre todo uno pequeño y local, puede inventar números. Por eso:
@@ -277,7 +283,7 @@ Por defecto no se envía nada a servicios externos. Si se elige un proveedor rem
 
 La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar en internet** o al pedírsela al asistente:
 
-- A USDA FoodData Central y a Open Food Facts solo se envía el nombre buscado (a USDA, traducido al inglés), sin datos personales ni registros. Si traduce la IA, el nombre también pasa por tu proveedor de IA.
+- A USDA FoodData Central y a Open Food Facts solo se envía el nombre o el código de barras buscado (a USDA, solo el nombre, traducido al inglés), sin datos personales ni registros. Si traduce la IA, el nombre también pasa por tu proveedor de IA.
 - La búsqueda web, que solo se hace si la pides, envía el nombre a Tavily. Después, los fragmentos de las páginas encontradas se envían a tu proveedor de IA para leerlos: si es Ollama, todo queda en tu equipo; si es una API remota, salen hacia ella.
 - Cuando el agente investiga una pregunta o busca una receta, envía a Tavily solo la pregunta o el nombre del plato, y a Europe PMC y PubMed unas palabras clave en inglés; nunca tus registros ni tu perfil. Si escribes datos de salud en la pregunta, pueden salir con ella. El texto de las páginas encontradas va a tu proveedor de IA; con Gemini, Google puede abrir además esas páginas para leerlas (URL Context). Las sugerencias de qué comer se calculan en tu equipo.
 
@@ -309,7 +315,7 @@ La búsqueda de alimentos solo se hace cuando la pides, con el botón **Buscar e
 - Datos del usuario: `%LOCALAPPDATA%\NutritionAgent\data\vault\` (bóveda Markdown).
 - Ajustes de la app: `%LOCALAPPDATA%\NutritionAgent\settings.json` (se editan desde Configuración).
 - Valores iniciales: `%LOCALAPPDATA%\NutritionAgent\.env` (lo crea el instalador a partir de `.env.example`).
-- Backups: `%LOCALAPPDATA%\NutritionAgent\data\backups\`.
+- Backups: `%LOCALAPPDATA%\NutritionAgent\data\backups\`. Se borran a los 7 días, salvo `antes-de-nutrientes`, la última copia de los alimentos que abre la 0.3.0.
 - API Key remota: Administrador de credenciales de Windows (servicio `NutritionAgent`).
 
 Al desinstalar, el instalador pregunta si quieres borrar tus datos. Por defecto, no.
