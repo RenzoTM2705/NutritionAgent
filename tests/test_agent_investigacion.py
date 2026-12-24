@@ -12,12 +12,7 @@ from typing import Any
 
 import pytest
 
-from app.agent.investigacion import (
-    buscar_receta_web,
-    cifras_sin_respaldo,
-    emparejar_alimento,
-    investigar,
-)
+from app.agent.investigacion import buscar_receta_web, emparejar_alimento
 from app.agent.operations import (
     BuscarRecetaWebOp,
     InvestigarOp,
@@ -35,7 +30,9 @@ from app.models.domain import (
     RegistroDiario,
     Unidad,
 )
-from app.search import BuscadorAlimentos, BusquedaError
+from app.research.citas import cifras_sin_respaldo
+from app.research.motor import investigar
+from app.search import BuscadorAlimentos, BusquedaError, OpcionesBusqueda
 from app.services.agent_service import AgentService
 from app.storage.vault import Vault
 
@@ -152,7 +149,7 @@ def test_investigar_cita_fuentes_y_avisa_cifras_no_verificadas():
 def test_investigar_sin_clave_no_busca():
     busqueda = _Busqueda(PAGINAS)
     with pytest.raises(BusquedaError, match="Tavily"):
-        investigar("¿es buena la avena?", api_key="", proveedor=_Proveedor(), buscar=busqueda)
+        investigar("¿es buena la avena?", api_key="", proveedor=_Proveedor(), buscar=busqueda, literatura={})
     assert busqueda.llamadas == []
 
 
@@ -245,8 +242,8 @@ def test_sugerir_prioriza_el_macro_que_falta(vault: Vault):
     datos = sugerir(vault, reg)
     assert datos["proactiva"] is True
     assert "proteína" in datos["mensaje"]
-    assert datos["sugerencias"][0].startswith("Registra ")
-    assert "pechuga de pollo" in datos["sugerencias"][0]
+    assert datos["acciones"][0]["operacion"]["alimento_id"] == "pechuga_de_pollo"
+    assert "pechuga de pollo" in datos["acciones"][0]["etiqueta"].lower()
     # 150 - 13,5 g de proteína pendientes, limitado a una ración de 250 g.
     assert "250 g de Pechuga de pollo" in datos["mensaje"]
 
@@ -278,9 +275,8 @@ def test_sugerir_incluye_receta_que_cabe(vault: Vault):
         ]
     )
     datos = sugerir(vault, RegistroDiario(fecha=HOY))
-    assert "Registra 1 porción de Pollo con arroz" in datos["sugerencias"] or any(
-        "Pollo con arroz" in linea for linea in datos["mensaje"].splitlines()
-    )
+    assert "Registrar 1 porción de Pollo con arroz" in [a["etiqueta"] for a in datos["acciones"][:3]]
+    assert "Pollo con arroz" in datos["mensaje"]
 
 
 # --- operaciones y servicio ---
@@ -309,12 +305,15 @@ def test_servicio_investigar_devuelve_fuentes(vault: Vault):
     r = servicio.ejecutar(InvestigarOp(tipo="investigar", pregunta="¿cuánta proteína necesito?"))
     assert r.error is None
     assert r.mensaje.startswith("Entre 1,6")
-    assert len(r.datos["fuentes"]) == 2
+    # Solo se enlaza la fuente que sostiene la respuesta, no todas las leídas.
+    assert [f["url"] for f in r.datos["fuentes"]] == [PAGINAS[0]["url"]]
     assert r.datos["investigacion"] is True
 
 
-def test_servicio_sin_clave_avisa(vault: Vault):
-    buscador = BuscadorAlimentos(proveedor=_Proveedor(), clave=lambda s: None)
+def test_servicio_sin_clave_ni_literatura_avisa(vault: Vault):
+    buscador = BuscadorAlimentos(
+        proveedor=_Proveedor(), clave=lambda s: None, opciones=lambda: OpcionesBusqueda(literatura=False)
+    )
     servicio = AgentService(vault, _Proveedor(), hoy=lambda: HOY, buscador=buscador, buscar_web=_Busqueda(PAGINAS))
     r = servicio.ejecutar(InvestigarOp(tipo="investigar", pregunta="¿qué es la fibra?"))
     assert r.error == "busqueda"
@@ -348,7 +347,7 @@ def test_servicio_sugerir(vault: Vault):
     servicio, _ = _servicio(vault, _Proveedor(), [])
     r = servicio.ejecutar(SugerirOp(tipo="sugerir"))
     assert "Te faltan" in r.mensaje
-    assert r.datos["sugerencias"]
+    assert r.datos["acciones"]
 
 
 class _ProveedorGemini(_Proveedor):

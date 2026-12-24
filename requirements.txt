@@ -4,3 +4,4 @@ rich>=13.7,<14
 python-dotenv>=1.0,<2
 keyring>=24.0,<26
 pywebview>=5.0,<6
+pypdf>=7.4,<8  # recetas en PDF; Python puro, sin dependencias

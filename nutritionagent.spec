@@ -21,6 +21,8 @@ hiddenimports += collect_submodules("keyring.backends")
 datas = [
     # Frontend compilado (npm run build en desktop/).
     ("app/web/dist", "app/web/dist"),
+    ("app/prompts/*.md", "app/prompts"),
+    ("app/estimation/porciones.json", "app/estimation"),
     (".env.example", "."),  # plantilla para crear .env en %LOCALAPPDATA%
 ]
 

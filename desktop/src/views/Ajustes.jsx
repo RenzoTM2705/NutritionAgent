@@ -3,6 +3,7 @@ import { call } from "../api.js";
 import { cx } from "../utils.js";
 import { Field, Icon, Spinner, useConfirmar } from "../ui.jsx";
 import AjustesBusqueda from "./AjustesBusqueda.jsx";
+import AjustesExtensiones from "./AjustesExtensiones.jsx";
 import paquete from "../../package.json";
 
 const TABS = [
@@ -11,6 +12,7 @@ const TABS = [
   { id: "actividad", label: "Actividad", icon: "actividad", grupo: "Tú" },
   { id: "ia", label: "Inteligencia artificial", icon: "cerebro", grupo: "Agente" },
   { id: "busqueda", label: "Búsqueda en internet", icon: "mundo", grupo: "Agente" },
+  { id: "extensiones", label: "Extensiones", icon: "pieza", grupo: "Agente" },
   { id: "apariencia", label: "Apariencia", icon: "paleta", grupo: "App" },
   { id: "datos", label: "Datos y reportes", icon: "datos", grupo: "App" },
   { id: "acerca", label: "Acerca de", icon: "info", grupo: "App" },
@@ -943,10 +945,9 @@ export default function Ajustes({
               <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200">
                 <p className="font-semibold">Aviso de privacidad</p>
                 <p className="mt-1">
-                  Con un proveedor remoto, tu perfil, alimentos y registros se
-                  envían fuera de este equipo para que el modelo los
-                  interprete. No se envían archivos, solo el texto necesario
-                  para responder.
+                  Con un proveedor remoto, tus mensajes, alimentos, recetas y
+                  comidas del día se envían fuera de este equipo para que el
+                  modelo los interprete. Tu perfil y tus totales no se envían.
                 </p>
                 <label className="mt-2 flex cursor-pointer items-center gap-2 font-semibold">
                   <input
@@ -1029,18 +1030,19 @@ export default function Ajustes({
           <div className="card flex items-start justify-between gap-4 p-5">
             <div>
               <p className="font-display text-base font-extrabold text-slate-900 dark:text-white">
-                Sugerencias al abrir el chat
+                Sugerencias del asistente
               </p>
               <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
                 Si te falta más de una cuarta parte de tus calorías del día, el agente propone qué comer con tus
-                alimentos y recetas. Se calcula en tu equipo, sin internet.
+                alimentos y recetas. Después de cada respuesta ofrece hasta tres pasos siguientes. Se calcula en tu
+                equipo, sin IA ni internet. Al volver a activarlas reaparecen también las que ocultaste.
               </p>
             </div>
             <button
               type="button"
               role="switch"
               aria-checked={cfg.sugerencias_proactivas !== false}
-              aria-label="Sugerencias al abrir el chat"
+              aria-label="Sugerencias del asistente"
               onClick={cambiarSugerencias}
               className={cx(
                 "relative mt-1 h-6 w-11 shrink-0 rounded-full transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500/50",
@@ -1438,6 +1440,8 @@ export default function Ajustes({
           </div>
         </div>
       ) : null}
+
+      {tab === "extensiones" ? <AjustesExtensiones notify={notify} onSettingsSaved={onSettingsSaved} /> : null}
 
       {tab === "acerca" ? (
         <div className="card overflow-hidden">

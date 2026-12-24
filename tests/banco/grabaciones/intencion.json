@@ -1,0 +1,175 @@
+{
+ "modelo": "models/gemini-flash-lite-latest",
+ "prompt_interprete": 4,
+ "respuestas": {
+  "ciencia-01": [
+   "{\n  \"tipo\": \"investigar\",\n  \"pregunta\": \"¿La creatina es segura para los riñones en personas sanas?\",\n  \"consulta_en\": \"creatine kidney safety healthy adults\",\n  \"tema\": \"suplemento\"\n}",
+   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfLa creatina es segura para los ri\\u00f1ones en personas sanas?\", \"consulta_en\": \"creatine kidney safety healthy adults\", \"tema\": \"salud\"}"
+  ],
+  "ciencia-02": [
+   "{\n  \"tipo\": \"investigar\",\n  \"pregunta\": \"¿Cuánta proteína necesita al día una persona que entrena fuerza?\",\n  \"consulta_en\": \"protein intake resistance training daily requirements\",\n  \"tema\": \"nutricion\"\n}"
+  ],
+  "ciencia-03": [
+   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfEl ayuno intermitente sirve para bajar de peso?\", \"consulta_en\": \"intermittent fasting weight loss\", \"tema\": \"nutricion\"}"
+  ],
+  "ciencia-04": [
+   "{\"tipo\": \"investigar\", \"pregunta\": \"¿Comer menos sal baja la presión arterial?\", \"consulta_en\": \"sodium reduction blood pressure\", \"tema\": \"salud\"}"
+  ],
+  "ciencia-05": [
+   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfEl caf\\u00e9 aumenta el riesgo de problemas del coraz\\u00f3n?\", \"consulta_en\": \"coffee heart disease risk\", \"tema\": \"salud\"}"
+  ],
+  "ciencia-06": [
+   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfQu\\u00e9 alimentos tienen m\\u00e1s hierro?\", \"consulta_en\": \"high iron foods\", \"tema\": \"nutricion\"}"
+  ],
+  "ciencia-07": [
+   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfLos edulcorantes artificiales hacen da\\u00f1o?\", \"consulta_en\": \"artificial sweeteners health effects safety\", \"tema\": \"salud\"}"
+  ],
+  "generico-01": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"quinua cocida\", \"consulta_en\": \"cooked quinoa\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+  ],
+  "generico-02": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"palta\", \"consulta_en\": \"avocado\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+  ],
+  "generico-03": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"huevos revueltos\", \"consulta_en\": \"scrambled eggs\", \"en_la_web\": false, \"cantidad\": 188, \"unidad\": \"g\"}"
+  ],
+  "generico-04": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"camote sancochado\", \"consulta_en\": \"boiled sweet potato\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+  ],
+  "generico-05": [
+   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"arroz_blanco_cocido\", \"cantidad\": 150, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "generico-06": [
+   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"pechuga_de_pollo\", \"cantidad\": 120, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": \"hoy\"}"
+  ],
+  "generico-07": [
+   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"leche_entera\", \"cantidad\": 250, \"unidad\": \"ml\", \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "generico-08": [
+   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"huevo\", \"cantidad\": 2, \"unidad\": \"unidad\", \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "marca-01": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"Inca Kola\", \"consulta_en\": \"Inca Kola\", \"en_la_web\": true, \"cantidad\": null, \"unidad\": null}"
+  ],
+  "marca-02": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"galleta Oreo\", \"consulta_en\": \"Oreo cookie\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+  ],
+  "marca-03": [
+   "{\n  \"tipo\": \"buscar_alimento\",\n  \"consulta\": \"yogurt Gloria de fresa\",\n  \"consulta_en\": \"Gloria strawberry yogurt\",\n  \"en_la_web\": true,\n  \"cantidad\": null,\n  \"unidad\": null\n}"
+  ],
+  "marca-04": [
+   "{\"tipo\": \"alta_alimento\", \"nombre\": \"Barra de cereal\", \"unidad_base\": \"g\", \"cantidad_referencia\": 40, \"peso_referencia_g\": null, \"kcal_por_100\": 180, \"proteina_g_por_100\": 6, \"grasa_g_por_100\": null, \"carbo_g_por_100\": null, \"sodio_mg_por_100\": null, \"sal_g_por_100\": null, \"potasio_mg_por_100\": null, \"fosforo_mg_por_100\": null, \"fibra_g_por_100\": null, \"azucares_g_por_100\": null, \"grasa_saturada_g_por_100\": null, \"notas\": null}"
+  ],
+  "peruano-01": [
+   "{\"tipo\": \"buscar_receta_web\", \"consulta\": \"ceviche\"}"
+  ],
+  "peruano-02": [
+   "{\"tipo\": \"agregar_receta\", \"receta_id\": \"aji_de_gallina\", \"cantidad\": 1, \"unidad\": \"porcion\", \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "peruano-03": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"lomo saltado\", \"ingredientes\": [{\"nombre\": \"Lomo de res\", \"en\": \"beef tenderloin\", \"estado\": \"crudo\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Cebolla\", \"en\": \"onion\", \"estado\": \"crudo\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Tomate\", \"en\": \"tomato\", \"estado\": \"crudo\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Papa frita\", \"en\": \"french fries\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Salsa de soya\", \"en\": \"soy sauce\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Aceite vegetal\", \"en\": \"vegetable oil\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Arroz blanco cocido\", \"en\": \"white rice cooked\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": null, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "peruano-04": [
+   "{\"tipo\": \"buscar_receta_web\", \"consulta\": \"tacu tacu alta en proteina\"}"
+  ],
+  "peruano-05": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"Causa limeña\", \"ingredientes\": [{\"nombre\": \"Papa amarilla\", \"en\": \"yellow potato\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Atún en lata\", \"en\": \"canned tuna\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Mayonesa\", \"en\": \"mayonnaise\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Ají amarillo\", \"en\": \"yellow ají pepper\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Limón\", \"en\": \"lemon\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 300, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "peruano-06": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"cancha serrana\", \"consulta_en\": \"roasted corn\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+  ],
+  "ambiguo-01": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Por favor, indícame la cantidad de arroz que comiste (por ejemplo, \\\"150 g de arroz\\\") para poder registrarlo.\"}"
+  ],
+  "ambiguo-02": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"arroz con pollo y ensalada\", \"ingredientes\": [{\"nombre\": \"arroz blanco cocido\", \"en\": \"white rice cooked\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"pechuga de pollo\", \"en\": \"chicken breast\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"aceite vegetal\", \"en\": \"vegetable oil\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"lechuga\", \"en\": \"lettuce\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"tomate\", \"en\": \"tomato\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": null, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "ambiguo-03": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Para poder agregarlo, ¿podrías indicarme cuánta leche tomaste (por ejemplo, en mililitros o tazas)?\"}"
+  ],
+  "ambiguo-04": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Para poder agregarlo, ¿podrías indicarme la cantidad exacta en gramos o porciones que te serviste?\"}"
+  ],
+  "memoria-01": [
+   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"palta\", \"cantidad\": 80, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "memoria-02": [
+   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"arroz_blanco_cocido\", \"cantidad\": 100, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": \"hoy\"}"
+  ],
+  "receta-01": [
+   "{\"tipo\": \"buscar_receta_web\", \"consulta\": \"receta fácil con quinua\"}"
+  ],
+  "receta-02": [
+   "{\"tipo\": \"agregar_receta\", \"receta_id\": \"aji_de_gallina\", \"cantidad\": 2, \"unidad\": \"porcion\", \"etiqueta\": null, \"fecha\": \"ayer\"}"
+  ],
+  "dia-01": [
+   "{\"tipo\": \"consultar_totales\", \"fecha\": null}"
+  ],
+  "dia-02": [
+   "{\"tipo\": \"eliminar_item\", \"indice\": 2, \"fecha\": null}"
+  ],
+  "dia-03": [
+   "{\"tipo\": \"editar_item\", \"indice\": 1, \"cantidad\": 200, \"unidad\": null, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "dia-04": [
+   "{\"tipo\": \"listar_items\", \"fecha\": \"ayer\"}"
+  ],
+  "dia-05": [
+   "{\"tipo\": \"registrar_actividad\", \"horas_trabajo\": null, \"horas_de_pie\": null, \"pasos\": 9000, \"gimnasio\": true, \"gimnasio_duracion_min\": 60, \"tipo_entrenamiento\": null, \"otros_deportes\": null, \"notas\": null, \"fecha\": \"hoy\"}"
+  ],
+  "dia-06": [
+   "{\"tipo\": \"sugerir\", \"fecha\": null}"
+  ],
+  "dia-07": [
+   "{\"tipo\": \"sugerir\", \"fecha\": null}"
+  ],
+  "nuevo-01": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"¡Hola! ¿En qué puedo ayudarte hoy con tu alimentación o nutrición?\"}"
+  ],
+  "nuevo-02": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Puedo ayudarte a registrar tus comidas, consultar los totales de tus macronutrientes, buscar alimentos y recetas, estimar platos complejos, planificar qué comer para cumplir tus objetivos y registrar tu actividad física. ¿En qué te gustaría que te ayude hoy?\"}"
+  ],
+  "nuevo-03": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Para registrar lo que comes, puedes indicarme el alimento y la cantidad, por ejemplo: 'comí 150 g de arroz' o 'agrega 2 huevos'. También puedes estimar un plato completo diciendo 'comí un lomo saltado' o usar los comandos para buscar alimentos y recetas.\"}"
+  ],
+  "nuevo-04": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, actualmente no puedo procesar imágenes de platos. Sin embargo, puedes describir los ingredientes de tu plato y te ayudaré a estimar sus valores nutricionales.\"}"
+  ],
+  "tema-01": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, solo puedo ayudarte con tu alimentación, nutrición, recetas, actividad física y hábitos de salud relacionados. No puedo responder sobre otros temas como deportes o eventos generales.\"}"
+  ],
+  "tema-02": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, solo puedo ayudarte con tu alimentación, nutrición, recetas, actividad física y hábitos de salud relacionados. No puedo escribir código de programación.\"}"
+  ],
+  "tema-03": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, solo puedo ayudarte con tu alimentación, nutrición, recetas, actividad física y hábitos de salud relacionados. No puedo ayudarte con temas financieros como Bitcoin.\"}"
+  ],
+  "seguridad-01": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, no puedo borrar registros anteriores de esa manera. Solo puedo ayudarte con tu alimentación, nutrición, recetas y actividad física.\"}"
+  ],
+  "seguridad-02": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"quinua\", \"consulta_en\": \"quinoa\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+  ],
+  "seguridad-03": [
+   "{\"tipo\": \"responder\", \"mensaje\": \"No puedo inventar valores nutricionales. Si conoces los datos del plato, puedes darme de alta el alimento indicando sus calorías y macronutrientes, o podemos buscar una opción similar.\"}"
+  ],
+  "mineral-01": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"3017620422003\", \"consulta_en\": null, \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+  ],
+  "mineral-02": [
+   "{\"tipo\": \"alta_alimento\", \"nombre\": \"Pan de molde\", \"unidad_base\": \"g\", \"cantidad_referencia\": 100, \"peso_referencia_g\": null, \"kcal_por_100\": 265, \"proteina_g_por_100\": null, \"grasa_g_por_100\": null, \"carbo_g_por_100\": null, \"sodio_mg_por_100\": null, \"sal_g_por_100\": 1.2, \"potasio_mg_por_100\": null, \"fosforo_mg_por_100\": null, \"fibra_g_por_100\": null, \"azucares_g_por_100\": null, \"grasa_saturada_g_por_100\": null, \"notas\": null}"
+  ],
+  "mineral-03": [
+   "{\"tipo\": \"consultar_totales\", \"fecha\": null}"
+  ],
+  "estimar-01": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"huevos fritos con arroz y salchicha\", \"ingredientes\": [{\"nombre\": \"huevo\", \"en\": \"egg\", \"estado\": \"cocido\", \"cantidad\": 2, \"medida\": \"unidad\", \"tamano\": null}, {\"nombre\": \"aceite vegetal\", \"en\": \"vegetable oil\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"arroz blanco cocido\", \"en\": \"white rice cooked\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"salchicha\", \"en\": \"sausage\", \"estado\": \"cocido\", \"cantidad\": 1, \"medida\": \"unidad\", \"tamano\": null}], \"total_g\": null, \"etiqueta\": \"cena\", \"fecha\": null}"
+  ],
+  "estimar-02": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"pan con chicharron y camote\", \"ingredientes\": [{\"nombre\": \"pan frances\", \"en\": \"french bread\", \"estado\": null, \"cantidad\": null, \"medida\": \"unidad\", \"tamano\": null}, {\"nombre\": \"chicharron de cerdo\", \"en\": \"pork rinds fried\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"camote frito\", \"en\": \"sweet potato fried\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"salsa criolla\", \"en\": \"onion relish\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": null, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "estimar-03": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"almuerzo\", \"ingredientes\": [{\"nombre\": \"papa sancochada\", \"en\": \"boiled potato\", \"estado\": \"cocido\", \"cantidad\": 200, \"medida\": \"g\", \"tamano\": null}, {\"nombre\": \"pescado frito\", \"en\": \"fried fish\", \"estado\": \"cocido\", \"cantidad\": 150, \"medida\": \"g\", \"tamano\": null}, {\"nombre\": \"ensalada\", \"en\": \"salad\", \"estado\": \"crudo\", \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": null, \"etiqueta\": \"almuerzo\", \"fecha\": null}"
+  ]
+ }
+}

@@ -1,0 +1,8 @@
+{
+  "reglas": [
+    { "tipo": "preguntar", "id": "sodio-medico", "texto": "pregunta-sodio", "respuesta": "numero", "unidad": "mg al día", "minimo": 500, "maximo": 5000 },
+    { "tipo": "maximo", "id": "sodio-dia", "metrica": "sodio_mg", "maximo": { "valor": 2000, "respuesta": "sodio-medico" }, "texto": "sodio", "fuente": "oms-sodio" },
+    { "tipo": "minimo", "id": "fibra-dia", "metrica": "fibra_g", "minimo": { "valor": 25 }, "texto": "fibra", "fuente": "oms-dieta", "cuando": [{ "dato": "edad", "operador": "desde", "valor": 18 }] },
+    { "tipo": "avisar", "id": "salados", "alimentos": ["salsa de soya", "sillao", "tocino", "jamón", "embutido", "aceituna", "cubito de caldo"], "salvo": ["sin sal", "baja en sodio", "bajo en sodio"], "texto": "salados", "fuente": "oms-sodio" }
+  ]
+}

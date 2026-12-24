@@ -47,6 +47,7 @@ from app.agent.operations import (
     AltaAlimentoOp,
     BuscarAlimentoOp,
     BuscarRecetaWebOp,
+    EstimarComidaOp,
     ConsultarAlimentosOp,
     InvestigarOp,
     SugerirOp,
@@ -71,7 +72,8 @@ from app.agent.tools import (
     totales,
 )
 from app.core.errors import NutritionError, ReferenciaInexistente
-from app.providers.base import ProveedorError, ProveedorIA, nombre_de_modelo
+from app.providers.base import ProveedorError, ProveedorIA, es_local, nombre_de_modelo
+from app.salud.seguridad import lleva_datos_de_salud, revisar
 from app.storage.vault import Vault, VaultError
 
 
@@ -380,15 +382,19 @@ def _ejecutar_operacion(
     
     if isinstance(op, SugerirOp):
         from app.core.sugerencias import sugerir
+        from app.extensions.gestor import GestorExtensiones
+        from app.settings_store import ruta_extensiones
 
         fecha = parsear_fecha(op.fecha)
         reg = registro if fecha == registro.fecha else _nuevo_registro(fecha, vault)
-        console.print(Panel(sugerir(vault, reg)["mensaje"], border_style="green"))
+        gestor = GestorExtensiones(ruta_extensiones(), lambda: vault.data_dir)
+        motor = gestor.motor(vault.read_perfil())
+        console.print(Panel(sugerir(vault, reg, motor)["mensaje"], border_style="green"))
         return registro, False
 
-    if isinstance(op, (InvestigarOp, BuscarRecetaWebOp)):
+    if isinstance(op, (InvestigarOp, BuscarRecetaWebOp, EstimarComidaOp)):
         console.print(
-            "[yellow]Investigar y buscar recetas en internet está disponible "
+            "[yellow]Investigar, buscar recetas y estimar comidas está disponible "
             "en la app de escritorio.[/yellow]"
         )
         return registro, False
@@ -455,6 +461,7 @@ def _buscar_en_internet(console: Console, op: BuscarAlimentoOp, vault: Vault) ->
             proteina_g_por_100=c.proteina_g_por_100,
             grasa_g_por_100=c.grasa_g_por_100,
             carbo_g_por_100=c.carbo_g_por_100,
+            **c.extras_conocidos(),
             notas=c.notas(),
         )
         vault.add_alimento(alimento)
@@ -789,6 +796,14 @@ def run_loop(
                     "Puedes usar los comandos locales o configurar un modelo "
                     "en Ajustes.[/yellow]"
                 )
+                continue
+            if (aviso := revisar(linea)) is not None:
+                console.print(Panel(aviso.texto, border_style="yellow"))
+                continue
+            if not es_local(client) and lleva_datos_de_salud(linea) and not Confirm.ask(
+                "Tu mensaje parece incluir datos de salud y tu IA no está en este equipo. ¿Enviarlo?",
+                default=False, console=console,
+            ):
                 continue
             try:
                 op = interpretar(linea, vault=vault, client=client, registro=registro)

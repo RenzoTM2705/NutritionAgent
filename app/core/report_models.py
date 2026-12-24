@@ -16,8 +16,9 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, Field
 
-from app.core.results import Fuente, Nutrientes
+from app.core.results import Cobertura, Fuente, Nutrientes
 from app.models.domain import Unidad
+from app.models.nutrientes import SinExtrasVacios
 
 
 class ItemResumen(BaseModel):
@@ -46,12 +47,14 @@ class BalanceResumen(BaseModel):
     fuente: Fuente
 
 
-class ReporteDiario(BaseModel):
+class ReporteDiario(SinExtrasVacios):
     model_config = {"extra": "forbid"}
 
     fecha: date
     items: list[ItemResumen] = Field(default_factory=list)
     totales: Nutrientes
+    # Nutrientes adicionales de los que se conoce algo; vacío si no hay datos.
+    cobertura: dict[str, Cobertura] = Field(default_factory=dict)
     balance: BalanceResumen
     fuente: Fuente
     notas: list[str] = Field(default_factory=list)
@@ -68,7 +71,7 @@ class Comparacion(BaseModel):
     notas: list[str] = Field(default_factory=list)
 
 
-class ReporteSemanal(BaseModel):
+class ReporteSemanal(SinExtrasVacios):
     model_config = {"extra": "forbid"}
 
     desde: date
@@ -77,6 +80,8 @@ class ReporteSemanal(BaseModel):
     dias_sin_datos: int = Field(ge=0)
     dias_entrenados: int = Field(default=0, ge=0)
     promedios: Nutrientes
+    # Aquí ``conocidos`` y ``total`` cuentan días y ``minimo`` es por día.
+    cobertura: dict[str, Cobertura] = Field(default_factory=dict)
     balance_promedio: BalanceResumen
     comparacion_kcal: Optional[Comparacion] = None
     comparacion_peso: Optional[Comparacion] = None
@@ -84,7 +89,7 @@ class ReporteSemanal(BaseModel):
     notas: list[str] = Field(default_factory=list)
 
 
-class ReporteMensual(BaseModel):
+class ReporteMensual(SinExtrasVacios):
     model_config = {"extra": "forbid"}
 
     desde: date
@@ -94,6 +99,8 @@ class ReporteMensual(BaseModel):
     dias_entrenados: int = Field(default=0, ge=0)
     consistencia_pct: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     promedios: Nutrientes
+    # Aquí ``conocidos`` y ``total`` cuentan días y ``minimo`` es por día.
+    cobertura: dict[str, Cobertura] = Field(default_factory=dict)
     balance_promedio: BalanceResumen
     comparacion_kcal: Optional[Comparacion] = None
     comparacion_peso: Optional[Comparacion] = None

@@ -63,3 +63,8 @@ skills-lock.json
 
 # Datos del puente de desarrollo (tools/dev/bridge.py)
 .dev-data/
+
+# Paquetes generados con tools/dev/crear_extension.py
+*.nutriext
+# Extensiones de salud sin revisión profesional: no se publican.
+/extensiones/

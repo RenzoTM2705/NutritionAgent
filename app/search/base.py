@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Literal, Optional
 
 from app import __version__
+from app.models.nutrientes import CAMPOS_EXTRA_POR_100
 
 USER_AGENT = f"NutritionAgent/{__version__} (app de escritorio)"
 
@@ -43,6 +44,18 @@ class CandidatoAlimento:
     # Texto literal de la página del que salieron los valores (solo web).
     evidencia: Optional[str] = None
     avisos: list[str] = field(default_factory=list)
+    sodio_mg_por_100: Optional[float] = None
+    potasio_mg_por_100: Optional[float] = None
+    fosforo_mg_por_100: Optional[float] = None
+    fibra_g_por_100: Optional[float] = None
+    azucares_g_por_100: Optional[float] = None
+    grasa_saturada_g_por_100: Optional[float] = None
+
+    def extras_conocidos(self) -> dict[str, float]:
+        """Nutrientes adicionales con valor, listos para crear el Alimento."""
+        return {
+            c: v for c in CAMPOS_EXTRA_POR_100 if (v := getattr(self, c)) is not None
+        }
 
     def notas(self) -> str:
         """Texto para el campo notas: de dónde salieron los valores."""

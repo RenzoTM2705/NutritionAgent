@@ -2,6 +2,76 @@
 
 Todas las versiones notables de NutritionAgent.
 
+## [0.5.0] - 2026-12-23
+
+### Añadido
+
+- **Extensiones de salud:** reglas sobre hábitos, preguntas con fecha y ayuda, temas del chat y datos que solo se informan. Manda siempre la cifra del médico. La app no incluye ninguna extensión de salud.
+- **Vista Salud**, con una extensión de salud activa: agua, presión, peso, análisis, cafeína, alcohol, ejercicio, fuerza y tabaco, con tendencia, resumen de la semana y borrado completo.
+- **Hoja para la consulta** de 30, 90 o 180 días, con tus preguntas, para imprimir o guardar.
+- En las recetas que se acercan a un límite: de qué ingrediente viene y cambios concretos ya recalculados.
+- Agua y presión escritas en el chat se reconocen sin IA y se guardan al confirmarlas.
+
+### Cambiado
+
+- **Filtro de salud antes de la IA.** Los síntomas de alarma y las preguntas sobre cambiar un fármaco o interpretar un análisis se responden con textos fijos. Si un mensaje parece traer datos de salud y la IA es remota, se pregunta antes de enviarlo.
+- Activar una extensión de salud exige leer y aceptar su aviso.
+- El panel del día compara la proteína con el límite de la extensión cuando contradice a tu objetivo, y lo explica.
+- Un mínimo todavía sin alcanzar hoy aparece «En curso», no «Por debajo».
+
+### Corregido
+
+- Los avisos de límites que se añadían a una respuesta volvían a la IA remota con el historial.
+
+### Aviso
+
+- Los datos de salud se guardan en `05-Salud/` de la bóveda, en texto sin cifrar.
+- El filtro reconoce palabras y formas comunes: puede no detectar una frase poco habitual.
+
+## [0.4.0] - 2026-12-23
+
+No se publicó por separado: sus cambios llegan con la 0.5.0.
+
+### Añadido
+
+- **Literatura médica** en las preguntas del chat: Europe PMC y PubMed, gratis y sin clave. Las preguntas de ciencia y salud funcionan aunque no haya clave de Tavily.
+- **Modos de investigación** Auto, Web y Profundo, debajo del mensaje.
+- Cada fuente muestra el tipo de estudio, el año y si su evidencia es limitada. Se ordenan con reglas de la app; los estudios retractados y las redes sociales se descartan.
+- Caché local de estudios y páginas, con botón para borrarla en Configuración → Búsqueda. No guarda las preguntas.
+- **Sodio, potasio, fósforo, fibra, azúcares y grasa saturada** en alimentos, recetas, panel del día, reportes y respuestas del agente. Si a alguna comida le falta el dato, se muestra «al menos 900 mg», nunca un total que parezca completo.
+- **Código de barras** escrito a mano, en el formulario o en el chat (Open Food Facts).
+- **Completar datos:** busca lo que le falta a un alimento guardado y añade solo lo que confirmes. No cambia los valores que ya tenías.
+- **Estimación de comidas** en el chat: ingredientes, porciones habituales con fuente (USDA), rango, confianza y una sola pregunta. La tarjeta se edita y recalcula sin IA; al confirmar se guarda como receta estimada.
+- **Fotos** de etiquetas (valores para comprobar junto a la imagen) y de platos (solo identifica ingredientes), con modelos que admiten imágenes. No se guardan.
+- **Importar recetas** desde texto, enlace, foto, PDF o Word, en Alimentación → Recetas. Todo acaba en el mismo borrador editable: puedes cambiar alimentos, gramos, porciones y pasos. Las cantidades que no están escritas en el original se dejan en blanco, y nada se guarda hasta confirmarlo.
+- Las recetas guardan sus **pasos**, el enlace de origen y los ingredientes que **no se pudieron contar**. Si falta alguno, el total dice «al menos X». Los condimentos «al gusto» solo dejan incompletos los minerales.
+- Tabla local de 213 alimentos comunes con medidas caseras, de USDA FoodData Central (dominio público).
+- **Siguiente paso** tras cada respuesta: hasta tres botones que hacen algo de verdad (registrar una opción con su cantidad, ver el total, investigar más a fondo, importar una receta). Se eligen con reglas, sin gastar IA, y solo aparece lo que tu configuración permite. Si escriben en tu registro, piden confirmación.
+- Las sugerencias no se repiten en cinco turnos. Con «×» se ocultan, y tras tres veces ese tipo deja de aparecer.
+- **Bienvenida** con tres ejemplos que funcionan con tu configuración, primero los que no has usado. Se pueden ocultar.
+- **Extensiones** (`.nutriext`) en Configuración → Extensiones: límites, avisos, preguntas y guía para un caso concreto. Contienen solo datos, nunca código, y se comprueban antes de instalar. Actúan sobre las sugerencias, las estimaciones, las recetas, el panel del día, los reportes y los avisos del chat. Formato en `docs/EXTENSIONES.md`.
+- Banco de 90 casos y evaluador del agente (`tools/eval`, `docs/EVALUACION.md`).
+
+### Cambiado
+
+- **Privacidad:** con una IA remota ya no se envían el perfil ni los totales del día. Con un modelo en tu equipo, sí se usan.
+- Cada cifra se comprueba contra la fuente que cita su frase. Si no está en ninguna fuente, se quita la frase y se avisa.
+- Solo se enlazan las fuentes que la respuesta cita. Si no hay evidencia suficiente, no se enlazan páginas que no tratan la pregunta.
+- Al estimar una comida, los ingredientes sin datos quedan señalados en la receta guardada. Antes solo se anotaban y el total parecía completo.
+- «¿Qué me falta hoy?» ofrece botones que registran la cantidad exacta; antes enviaban una frase a la IA. Ya no propone comer aceite ni mantequilla solos.
+- El interruptor «Sugerencias al abrir el chat» se llama ahora «Sugerencias del asistente» y también apaga los botones de siguiente paso.
+- Dependencia nueva: `pypdf`, para leer recetas en PDF.
+- El texto de las páginas va delimitado como datos, para que una página no pueda dar órdenes al modelo.
+
+### Aviso
+
+- Un alimento guardado con alguno de los nutrientes nuevos **no se puede abrir con la 0.3.0**. Antes de escribir el primero, la app guarda una copia permanente en `backups/antes-de-nutrientes/`. Los alimentos sin esos datos se guardan igual que antes.
+- Lo mismo pasa con las **recetas estimadas, importadas o con pasos**: tras guardar la primera, la 0.3.0 no abre el archivo de recetas. La copia queda en `backups/antes-de-estimaciones/`.
+
+### Corregido
+
+- El agente solo veía los 30 primeros alimentos y las 20 primeras recetas. Ahora ve los relacionados con el mensaje.
+
 ## [0.3.0] - 2026-12-16
 
 ### Cambiado

@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import threading
 from contextlib import contextmanager
 from datetime import date
@@ -34,6 +35,7 @@ from app.models.domain import (
     RegistroDiario,
     validar_unidad_base,
 )
+from app.models.nutrientes import CAMPOS_EXTRA_POR_100, NUTRIENTES_EXTRA
 from app.storage import frontmatter
 from app.storage.fs import (
     atomic_write_text,
@@ -41,6 +43,7 @@ from app.storage.fs import (
     read_text,
 )
 
+from app.core.cobertura import describir
 from app.core.report_models import (
     ReporteDiario,
     ReporteMensual,
@@ -114,6 +117,11 @@ def _dump_items(items: Iterable[dict[str, Any]]) -> str:
 _DATOS_REPORTE_ENCABEZADO = "## Datos de la aplicación"
 _DATOS_REPORTE_FENCE = "```json"
 
+# Campos opcionales de las recetas; las versiones hasta la 0.3.0 no los leen.
+_CAMPOS_ESTIMACION = ("origen", "confianza", "url", "pasos", "sin_contar", "al_gusto")
+_CAMPOS_LISTA = ("pasos", "sin_contar", "al_gusto")  # JSON en una línea
+_CAMPOS_RANGO = ("cantidad_min", "cantidad_max")
+
 
 def _lineas_datos_reporte(modelo: Any) -> list[str]:
     """Bloque JSON que permite reconstruir el reporte sin parsear tablas."""
@@ -125,6 +133,15 @@ def _lineas_datos_reporte(modelo: Any) -> list[str]:
         _DATOS_REPORTE_FENCE,
         json.dumps(payload, ensure_ascii=False, indent=2),
         "```",
+    ]
+
+
+def _lineas_extras(cobertura: dict[str, Any], **palabras: str) -> list[str]:
+    """Filas de nutrientes adicionales; ninguna si no se conoce nada."""
+    return [
+        f"| {n.etiqueta} | {describir(cobertura[n.campo], n.unidad, **palabras)} |"
+        for n in NUTRIENTES_EXTRA
+        if n.campo in cobertura
     ]
 
 
@@ -356,6 +373,7 @@ class Vault:
                     backup_file(
                         self.alimentos_path, self.backup_root, self._root_for_backup
                     )
+                    self._copia_antes_de_nutrientes(lista)
                 body = "# Alimentos habituales\n\n" + _dump_items(
                     [a.model_dump(mode="json") for a in lista]
                 )
@@ -367,6 +385,28 @@ class Vault:
             finally:
                 self._cache_alimentos = None
         return self.alimentos_path
+
+    def _copia_antes_de_nutrientes(self, lista: list[Alimento]) -> None:
+        """Copia permanente del último archivo que abre la versión 0.3.0.
+
+        Las versiones hasta la 0.3.0 no leen sodio, potasio, etc. Antes de
+        escribirlos por primera vez se guarda el archivo tal como estaba,
+        fuera de las copias diarias, que se borran a los 7 días.
+        """
+        def tiene(alimentos: list[Alimento]) -> bool:
+            return any(
+                getattr(a, c) is not None for a in alimentos for c in CAMPOS_EXTRA_POR_100
+            )
+
+        destino = self.backup_root / "antes-de-nutrientes" / self.alimentos_path.name
+        if destino.exists() or not tiene(lista):
+            return
+        texto = read_text(self.alimentos_path)
+        _, cuerpo = frontmatter.parse(texto)
+        if any(c in r for r in _parse_items(cuerpo) for c in CAMPOS_EXTRA_POR_100):
+            return
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(self.alimentos_path, destino)
 
     def add_alimento(self, a: Alimento) -> Path:
         with self.bloqueo_escritura(self.alimentos_path):
@@ -487,7 +527,11 @@ class Vault:
                 "rendimiento_porciones": r.rendimiento_porciones,
                 "notas": r.notas,
             }
-            block = frontmatter.dump(meta, "")
+            # Solo con valor: así las recetas de siempre se escriben igual.
+            meta.update({
+                c: v for c in _CAMPOS_ESTIMACION if (v := getattr(r, c)) not in (None, [])
+            })
+            block = frontmatter.dump(_meta_plana(meta), "")
             inner = block.splitlines()
             inner = inner[1:-1] if inner and inner[0] == "---" else inner
             out.extend(inner)
@@ -504,6 +548,9 @@ class Vault:
                     "cantidad": ing.cantidad,
                     "unidad": ing.unidad.value,
                 }
+                ing_meta.update({
+                    c: v for c in _CAMPOS_RANGO if (v := getattr(ing, c)) is not None
+                })
                 block = frontmatter.dump(ing_meta, "")
                 inner = block.splitlines()
                 inner = inner[1:-1] if inner and inner[0] == "---" else inner
@@ -528,6 +575,9 @@ class Vault:
                 for ing in ingredients_raw:
                     ing.pop("_order", None)
                     ingredients.append(IngredienteReceta(**ing))
+                for c in _CAMPOS_LISTA:
+                    if isinstance(r.get(c), str):
+                        r[c] = json.loads(r[c])
                 result.append(Receta(ingredientes=ingredients, **r))
             if self._cache_depth:
                 self._cache_recetas = result
@@ -544,6 +594,7 @@ class Vault:
                     backup_file(
                         self.recetas_path, self.backup_root, self._root_for_backup
                     )
+                    self._copia_antes_de_estimaciones(lista)
                 body = self._dump_recetas_body(lista)
                 atomic_write_text(self.recetas_path, body)
             except Exception as exc:
@@ -553,6 +604,19 @@ class Vault:
             finally:
                 self._cache_recetas = None
         return self.recetas_path
+
+    def _copia_antes_de_estimaciones(self, lista: list[Receta]) -> None:
+        """Copia permanente del último archivo de recetas que abre la 0.3.0."""
+        def tiene(recetas: list[Receta]) -> bool:
+            return any(
+                getattr(r, c) not in (None, []) for r in recetas for c in _CAMPOS_ESTIMACION
+            )
+
+        destino = self.backup_root / "antes-de-estimaciones" / self.recetas_path.name
+        if destino.exists() or not tiene(lista) or tiene(self.read_recetas()):
+            return
+        destino.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(self.recetas_path, destino)
 
     def add_receta(self, r: Receta) -> Path:
         with self.bloqueo_escritura(self.recetas_path):
@@ -760,6 +824,7 @@ class Vault:
         lines.append(f"| Proteína (g) | {_tv(r.totales.proteina_g)} |")
         lines.append(f"| Grasa (g) | {_tv(r.totales.grasa_g)} |")
         lines.append(f"| Carbohidratos (g) | {_tv(r.totales.carbo_g)} |")
+        lines.extend(_lineas_extras(r.cobertura))
         lines.append("")
         lines.append("## Balance")
         lines.append("")
@@ -838,6 +903,7 @@ class Vault:
         lines.append(f"| Proteína (g) | {_tv(r.promedios.proteina_g)} |")
         lines.append(f"| Grasa (g) | {_tv(r.promedios.grasa_g)} |")
         lines.append(f"| Carbohidratos (g) | {_tv(r.promedios.carbo_g)} |")
+        lines.extend(_lineas_extras(r.cobertura, singular="día", plural="días"))
         lines.append("")
         lines.append("## Balance promedio")
         lines.append("")
@@ -935,6 +1001,7 @@ class Vault:
         lines.append(f"| Proteína (g) | {_tv(r.promedios.proteina_g)} |")
         lines.append(f"| Grasa (g) | {_tv(r.promedios.grasa_g)} |")
         lines.append(f"| Carbohidratos (g) | {_tv(r.promedios.carbo_g)} |")
+        lines.extend(_lineas_extras(r.cobertura, singular="día", plural="días"))
         lines.append("")
         lines.append("## Balance promedio")
         lines.append("")

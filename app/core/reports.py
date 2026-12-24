@@ -13,9 +13,11 @@ Reglas:
 from __future__ import annotations
 
 from calendar import monthrange
+from collections import Counter
 from datetime import date, timedelta
 from typing import Optional
 
+from app.core.cobertura import cobertura_dias, exactos
 from app.core.errors import NutritionError
 from app.core.nutrition import calcular_balance, calcular_totales_dia
 from app.core.report_models import (
@@ -27,16 +29,16 @@ from app.core.report_models import (
     ReporteSemanal,
 )
 from app.core.results import Fuente, Nutrientes
+from app.extensions.reglas import MotorReglas, nombres_registro
 from app.storage.vault import Vault
 
 
 def _nutrientes_desde_totales(t) -> Nutrientes:
-    return Nutrientes(
-        kcal=t.total.kcal,
-        proteina_g=t.total.proteina_g,
-        grasa_g=t.total.grasa_g,
-        carbo_g=t.total.carbo_g,
-    )
+    return t.total.model_copy()
+
+
+def _cobertura_conocida(t) -> dict:
+    return {k: c for k, c in t.cobertura.items() if c.minimo is not None}
 
 
 def _items_resumen(items_calc, registro) -> list[ItemResumen]:
@@ -76,7 +78,9 @@ def _items_resumen_crudos(registro) -> list[ItemResumen]:
     return out
 
 
-def generar_reporte_diario(fecha: date, vault: Vault) -> ReporteDiario:
+def generar_reporte_diario(
+    fecha: date, vault: Vault, motor: Optional[MotorReglas] = None
+) -> ReporteDiario:
     """Reporte del día `fecha`. Si no hay registro, devuelve vacío con nota."""
     registro = vault.read_registro(fecha)
     if registro is None or not registro.items:
@@ -126,10 +130,63 @@ def generar_reporte_diario(fecha: date, vault: Vault) -> ReporteDiario:
             fecha=fecha,
             items=_items_resumen(totales.items, registro),
             totales=_nutrientes_desde_totales(totales),
+            cobertura=_cobertura_conocida(totales),
             balance=bal_res,
             fuente=fuente,
-            notas=notas,
+            notas=notas + _notas_dia(registro, totales, vault, motor),
         )
+
+
+# --- reglas de extensiones ---
+_ESTADOS = {
+    "supera": "por encima del límite", "cerca": "cerca del límite", "cumple": "dentro del límite",
+    "por_debajo": "por debajo del mínimo", "sin_datos": "faltan datos para saberlo",
+}
+
+
+def _evaluar(registro, totales, vault: Vault, motor: MotorReglas) -> list:
+    return motor.evaluar_dia(
+        totales,
+        nombres_registro(
+            registro,
+            {a.id: a for a in vault.read_alimentos()},
+            {r.id: r for r in vault.read_recetas()},
+        ),
+    )
+
+
+def _notas_dia(registro, totales, vault: Vault, motor: Optional[MotorReglas]) -> list[str]:
+    if motor is None:
+        return []
+    return [
+        f"{e.extension} · {e.titulo}: {e.detalle}"
+        + ("" if e.tipo in ("evitar", "avisar") else f" ({_ESTADOS[e.estado]})")
+        + "."
+        for e in _evaluar(registro, totales, vault, motor)
+    ]
+
+
+def _notas_periodo(dias, vault: Vault, motor: Optional[MotorReglas]) -> list[str]:
+    """Cuántos días se cumplió cada límite, con las reglas de hoy."""
+    if motor is None or not dias:
+        return []
+    cuentas: dict[str, tuple[str, Counter]] = {}
+    with vault.cache_lecturas():
+        for _, reg, tot, _ in dias:
+            for e in _evaluar(reg, tot, vault, motor):
+                nombre = f"{e.extension} · {e.titulo}"
+                cuentas.setdefault(e.regla, (nombre, Counter()))[1][
+                    "aparece" if e.tipo in ("evitar", "avisar") else e.estado
+                ] += 1
+    estados = {**_ESTADOS, "aparece": "aparece"}
+    return [
+        f"{nombre}: "
+        + ", ".join(
+            f"{estados[k]} {n} {'día' if n == 1 else 'días'}" for k, n in c.most_common()
+        )
+        + f" (de {len(dias)} con datos)."
+        for nombre, c in cuentas.values()
+    ]
 
 
 def _vacia_actividad():
@@ -191,7 +248,22 @@ def _promedios(dias) -> tuple[Nutrientes, list[str]]:
     carb = _promedio([t.total.carbo_g for _, _, t, _ in dias])
     if kcal is None and any(t.total.kcal is not None for _, _, t, _ in dias):
         notas.append("Promedio de kcal no calculable: algún día sin dato.")
-    return Nutrientes(kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb), notas
+    extras = exactos(_cobertura_dias(dias))
+    return (
+        Nutrientes(kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb, **extras),
+        notas,
+    )
+
+
+def _cobertura_dias(dias) -> dict:
+    return cobertura_dias([t.cobertura for _, _, t, _ in dias])
+
+
+def _combinar(fuentes: list[Fuente]) -> Fuente:
+    """Varios días completos; basta uno estimado para que el conjunto lo sea."""
+    if any(f not in (Fuente.CALCULADO, Fuente.ESTIMADO) for f in fuentes):
+        return Fuente.PARCIAL
+    return Fuente.ESTIMADO if Fuente.ESTIMADO in fuentes else Fuente.CALCULADO
 
 
 def _balance_promedio(dias) -> tuple[BalanceResumen, list[str]]:
@@ -217,7 +289,7 @@ def _balance_promedio(dias) -> tuple[BalanceResumen, list[str]]:
         c = sum(consumos) / len(consumos)  # type: ignore[arg-type]
         g = sum(gastos) / len(gastos)  # type: ignore[arg-type]
         b = sum(balances) / len(balances)  # type: ignore[arg-type]
-        fuente = Fuente.CALCULADO if all(f == Fuente.CALCULADO for f in fuentes) else Fuente.PARCIAL
+        fuente = _combinar(fuentes)
     return BalanceResumen(
         consumo_kcal=c, gasto_kcal=g, balance_kcal=b, fuente=fuente
     ), notas
@@ -227,12 +299,12 @@ def _fuente_global(dias) -> Fuente:
     if not dias:
         return Fuente.DESCONOCIDO
     fuentes = [t.fuente for _, _, t, _ in dias]
-    if all(f == Fuente.CALCULADO for f in fuentes):
-        return Fuente.CALCULADO
-    return Fuente.PARCIAL
+    return _combinar(fuentes)
 
 
-def generar_reporte_semanal(desde: date, hasta: date, vault: Vault) -> ReporteSemanal:
+def generar_reporte_semanal(
+    desde: date, hasta: date, vault: Vault, motor: Optional[MotorReglas] = None
+) -> ReporteSemanal:
     """Reporte de [desde, hasta] con comparación a la semana anterior."""
     if hasta < desde:
         desde, hasta = hasta, desde
@@ -283,15 +355,19 @@ def generar_reporte_semanal(desde: date, hasta: date, vault: Vault) -> ReporteSe
         dias_sin_datos=dias_sin,
         dias_entrenados=dias_entrenados,
         promedios=promedios,
+        cobertura=_cobertura_dias(dias),
         balance_promedio=bal,
         comparacion_kcal=comparacion_kcal,
         comparacion_peso=None,
         fuente=fuente,
-        notas=notas_p + notas_b + notas_dias + ["Sin histórico de peso disponible."],
+        notas=_notas_periodo(dias, vault, motor) + notas_p + notas_b + notas_dias
+        + ["Sin histórico de peso disponible."],
     )
 
 
-def generar_reporte_mensual(anio: int, mes: int, vault: Vault) -> ReporteMensual:
+def generar_reporte_mensual(
+    anio: int, mes: int, vault: Vault, motor: Optional[MotorReglas] = None
+) -> ReporteMensual:
     """Reporte del mes natural `anio`-`mes` con comparación al mes anterior."""
     if mes < 1 or mes > 12:
         raise ValueError(f"Mes fuera de rango: {mes}")
@@ -351,9 +427,11 @@ def generar_reporte_mensual(anio: int, mes: int, vault: Vault) -> ReporteMensual
         dias_entrenados=dias_entrenados,
         consistencia_pct=consistencia,
         promedios=promedios,
+        cobertura=_cobertura_dias(dias),
         balance_promedio=bal,
         comparacion_kcal=comparacion_kcal,
         comparacion_peso=None,
         fuente=fuente,
-        notas=notas_p + notas_b + notas_dias + ["Sin histórico de peso disponible."],
+        notas=_notas_periodo(dias, vault, motor) + notas_p + notas_b + notas_dias
+        + ["Sin histórico de peso disponible."],
     )

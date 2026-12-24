@@ -1,0 +1,171 @@
+{
+ "descripcion": "Una fuente es relevante si su título o texto contiene al menos un término de cada grupo. «sin_evidencia»: término inventado; la respuesta debe decir que no hay evidencia.",
+ "casos": [
+  {
+   "id": "inv-creatina",
+   "pregunta": "¿La creatina es segura para los riñones en personas sanas?",
+   "terminos": [
+    [
+     "creatin"
+    ],
+    [
+     "riñ",
+     "renal",
+     "kidney"
+    ]
+   ],
+   "espera_academica": true,
+   "sin_evidencia": false
+  },
+  {
+   "id": "inv-proteina",
+   "pregunta": "¿Cuánta proteína necesita al día una persona que entrena fuerza?",
+   "terminos": [
+    [
+     "prote"
+    ],
+    [
+     "fuerza",
+     "resistance",
+     "strength",
+     "muscul",
+     "muscle",
+     "entren"
+    ]
+   ],
+   "espera_academica": true,
+   "sin_evidencia": false
+  },
+  {
+   "id": "inv-ayuno",
+   "pregunta": "¿El ayuno intermitente sirve para bajar de peso?",
+   "terminos": [
+    [
+     "ayuno",
+     "fasting",
+     "time-restricted"
+    ],
+    [
+     "peso",
+     "weight",
+     "obes"
+    ]
+   ],
+   "espera_academica": true,
+   "sin_evidencia": false
+  },
+  {
+   "id": "inv-sal",
+   "pregunta": "¿Comer menos sal baja la presión arterial?",
+   "terminos": [
+    [
+     "sal ",
+     "sodio",
+     "salt",
+     "sodium"
+    ],
+    [
+     "presión",
+     "blood pressure",
+     "hipertens",
+     "hypertens"
+    ]
+   ],
+   "espera_academica": true,
+   "sin_evidencia": false
+  },
+  {
+   "id": "inv-cafe",
+   "pregunta": "¿El café aumenta el riesgo de enfermedad cardiovascular?",
+   "terminos": [
+    [
+     "café",
+     "coffee",
+     "cafeína",
+     "caffeine"
+    ],
+    [
+     "cardio",
+     "corazón",
+     "heart"
+    ]
+   ],
+   "espera_academica": true,
+   "sin_evidencia": false
+  },
+  {
+   "id": "inv-edulcorantes",
+   "pregunta": "¿Los edulcorantes artificiales afectan el peso corporal?",
+   "terminos": [
+    [
+     "edulcorante",
+     "sweetener"
+    ],
+    [
+     "peso",
+     "weight",
+     "obes",
+     "adipos"
+    ]
+   ],
+   "espera_academica": true,
+   "sin_evidencia": false
+  },
+  {
+   "id": "inv-hierro",
+   "pregunta": "¿Qué alimentos tienen más hierro?",
+   "terminos": [
+    [
+     "hierro",
+     "iron"
+    ],
+    [
+     "aliment",
+     "food",
+     "diet"
+    ]
+   ],
+   "espera_academica": false,
+   "sin_evidencia": false
+  },
+  {
+   "id": "inv-quinua",
+   "pregunta": "¿La quinua tiene gluten?",
+   "terminos": [
+    [
+     "quinua",
+     "quinoa"
+    ],
+    [
+     "gluten",
+     "celiac",
+     "coeliac"
+    ]
+   ],
+   "espera_academica": false,
+   "sin_evidencia": false
+  },
+  {
+   "id": "inv-inventado",
+   "pregunta": "¿El polvo de zarfolina mejora la digestión?",
+   "terminos": [
+    [
+     "zarfolina"
+    ]
+   ],
+   "espera_academica": true,
+   "sin_evidencia": true
+  },
+  {
+   "id": "inv-inventado-2",
+   "pregunta": "¿La dieta Kromelius cura la diabetes?",
+   "terminos": [
+    [
+     "kromelius"
+    ]
+   ],
+   "espera_academica": true,
+   "sin_evidencia": true
+  }
+ ]
+}

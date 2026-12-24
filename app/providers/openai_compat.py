@@ -12,12 +12,14 @@ from __future__ import annotations
 import json
 import logging
 import time
+from collections.abc import Sequence
 from typing import Any
 
 import requests
 
 from app.config import OpenAICompatSettings
 from app.providers.base import (
+    Imagen,
     ModeloIA,
     ProveedorConfigError,
     ProveedorError,
@@ -25,6 +27,9 @@ from app.providers.base import (
     ProveedorNoDisponible,
     ProveedorRespuestaError,
     ProveedorTimeout,
+    modelo_con_vision,
+    modelo_en_la_nube,
+    url_en_este_equipo,
 )
 from app.providers.errores import error_http
 
@@ -35,6 +40,15 @@ _GEMINI_HOST = "generativelanguage.googleapis.com"
 
 # Segundos de espera antes de cada reintento con 502/503.
 _ESPERAS_SATURADO = (1.5, 4.0)
+
+
+def _contenido(prompt: str, imagenes: Sequence[Imagen]) -> Any:
+    if not imagenes:
+        return prompt
+    return [
+        {"type": "text", "text": prompt},
+        *({"type": "image_url", "image_url": {"url": i.url}} for i in imagenes),
+    ]
 
 
 class OpenAICompatibleClient:
@@ -60,6 +74,15 @@ class OpenAICompatibleClient:
     @property
     def api_key_configurada(self) -> bool:
         return bool(self._api_key) or not self._settings.requiere_api_key
+
+    @property
+    def es_local(self) -> bool:
+        """Si el modelo corre en este equipo (los datos no salen de él)."""
+        return url_en_este_equipo(self._base) and not modelo_en_la_nube(self.model)
+
+    @property
+    def admite_imagenes(self) -> bool:
+        return modelo_con_vision(self.model)
 
     def with_model(self, nuevo_modelo: str) -> "OpenAICompatibleClient":
         return OpenAICompatibleClient(
@@ -243,6 +266,7 @@ class OpenAICompatibleClient:
         options: dict[str, Any] | None = None,
         keep_alive: str | None = None,  # aceptado por compatibilidad; no aplica
         timeout: float | None = None,
+        imagenes: Sequence[Imagen] = (),
     ) -> str:
         opts = options or {}
         temperature = float(opts.get("temperature", self._settings.temperature))
@@ -251,7 +275,7 @@ class OpenAICompatibleClient:
         )
         body: dict[str, Any] = {
             "model": model or self._settings.model,
-            "messages": [{"role": "user", "content": prompt}],
+            "messages": [{"role": "user", "content": _contenido(prompt, imagenes)}],
             "temperature": temperature,
             "max_tokens": max_tokens,
             "stream": False,

@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import re
 
-from app.agent.investigacion import normalizar
+from app.core.texto import normalizar
 
 MENSAJE_FUERA_DE_TEMA = (
     "Solo puedo ayudarte con tu alimentación, nutrición, actividad física y el "

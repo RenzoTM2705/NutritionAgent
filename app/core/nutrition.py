@@ -9,6 +9,7 @@ from typing import Optional
 
 from app.core.metabolic import calcular_tdee_dia
 
+from app.core.cobertura import cobertura_items, exactos
 from app.core.errors import ReferenciaInexistente, UnidadIncompatible
 from app.core.results import (
     BalanceDiario,
@@ -29,6 +30,7 @@ from app.models.domain import (
     RegistroDiario,
     Unidad,
 )
+from app.models.nutrientes import CAMPOS_EXTRA, NUTRIENTES_EXTRA
 from app.storage.vault import Vault
 
 
@@ -59,7 +61,7 @@ def _resumen_fuente(valores: list[Optional[float]]) -> Fuente:
     return Fuente.CALCULADO
 
 
-def _calcular_desde_alimento(
+def calcular_desde_alimento(
     cantidad: float,
     unidad: Unidad,
     alimento: Alimento,
@@ -94,12 +96,19 @@ def _calcular_desde_alimento(
     if carb is None:
         notas.append(f"carbohidratos desconocidos en alimento {alimento.id!r}")
 
+    extras = {
+        n.campo: _nutriente_escalado(getattr(alimento, n.campo_por_100), factor)
+        for n in NUTRIENTES_EXTRA
+    }
+
     return ItemCalculado(
         ref_tipo="alimento",
         ref_id=alimento.id,
         cantidad=cantidad,
         unidad=unidad,
-        nutrientes=Nutrientes(kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb),
+        nutrientes=Nutrientes(
+            kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb, **extras
+        ),
         fuente=fuente,
         notas=notas,
     )
@@ -121,7 +130,7 @@ def calcular_item(item: ItemComida, vault: Vault) -> ItemCalculado:
             raise ReferenciaInexistente(
                 f"No existe el alimento {item.alimento_id!r} en la bóveda."
             )
-        return _calcular_desde_alimento(item.cantidad, item.unidad, alimento)
+        return calcular_desde_alimento(item.cantidad, item.unidad, alimento)
 
     # item.receta_id no es None (garantizado por el modelo)
     receta = vault.get_receta(item.receta_id or "")
@@ -145,6 +154,15 @@ def calcular_item(item: ItemComida, vault: Vault) -> ItemCalculado:
     grasa = None if porcion.grasa_g is None else porcion.grasa_g * factor
     carb = None if porcion.carbo_g is None else porcion.carbo_g * factor
 
+    extras = {
+        c: _nutriente_escalado(getattr(porcion, c), factor) for c in CAMPOS_EXTRA
+    }
+    parciales = {
+        c: cob.minimo / receta.rendimiento_porciones * factor
+        for c, cob in receta_calc.cobertura.items()
+        if cob.minimo is not None and not cob.completo
+    }
+
     notas = list(receta_calc.notas)
     fuente = receta_calc.fuente
     if fuente == Fuente.CALCULADO:
@@ -156,9 +174,25 @@ def calcular_item(item: ItemComida, vault: Vault) -> ItemCalculado:
         ref_id=receta.id,
         cantidad=item.cantidad,
         unidad=item.unidad,
-        nutrientes=Nutrientes(kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb),
+        nutrientes=Nutrientes(
+            kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb, **extras
+        ),
+        parciales=parciales,
         fuente=fuente,
         notas=notas,
+    )
+
+
+def sin_calcular(al_gusto: bool = False) -> ItemCalculado:
+    """Un ingrediente que falta. No es 0: deja el total como «al menos».
+
+    Un condimento «al gusto» no aporta calorías apreciables, así que solo deja
+    sin completar los minerales y demás nutrientes adicionales.
+    """
+    return ItemCalculado(
+        ref_tipo="alimento", ref_id="sin_datos", cantidad=1, unidad=Unidad.G,
+        nutrientes=Nutrientes(kcal=0, proteina_g=0, grasa_g=0, carbo_g=0) if al_gusto else Nutrientes(),
+        fuente=Fuente.CALCULADO if al_gusto else Fuente.DESCONOCIDO,
     )
 
 
@@ -172,7 +206,7 @@ def calcular_ingrediente(
         raise ReferenciaInexistente(
             f"No existe el alimento {ing.alimento_id!r} en la bóveda."
         )
-    return _calcular_desde_alimento(ing.cantidad, ing.unidad, alimento)
+    return calcular_desde_alimento(ing.cantidad, ing.unidad, alimento)
 
 
 def calcular_totales_dia(registro: RegistroDiario, vault: Vault) -> TotalesDia:
@@ -182,6 +216,8 @@ def calcular_totales_dia(registro: RegistroDiario, vault: Vault) -> TotalesDia:
     - Si alguno no aporta, el nutriente total queda None y la fuente es PARCIAL.
     - Si ninguno aporta, la fuente es DESCONOCIDO.
     - Sin items: fuente DESCONOCIDO con nota.
+    - Los nutrientes adicionales siguen la misma regla sin tocar la fuente;
+      ``cobertura`` dice cuántos items los conocen y cuánto suman esos.
     """
     items_calc: list[ItemCalculado] = [calcular_item(it, vault) for it in registro.items]
 
@@ -213,11 +249,18 @@ def calcular_totales_dia(registro: RegistroDiario, vault: Vault) -> TotalesDia:
 
     valores = [kcal, prot, grasa, carb]
     fuente = _resumen_fuente(valores)
+    if fuente == Fuente.CALCULADO and any(it.fuente == Fuente.ESTIMADO for it in items_calc):
+        fuente = Fuente.ESTIMADO
+
+    cobertura = cobertura_items(items_calc)
 
     return TotalesDia(
         fecha=registro.fecha,
         items=items_calc,
-        total=Nutrientes(kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb),
+        total=Nutrientes(
+            kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb, **exactos(cobertura)
+        ),
+        cobertura=cobertura,
         fuente=fuente,
         notas=notas,
     )
@@ -261,7 +304,7 @@ def calcular_balance(
 
     # Determinar fuente del balance a partir del TDEE.
     if tdee.fuente == Fuente.CALCULADO:
-        fuente = Fuente.CALCULADO
+        fuente = Fuente.ESTIMADO if totales.fuente == Fuente.ESTIMADO else Fuente.CALCULADO
     else:
         # TDEE parcial (usó actividad habitual o le faltaba algo)
         fuente = Fuente.PARCIAL
@@ -302,7 +345,9 @@ def calcular_receta(receta: Receta, vault: Vault) -> RecetaCalculada:
         )
 
     items_calc: list[ItemCalculado] = [
-        calcular_ingrediente(ing, vault) for ing in receta.ingredientes
+        *(calcular_ingrediente(ing, vault) for ing in receta.ingredientes),
+        *(sin_calcular() for _ in receta.sin_contar),
+        *(sin_calcular(al_gusto=True) for _ in receta.al_gusto),
     ]
 
     def _sumar(campo: str, etiqueta: str) -> Optional[float]:
@@ -325,8 +370,15 @@ def calcular_receta(receta: Receta, vault: Vault) -> RecetaCalculada:
 
     valores = [kcal, prot, grasa, carb]
     fuente = _resumen_fuente(valores)
+    # También si alguna cantidad salió de una medida casera.
+    aproximada = any(i.cantidad_min is not None for i in receta.ingredientes)
+    if fuente == Fuente.CALCULADO and (receta.origen == "estimacion" or aproximada):
+        fuente = Fuente.ESTIMADO
 
-    total = Nutrientes(kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb)
+    cobertura = cobertura_items(items_calc)
+    total = Nutrientes(
+        kcal=kcal, proteina_g=prot, grasa_g=grasa, carbo_g=carb, **exactos(cobertura)
+    )
 
     def _por_porcion(v: Optional[float]) -> Optional[float]:
         return None if v is None else v / receta.rendimiento_porciones
@@ -336,6 +388,7 @@ def calcular_receta(receta: Receta, vault: Vault) -> RecetaCalculada:
         proteina_g=_por_porcion(prot),
         grasa_g=_por_porcion(grasa),
         carbo_g=_por_porcion(carb),
+        **{c: _por_porcion(getattr(total, c)) for c in CAMPOS_EXTRA},
     )
 
     return RecetaCalculada(
@@ -343,6 +396,7 @@ def calcular_receta(receta: Receta, vault: Vault) -> RecetaCalculada:
         rendimiento_porciones=receta.rendimiento_porciones,
         total=total,
         por_porcion=porcion,
+        cobertura=cobertura,
         fuente=fuente,
         notas=notas,
     )

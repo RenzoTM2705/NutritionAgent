@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { call } from "./api.js";
+import { extrasDe } from "./nutrientes.js";
 
 // Turnos que se envían al modelo como memoria. El backend vuelve a recortar;
 // pocos turnos porque un modelo local pequeño se pierde con prompts largos.
@@ -9,9 +10,9 @@ const ROLES = { user: "usuario", bot: "asistente", sistema: "sistema" };
 /** Últimos turnos en el formato que espera el backend. */
 function historialPara(mensajes) {
   return mensajes
-    .filter((m) => ROLES[m.rol] && (m.paraModelo || m.texto))
+    .filter((m) => ROLES[m.rol] && (m.paraModelo ?? m.texto))
     .slice(-TURNOS_MEMORIA)
-    .map((m) => ({ rol: ROLES[m.rol], texto: m.paraModelo || m.texto }));
+    .map((m) => ({ rol: ROLES[m.rol], texto: m.paraModelo ?? m.texto }));
 }
 
 /**
@@ -25,6 +26,8 @@ function historialPara(mensajes) {
 export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
   const [mensajes, setMensajes] = useState([]);
   const [texto, setTexto] = useState("");
+  // Cómo investigar: "auto", "web" o "profundo". No afecta a los registros.
+  const [modo, setModo] = useState("auto");
   const [enviando, setEnviando] = useState(false);
   const [pendiente, setPendiente] = useState(null);
   const [error, setError] = useState("");
@@ -60,10 +63,17 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
   );
 
   const recibirResultado = useCallback(
-    (resultado) => {
+    (resultado, pregunta = null) => {
       agregar({
         rol: "bot",
-        texto: resultado.mensaje || "(sin mensaje)",
+        // La tarjeta ya muestra las cifras; el resumen completo queda para la IA.
+        texto: resultado.datos?.estimacion
+          ? "Esta es mi estimación. Ajusta lo que no coincida: nada se guarda hasta que lo confirmes."
+          : resultado.mensaje || "(sin mensaje)",
+        paraModelo:
+          resultado.para_modelo ?? (resultado.datos?.estimacion ? resultado.mensaje : undefined),
+        // Filtro de salud: urgencia, permiso para enviar o una medición.
+        salud: resultado.datos?.salud ? { ...resultado.datos.salud, original: pregunta } : null,
         cambio: resultado.cambio,
         error: resultado.error === "busqueda",
         candidatos: resultado.datos?.candidatos?.length
@@ -73,14 +83,20 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
         busqueda:
           resultado.operacion?.tipo === "buscar_alimento" ? resultado.datos : null,
         // Investigación y recetas de la web: enlaces citados y avisos de
-        // verificación; sugerencias: frases listas para enviar.
+        // verificación; acciones: botones con una operación ya validada.
         fuentes: resultado.datos?.fuentes?.length ? resultado.datos.fuentes : null,
         avisos:
           resultado.operacion?.tipo !== "buscar_alimento" && resultado.datos?.avisos?.length
             ? resultado.datos.avisos
             : null,
-        receta: resultado.datos?.receta || null,
-        sugerencias: resultado.datos?.sugerencias?.length ? resultado.datos.sugerencias : null,
+        // Al guardar una estimación «receta» ya está guardada: no se propone.
+        receta: resultado.cambio ? null : resultado.datos?.receta || null,
+        // Tarjeta editable: el día y la comida que dijo el usuario van con ella.
+        estimacion: resultado.datos?.estimacion || null,
+        estimacionPara: resultado.datos?.estimacion
+          ? { fecha: resultado.datos.fecha || null, etiqueta: resultado.datos.etiqueta || null }
+          : null,
+        acciones: resultado.acciones?.length ? resultado.acciones : null,
       });
       if (resultado.requiere_confirmacion && resultado.operacion) {
         setPendiente(resultado);
@@ -96,7 +112,8 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
   );
 
   const enviar = useCallback(
-    async (mensaje) => {
+    // ``permiso``: el usuario acepta enviar un mensaje con datos de salud.
+    async (mensaje, permiso = false) => {
       const limpio = (mensaje ?? texto).trim();
       if (!limpio || enviando) return;
       const actual = sesion.current;
@@ -105,12 +122,17 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
       setError("");
       setTexto("");
       setPendiente(null);
-      agregar({ rol: "user", texto: limpio });
+      const id = Date.now() + Math.random();
+      if (!permiso) agregar({ id, rol: "user", texto: limpio });
       setEnviando(true);
       try {
-        const data = await call("responder", limpio, diaHoy, historial);
+        const data = await call("responder", limpio, diaHoy, historial, modo, permiso);
         if (actual !== sesion.current) return;
-        recibirResultado(data.resultado);
+        if (data.resultado.datos?.salud) {
+          // Ese mensaje tampoco acompaña a los siguientes.
+          setMensajes((ms) => ms.map((m) => (m.id === id ? { ...m, paraModelo: "" } : m)));
+        }
+        recibirResultado(data.resultado, limpio);
       } catch (e) {
         if (actual !== sesion.current) return;
         setError(e.message);
@@ -120,8 +142,42 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
         if (actual === sesion.current) setEnviando(false);
       }
     },
-    [agregar, avisarSiFuera, diaHoy, enviando, recibirResultado, texto],
+    [agregar, avisarSiFuera, diaHoy, enviando, modo, recibirResultado, texto],
   );
+
+  // Botón sugerido: lanza su operación sin volver a pasar por la IA. Lo que
+  // escribe en el registro vuelve como confirmación pendiente.
+  const ejecutarAccion = useCallback(
+    async (accion) => {
+      if (enviando || !accion.operacion) return;
+      const actual = sesion.current;
+      setError("");
+      setPendiente(null);
+      agregar({ rol: "user", texto: accion.etiqueta });
+      setEnviando(true);
+      try {
+        const data = await call("ejecutar_accion", accion.operacion, diaHoy, accion.clave);
+        if (actual !== sesion.current) return;
+        recibirResultado(data.resultado);
+      } catch (e) {
+        if (actual !== sesion.current) return;
+        agregar({ rol: "bot", texto: e.message, error: true });
+        avisarSiFuera("El asistente no pudo responder.", "error");
+      } finally {
+        if (actual === sesion.current) setEnviando(false);
+      }
+    },
+    [agregar, avisarSiFuera, diaHoy, enviando, recibirResultado],
+  );
+
+  // «Ocultar»: quita las sugerencias del mensaje; tres veces y no vuelven.
+  const descartarAcciones = useCallback((mensaje) => {
+    const claves = mensaje.acciones.map((a) => a.clave).filter(Boolean);
+    setMensajes((ms) =>
+      ms.map((m) => (m.id === mensaje.id ? { ...m, acciones: m.acciones.filter((a) => !a.clave) } : m)),
+    );
+    call("descartar_sugerencias", claves).catch(() => {});
+  }, []);
 
   const confirmar = useCallback(async () => {
     if (!pendiente) return;
@@ -195,6 +251,7 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
           proteina_g_por_100: c.proteina_g_por_100,
           grasa_g_por_100: c.grasa_g_por_100,
           carbo_g_por_100: c.carbo_g_por_100,
+          ...extrasDe(c),
           notas: c.notas,
         });
         setGuardados((g) => [...g, clave]);
@@ -246,19 +303,14 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
       setGuardandoClave(clave);
       try {
         const faltan = (receta.ingredientes || []).filter((g) => !(g.alimento_id && g.cantidad));
-        const notas = [
-          receta.url ? `Fuente: ${receta.url}` : null,
-          faltan.length ? `Sin guardar: ${faltan.map((g) => g.texto || g.nombre).join("; ")}` : null,
-          receta.pasos?.length ? receta.pasos.map((p, i) => `${i + 1}. ${p}`).join("\n") : null,
-        ]
-          .filter(Boolean)
-          .join("\n")
-          .slice(0, 1000);
         const guardada = await call("guardar_receta", {
           nombre: receta.nombre,
           ingredientes,
           rendimiento_porciones: receta.porciones || 1,
-          notas: notas || null,
+          origen: "importada",
+          url: receta.url || null,
+          pasos: (receta.pasos || []).slice(0, 40).map((p) => p.slice(0, 1000)),
+          sin_contar: faltan.map((g) => (g.nombre || g.texto || "").slice(0, 120)).filter(Boolean),
         });
         setGuardados((g) => [...g, clave]);
         agregar({
@@ -313,6 +365,158 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     [agregar, diaHoy, enviando, notify, onRefresh],
   );
 
+  const cambiarMensaje = useCallback((id, cambios) => {
+    setMensajes((ms) => ms.map((m) => (m.id === id ? { ...m, ...cambios } : m)));
+  }, []);
+
+  // Botones del filtro de salud. Guardar una medición no pasa por la IA.
+  const responderSalud = useCallback(
+    async (mensaje, que) => {
+      const { original, medicion } = mensaje.salud;
+      if (que === "editar") {
+        setTexto(original);
+        return;
+      }
+      if (que === "enviar") {
+        cambiarMensaje(mensaje.id, { saludHecho: "Enviado" });
+        await enviar(original, true);
+        return;
+      }
+      try {
+        const r = await call("guardar_medicion", medicion);
+        cambiarMensaje(mensaje.id, { saludHecho: "Guardado en Salud" });
+        if (r.aviso) agregar({ rol: "bot", texto: r.aviso, paraModelo: "", salud: { tipo: "emergencia" } });
+        onRefresh?.();
+        notify(`Guardado: ${r.texto}`);
+      } catch (e) {
+        notify(e.message, "error");
+      }
+    },
+    [agregar, cambiarMensaje, enviar, notify, onRefresh],
+  );
+
+  // Editar la tarjeta de estimación. Recalcula Python, sin IA; si dos cambios
+  // se cruzan, el botón queda bloqueado mientras «calculando» está activo.
+  const actualizarEstimacion = useCallback(
+    async (mensaje, metodo, ...args) => {
+      cambiarMensaje(mensaje.id, { calculando: true });
+      try {
+        const estimacion = await call(metodo, mensaje.estimacion.plato, ...args);
+        cambiarMensaje(mensaje.id, { estimacion, calculando: false });
+        return true;
+      } catch (e) {
+        cambiarMensaje(mensaje.id, { calculando: false });
+        notify(e.message, "error");
+        return false;
+      }
+    },
+    [cambiarMensaje, notify],
+  );
+
+  const cambiarEstimacion = useCallback(
+    (mensaje, ingredientes) => actualizarEstimacion(mensaje, "recalcular_estimacion", ingredientes),
+    [actualizarEstimacion],
+  );
+
+  const agregarAEstimacion = useCallback(
+    (mensaje, nombre) =>
+      actualizarEstimacion(mensaje, "agregar_a_estimacion", mensaje.estimacion.ingredientes, nombre),
+    [actualizarEstimacion],
+  );
+
+  const guardarEstimacion = useCallback(
+    async (mensaje, registrar) => {
+      if (enviando) return;
+      const { estimacion, estimacionPara } = mensaje;
+      const fecha = estimacionPara?.fecha || diaHoy;
+      setEnviando(true);
+      try {
+        const data = await call(
+          "guardar_estimacion",
+          estimacion.plato,
+          estimacion.ingredientes,
+          registrar,
+          fecha,
+          estimacionPara?.etiqueta || null,
+        );
+        const { receta, alimentos_nuevos: nuevos = [] } = data.resultado.datos;
+        cambiarMensaje(mensaje.id, { estimacionGuardada: registrar ? "registrada" : "receta" });
+        agregar({
+          rol: "sistema",
+          texto: `${data.resultado.mensaje}${
+            nuevos.length ? ` Alimentos añadidos: ${nuevos.join(", ")}.` : ""
+          }`,
+          paraModelo: `El usuario guardó la receta estimada «${receta.nombre}» (id: ${receta.id})${
+            registrar ? ` y registró 1 porción en el día ${fecha}` : ""
+          }.`,
+        });
+        onRefresh?.();
+        notify(data.resultado.mensaje);
+      } catch (e) {
+        notify(e.message, "error");
+      } finally {
+        setEnviando(false);
+      }
+    },
+    [agregar, cambiarMensaje, diaHoy, enviando, notify, onRefresh],
+  );
+
+  // Foto de una etiqueta o de un plato. Vive solo en memoria, en su mensaje.
+  const enviarFoto = useCallback(
+    async (foto, tipo) => {
+      if (enviando) return;
+      const actual = sesion.current;
+      const esEtiqueta = tipo === "etiqueta";
+      agregar({ rol: "user", texto: esEtiqueta ? "Foto de una etiqueta" : "Foto de un plato", foto });
+      setEnviando(true);
+      try {
+        const data = await call(esEtiqueta ? "leer_etiqueta" : "estimar_foto", foto);
+        if (actual !== sesion.current) return;
+        if (esEtiqueta) {
+          agregar({
+            rol: "bot",
+            texto: "Esto es lo que leí. Compáralo con la foto y corrige lo que no coincida antes de guardarlo.",
+            etiqueta: data,
+            foto,
+            avisos: data.avisos?.length ? data.avisos : null,
+          });
+          avisarSiFuera("El asistente leyó la etiqueta.");
+        } else {
+          recibirResultado(data.resultado);
+        }
+      } catch (e) {
+        if (actual !== sesion.current) return;
+        agregar({ rol: "bot", texto: e.message, error: true });
+        avisarSiFuera("El asistente no pudo leer la foto.", "error");
+      } finally {
+        if (actual === sesion.current) setEnviando(false);
+      }
+    },
+    [agregar, avisarSiFuera, enviando, recibirResultado],
+  );
+
+  const guardarEtiqueta = useCallback(
+    async (datos, clave) => {
+      setGuardandoClave(clave);
+      try {
+        const alimento = await call("guardar_alimento", datos);
+        setGuardados((g) => [...g, clave]);
+        agregar({
+          rol: "sistema",
+          texto: `«${alimento.nombre}» guardado en tus alimentos.`,
+          paraModelo: `El usuario guardó el alimento «${alimento.nombre}» (id: ${alimento.id}).`,
+        });
+        onRefresh?.();
+        notify(`«${alimento.nombre}» guardado`);
+      } catch (e) {
+        notify(e.message, "error");
+      } finally {
+        setGuardandoClave(null);
+      }
+    },
+    [agregar, notify, onRefresh],
+  );
+
   // Solo se permite con la conversación en reposo, para no cortar nada.
   const limpiar = useCallback(() => {
     if (enviando) return false;
@@ -329,6 +533,8 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     mensajes,
     texto,
     setTexto,
+    modo,
+    setModo,
     enviando,
     pendiente,
     error,
@@ -336,11 +542,19 @@ export function useConversacion({ visible, diaHoy, notify, onRefresh }) {
     guardados,
     guardandoClave,
     enviar,
+    responderSalud,
+    ejecutarAccion,
+    descartarAcciones,
     confirmar,
     cancelar,
     guardarCandidato,
     guardarReceta,
     registrarCantidad,
+    cambiarEstimacion,
+    agregarAEstimacion,
+    guardarEstimacion,
+    enviarFoto,
+    guardarEtiqueta,
     buscarEnWeb,
     limpiar,
   };

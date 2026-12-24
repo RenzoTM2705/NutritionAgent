@@ -8,8 +8,9 @@ se quede con una promesa rota.
 
 from __future__ import annotations
 
+import base64
 import os
-from datetime import date
+from datetime import date, datetime
 from typing import Any, Callable
 
 from pydantic import BaseModel, ValidationError
@@ -22,13 +23,19 @@ from app.agent.operations import (
     parsear_fecha,
     validar_operacion,
 )
+from app.assistant.capacidades import CAPACIDADES
+from app.assistant.contextual import AsistenteContextual
 from app.bootstrap import AppContext
+from app.core.condimentos import es_condimento
 from app.core.catalogo import id_unico, por_100
 from app.core.reports import (
     generar_reporte_diario,
     generar_reporte_mensual,
     generar_reporte_semanal,
 )
+from app.extensions.paquete import MAX_PAQUETE, ExtensionError
+from app.estimation.motor import Ingrediente
+from app.recetas_import.borrador import MAX_INGREDIENTES_RECETA
 from app.models.domain import (
     ActividadHabitual,
     Alimento,
@@ -57,8 +64,10 @@ from app.security.credentials import (
     keyring_disponible,
     leer_api_key,
 )
+from app.models.nutrientes import CAMPOS_EXTRA_POR_100
+from app.services import completar
 from app.services.agent_service import Resultado
-from app.settings_store import AjustesApp, AjustesBusqueda, COLUMNAS_ALIMENTOS
+from app.settings_store import AjustesApp, AjustesAsistente, AjustesBusqueda, COLUMNAS_ALIMENTOS
 from app.settings_store import guardar_ajustes as guardar_ajustes_en_disco
 
 PROVEEDORES = {
@@ -79,6 +88,7 @@ _NUTRIENTES_POR_100 = (
     "proteina_g_por_100",
     "grasa_g_por_100",
     "carbo_g_por_100",
+    *CAMPOS_EXTRA_POR_100,
 )
 
 
@@ -95,11 +105,51 @@ def _dump(obj: Any) -> Any:
     return obj
 
 
+def _conservar_estimacion(anterior: Receta, nueva: Receta) -> Receta:
+    """Lo que el formulario no envía (origen, enlace, rangos…) no debe perderse.
+
+    El rango solo sigue valiendo si la cantidad de ese ingrediente no cambió.
+    """
+    previos = {(i.alimento_id, i.cantidad, i.unidad): i for i in anterior.ingredientes}
+    return nueva.model_copy(
+        update={
+            **{
+                c: getattr(anterior, c)
+                for c in ("origen", "confianza", "url", "pasos", "sin_contar", "al_gusto")
+                if c not in nueva.model_fields_set
+            },
+            "ingredientes": [
+                previos.get((i.alimento_id, i.cantidad, i.unidad), i) for i in nueva.ingredientes
+            ],
+        }
+    )
+
+
+def _paquete(contenido: str) -> bytes:
+    if len(contenido) > MAX_PAQUETE * 4 // 3 + 200:
+        raise ExtensionError("El paquete es demasiado grande (máximo 1 MB).")
+    try:
+        return base64.b64decode(contenido.rpartition(",")[2], validate=True)
+    except ValueError as exc:
+        raise ExtensionError("No se pudo leer el archivo.") from exc
+
+
 class DesktopApi:
     """Métodos invocables desde React."""
 
     def __init__(self, ctx: AppContext) -> None:
         self._ctx = ctx
+        self._asistente = AsistenteContextual(
+            lambda: ctx.servicio,  # cambia al reconfigurar la IA
+            activo=lambda: ctx.ajustes.sugerencias_proactivas,
+            leer=lambda: ctx.ajustes.asistente,
+            guardar=self._guardar_asistente,
+        )
+
+    def _guardar_asistente(self, asistente: AjustesAsistente) -> None:
+        ajustes = self._ctx.ajustes.model_copy(update={"asistente": asistente})
+        guardar_ajustes_en_disco(self._ctx.settings, ajustes)
+        self._ctx.ajustes = ajustes
 
     # --- errores ---
     @staticmethod
@@ -127,6 +177,7 @@ class DesktopApi:
                 "proveedor": self._ctx.servicio.estado_proveedor(),
                 "data_dir": str(self._ctx.data_dir),
                 "tema": self._ctx.ajustes.tema,
+                "salud": bool(self._ctx.extensiones.de_salud()),
             }
         )
 
@@ -262,6 +313,9 @@ class DesktopApi:
     def objetivos(self) -> dict[str, Any]:
         return self._safe(lambda: self._ctx.servicio.objetivos())
 
+    def objetivos_del_dia(self) -> dict[str, Any]:
+        return self._safe(self._ctx.servicio.objetivos_del_dia)
+
     def guardar_objetivos(self, payload: dict[str, Any]) -> dict[str, Any]:
         def accion():
             obj = Objetivos.model_validate(payload)
@@ -358,6 +412,52 @@ class DesktopApi:
             lambda: self._ctx.servicio.buscar_en_internet(consulta, web=bool(web)).to_dict()
         )
 
+    def completar_alimento(self, id_: str, consulta: str | None = None) -> dict[str, Any]:
+        """Opciones para rellenar los nutrientes que le faltan a un alimento.
+
+        No guarda nada. Se busca por el nombre del alimento o por el texto o
+        código de barras que indique el usuario.
+        """
+
+        def accion():
+            alimento = self._alimento_existente(id_)
+            texto = (consulta or "").strip() or alimento.nombre
+            resultado = self._ctx.servicio.buscar_en_internet(texto)
+            opciones = []
+            for c in resultado.candidatos:
+                propuesta = completar.proponer(alimento, c)
+                if propuesta["valores"]:
+                    opciones.append({**c.to_dict(), "propuesta": propuesta})
+            return {
+                "consulta": texto,
+                "faltan": len(completar.campos_que_faltan(alimento)),
+                "opciones": opciones,
+                "avisos": list(resultado.avisos),
+            }
+
+        return self._safe(accion)
+
+    def guardar_completado(
+        self, id_: str, valores: dict[str, Any], origen: str = ""
+    ) -> dict[str, Any]:
+        """Guarda los datos confirmados. Nunca reemplaza un valor existente."""
+
+        def accion():
+            with self._ctx.vault.bloqueo_escritura(self._ctx.vault.alimentos_path):
+                nuevo = completar.aplicar(self._alimento_existente(id_), valores, origen)
+                self._ctx.vault.write_alimentos(
+                    [nuevo if a.id == id_ else a for a in self._ctx.vault.read_alimentos()]
+                )
+            return nuevo
+
+        return self._safe(accion)
+
+    def _alimento_existente(self, id_: str) -> Alimento:
+        alimento = self._ctx.vault.get_alimento(id_)
+        if alimento is None:
+            raise ValueError(f"No existe el alimento {id_!r}.")
+        return alimento
+
     # --- ajustes de búsqueda ---
     def estado_busqueda(self) -> dict[str, Any]:
         def accion():
@@ -371,7 +471,18 @@ class DesktopApi:
                 "web_con_ia": buscador.web_con_ia(),
                 "motivo_web": buscador.motivo_web_no_disponible(),
                 "keyring_disponible": keyring_disponible(),
+                "cache_entradas": self._ctx.servicio.cache.total() if self._ctx.servicio.cache else 0,
             }
+
+        return self._safe(accion)
+
+    def vaciar_cache_busqueda(self) -> dict[str, Any]:
+        """Borra las páginas y artículos guardados al investigar."""
+
+        def accion():
+            if self._ctx.servicio.cache:
+                self._ctx.servicio.cache.vaciar()
+            return {"cache_entradas": 0}
 
         return self._safe(accion)
 
@@ -499,14 +610,116 @@ class DesktopApi:
                     respaldo="receta",
                 )
             receta = Receta.model_validate(datos)
+            if any(map(es_condimento, receta.sin_contar)):
+                receta = receta.model_copy(update={
+                    "sin_contar": [n for n in receta.sin_contar if not es_condimento(n)],
+                    "al_gusto": [*receta.al_gusto, *filter(es_condimento, receta.sin_contar)],
+                })
             for i, existente in enumerate(actuales):
                 if existente.id == receta.id:
+                    receta = _conservar_estimacion(existente, receta)
                     actuales[i] = receta
                     break
             else:
                 actuales.append(receta)
             self._ctx.vault.write_recetas(actuales)
             return receta
+
+        return self._safe(accion)
+
+    # --- estimación de comidas ---
+    @staticmethod
+    def _ingredientes(lista: list[dict[str, Any]]) -> list[Ingrediente]:
+        if not isinstance(lista, list) or len(lista) > MAX_INGREDIENTES_RECETA + 20:
+            raise ValueError("La lista de ingredientes no es válida.")
+        return [Ingrediente.model_validate(i) for i in lista]
+
+    def leer_etiqueta(self, foto: str) -> dict[str, Any]:
+        """Lee una etiqueta. Ni la foto ni los valores se guardan aquí."""
+        return self._safe(lambda: self._ctx.servicio.leer_etiqueta(foto))
+
+    def estimar_foto(self, foto: str) -> dict[str, Any]:
+        return self._safe(
+            lambda: {"resultado": self._turno_foto(self._ctx.servicio.estimar_foto(foto))}
+        )
+
+    def _turno_foto(self, resultado: Resultado) -> dict[str, Any]:
+        self._asistente.usar("foto")
+        return self._dump_resultado(resultado)
+
+    def recalcular_estimacion(
+        self, plato: str, ingredientes: list[dict[str, Any]]
+    ) -> dict[str, Any]:
+        """Recalcula la tarjeta de estimación. No usa la IA ni guarda nada."""
+        return self._safe(
+            lambda: self._ctx.servicio.recalcular_estimacion(
+                plato, self._ingredientes(ingredientes)
+            )
+        )
+
+    def agregar_a_estimacion(
+        self, plato: str, ingredientes: list[dict[str, Any]], nombre: str, receta: bool = False
+    ) -> dict[str, Any]:
+        return self._safe(
+            lambda: self._ctx.servicio.agregar_a_estimacion(
+                plato, self._ingredientes(ingredientes), nombre, receta=bool(receta)
+            )
+        )
+
+    # --- recetas importadas ---
+    def importar_receta(self, origen: str, contenido: str) -> dict[str, Any]:
+        """``origen``: texto, enlace, foto o archivo (data URL). No guarda nada."""
+        def accion():
+            borrador = self._ctx.servicio.importar_receta(origen, contenido)
+            self._asistente.usar("importar")
+            return borrador
+
+        return self._safe(accion)
+
+    def cambiar_ingrediente(
+        self, plato: str, ingredientes: list[dict[str, Any]], indice: int, nombre: str
+    ) -> dict[str, Any]:
+        return self._safe(
+            lambda: self._ctx.servicio.cambiar_ingrediente(
+                plato, self._ingredientes(ingredientes), int(indice), nombre
+            )
+        )
+
+    def guardar_receta_importada(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """El usuario confirmó el borrador."""
+        return self._safe(
+            lambda: {
+                "resultado": self._dump_resultado(
+                    self._ctx.servicio.guardar_receta_importada(
+                        str(payload.get("nombre") or ""),
+                        float(payload.get("porciones") or 0),
+                        self._ingredientes(payload.get("ingredientes") or []),
+                        pasos=[str(p) for p in payload.get("pasos") or []],
+                        url=payload.get("url"),
+                    )
+                )
+            }
+        )
+
+    def guardar_estimacion(
+        self,
+        plato: str,
+        ingredientes: list[dict[str, Any]],
+        registrar: bool = False,
+        fecha: str | None = None,
+        etiqueta: str | None = None,
+    ) -> dict[str, Any]:
+        """El usuario confirmó la tarjeta: crea la receta y, si pidió, la registra."""
+
+        def accion():
+            resultado = self._ctx.servicio.guardar_estimacion(
+                plato,
+                self._ingredientes(ingredientes),
+                registrar=bool(registrar),
+                fecha=self._fecha(fecha),
+                etiqueta=etiqueta,
+            )
+            return {"resultado": self._dump_resultado(resultado)}
 
         return self._safe(accion)
 
@@ -528,33 +741,87 @@ class DesktopApi:
         mensaje: str,
         fecha: str | None = None,
         historial: list[dict[str, Any]] | None = None,
+        modo: str = "auto",
+        enviar_salud: bool = False,
     ) -> dict[str, Any]:
         def accion():
             resultado = self._ctx.servicio.responder(
-                mensaje, fecha=self._fecha(fecha), historial=historial
+                mensaje, fecha=self._fecha(fecha), historial=historial, modo=modo,
+                enviar_salud=enviar_salud is True,
             )
-            return {"resultado": self._dump_resultado(resultado)}
+            return {"resultado": self._turno(resultado, fecha)}
 
         return self._safe(accion)
 
-    def sugerencia_proactiva(self, fecha: str | None = None) -> dict[str, Any]:
-        """Sugerencia para el chat vacío, o None si está desactivada o no hace falta.
+    def _turno(self, resultado: Resultado, fecha: str | None) -> dict[str, Any]:
+        """Resultado de un turno del chat con las acciones que conviene ofrecer."""
+        op = resultado.operacion
+        if resultado.registro is not None:
+            dia = resultado.registro.fecha
+        elif getattr(op, "fecha", None):
+            dia = parsear_fecha(op.fecha, hoy=self._ctx.servicio.fecha_hoy())
+        else:
+            dia = self._fecha(fecha)
+        if op is not None and not resultado.error:
+            self._asistente.usar(op.tipo)
+        acciones = self._asistente.acciones(resultado, dia)
+        return {**self._dump_resultado(resultado), "acciones": _dump(acciones)}
 
-        No usa la IA ni la web: es un cálculo con los datos del usuario.
-        """
+    def ejecutar_accion(
+        self, operacion: dict[str, Any], fecha: str | None = None, clave: str | None = None
+    ) -> dict[str, Any]:
+        """Botón sugerido. Lo que escribe vuelve pendiente de ``confirmar``."""
 
         def accion():
-            if not self._ctx.ajustes.sugerencias_proactivas:
-                return None
-            datos = self._ctx.servicio.sugerir(self._fecha(fecha))
-            return datos if datos.get("proactiva") else None
+            resultado = self._ctx.servicio.ejecutar_accion(operacion, self._fecha(fecha))
+            self._asistente.usar(str(operacion.get("tipo")), clave)
+            return {"resultado": self._turno(resultado, fecha)}
+
+        return self._safe(accion)
+
+    def usar_funcion(self, destino: str, clave: str | None = None) -> dict[str, Any]:
+        """El usuario abrió una pantalla desde un botón: ya no hace falta anunciarla."""
+
+        def accion():
+            if destino not in CAPACIDADES:
+                raise ValueError(f"Destino desconocido: {destino!r}.")
+            self._asistente.usar(destino, clave)
+            return True
+
+        return self._safe(accion)
+
+    def descartar_sugerencias(self, claves: list[str]) -> dict[str, Any]:
+        def accion():
+            self._asistente.descartar(str(c)[:140] for c in list(claves)[:5])
+            return True
+
+        return self._safe(accion)
+
+    def bienvenida(self, fecha: str | None = None) -> dict[str, Any]:
+        """Propuesta del día y ejemplos para el chat vacío. Sin IA ni web."""
+        return self._safe(
+            lambda: self._asistente.bienvenida(self._fecha(fecha), datetime.now().hour)
+        )
+
+    def guardar_ejemplos_bienvenida(self, visibles: bool) -> dict[str, Any]:
+        def accion():
+            self._guardar_asistente(
+                self._ctx.ajustes.asistente.model_copy(update={"ejemplos": bool(visibles)})
+            )
+            return bool(visibles)
 
         return self._safe(accion)
 
     def guardar_sugerencias_proactivas(self, activas: bool) -> dict[str, Any]:
         def accion():
             ajustes = self._ctx.ajustes.model_copy(
-                update={"sugerencias_proactivas": bool(activas)}
+                update={
+                    "sugerencias_proactivas": bool(activas),
+                    # Al activarlas se empieza de cero: vuelve lo descartado.
+                    **({"asistente": self._ctx.ajustes.asistente.model_copy(
+                        update={"descartes": {}, "ejemplos": True}
+                    )} if activas else {}),
+                }
             )
             guardar_ajustes_en_disco(self._ctx.settings, ajustes)
             self._ctx.ajustes = ajustes
@@ -571,7 +838,9 @@ class DesktopApi:
             resultado = self._ctx.servicio.ejecutar(
                 op, registro, confirmado=True
             )
-            return {"resultado": self._dump_resultado(resultado)}
+            if resultado.operacion is None:
+                resultado.operacion = op
+            return {"resultado": self._turno(resultado, fecha)}
 
         return self._safe(accion)
 
@@ -588,13 +857,98 @@ class DesktopApi:
                 else None
             ),
             "error": resultado.error,
+            "para_modelo": resultado.para_modelo,
         }
+
+    # --- salud ---
+    def salud(self, fecha: str | None = None) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.servicio.resumen_salud(self._fecha(fecha)))
+
+    def guardar_medicion(self, datos: dict[str, Any]) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.servicio.guardar_medicion(dict(datos)))
+
+    def borrar_medicion(self, id_: str, fecha: str) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.servicio.salud.borrar(id_, self._fecha(fecha)))
+
+    def borrar_salud(self) -> dict[str, Any]:
+        """Todas las mediciones, las hojas y sus copias. La interfaz lo confirma."""
+
+        def accion():
+            self._ctx.servicio.salud.borrar_todo()
+            return True
+
+        return self._safe(accion)
+
+    def usar_peso(self, peso_kg: float) -> dict[str, Any]:
+        """Pasa al perfil el peso medido: las metas por kg dependen de él."""
+
+        def accion():
+            perfil = self._ctx.servicio.perfil()
+            if perfil is None:
+                raise ValueError("Completa antes tu perfil.")
+            nuevo = Perfil.model_validate({**perfil.model_dump(), "peso_kg": peso_kg})
+            self._ctx.vault.write_perfil(nuevo)
+            return nuevo
+
+        return self._safe(accion)
+
+    def hoja_consulta(self, dias: int = 30, preguntas: str | None = None) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.servicio.hoja_consulta(dias, preguntas))
+
+    def guardar_hoja(self, dias: int = 30, preguntas: str | None = None) -> dict[str, Any]:
+        return self._safe(lambda: str(self._ctx.servicio.guardar_hoja(dias, preguntas)))
+
+    def cambios_receta(self, id_: str) -> dict[str, Any]:
+        """Qué ingrediente pesa más en un límite y qué cambios lo bajarían."""
+        return self._safe(lambda: self._ctx.servicio.cambios_receta(id_))
+
+    # --- extensiones ---
+    def extensiones(self) -> dict[str, Any]:
+        return self._safe(self._listar_extensiones)
+
+    def _listar_extensiones(self) -> dict[str, Any]:
+        return self._ctx.extensiones.listar(self._ctx.servicio.perfil())
+
+    def revisar_extension(self, contenido: str) -> dict[str, Any]:
+        """Comprueba un ``.nutriext`` (base64) y lo describe, sin instalarlo."""
+        return self._safe(lambda: self._ctx.extensiones.revisar(_paquete(contenido)))
+
+    def instalar_extension(self, contenido: str, sha256: str) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.extensiones.instalar(_paquete(contenido), sha256))
+
+    def activar_extension(self, id_: str, activa: bool, acepto: bool = False) -> dict[str, Any]:
+        return self._safe(
+            lambda: self._ctx.extensiones.activar(id_, bool(activa), acepto=acepto is True)
+        )
+
+    def responder_extension(self, id_: str, respuestas: dict[str, Any]) -> dict[str, Any]:
+        return self._safe(lambda: self._ctx.extensiones.responder(id_, dict(respuestas)))
+
+    def quitar_extension(self, id_: str, borrar_respuestas: bool = False) -> dict[str, Any]:
+        def accion():
+            self._ctx.extensiones.quitar(id_, bool(borrar_respuestas))
+            return self._listar_extensiones()
+
+        return self._safe(accion)
+
+    def reglas_receta(self, id_: str) -> dict[str, Any]:
+        """Una porción frente a los límites de las extensiones activas."""
+        return self._safe(lambda: self._ctx.servicio.reglas_receta(id_))
+
+    def reglas_estimacion(
+        self, plato: str, ingredientes: list[dict[str, Any]], fecha: str | None = None
+    ) -> dict[str, Any]:
+        return self._safe(
+            lambda: self._ctx.servicio.reglas_estimacion(
+                plato, self._ingredientes(ingredientes), self._fecha(fecha) if fecha else None
+            )
+        )
 
     # --- reportes ---
     def reporte_diario(self, fecha: str | None = None) -> dict[str, Any]:
         def accion():
             d = self._fecha(fecha)
-            r = generar_reporte_diario(d, self._ctx.vault)
+            r = generar_reporte_diario(d, self._ctx.vault, self._ctx.servicio.motor_reglas())
             path = self._ctx.vault.write_reporte_diario(r)
             return {"reporte": _dump(r), "archivo": str(path)}
 
@@ -605,7 +959,9 @@ class DesktopApi:
             from datetime import timedelta
 
             fin = self._fecha(hasta)
-            r = generar_reporte_semanal(fin - timedelta(days=6), fin, self._ctx.vault)
+            r = generar_reporte_semanal(
+                fin - timedelta(days=6), fin, self._ctx.vault, self._ctx.servicio.motor_reglas()
+            )
             path = self._ctx.vault.write_reporte_semanal(r)
             return {"reporte": _dump(r), "archivo": str(path)}
 
@@ -613,7 +969,9 @@ class DesktopApi:
 
     def reporte_mensual(self, anio: int, mes: int) -> dict[str, Any]:
         def accion():
-            r = generar_reporte_mensual(anio, mes, self._ctx.vault)
+            r = generar_reporte_mensual(
+                anio, mes, self._ctx.vault, self._ctx.servicio.motor_reglas()
+            )
             path = self._ctx.vault.write_reporte_mensual(r)
             return {"reporte": _dump(r), "archivo": str(path)}
 
@@ -652,6 +1010,9 @@ class DesktopApi:
             )
             datos.setdefault(
                 "sugerencias_proactivas", self._ctx.ajustes.sugerencias_proactivas
+            )
+            datos.setdefault(
+                "asistente", self._ctx.ajustes.asistente.model_dump(mode="json")
             )
             ajustes = AjustesApp.model_validate(datos)
             self._ctx.guardar_ajustes(ajustes)

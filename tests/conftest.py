@@ -14,6 +14,15 @@ def _aislar_ajustes(tmp_path, monkeypatch):
     yield
 
 
+@pytest.fixture(autouse=True)
+def _sin_literatura_real(monkeypatch):
+    """Ninguna prueba consulta Europe PMC ni PubMed por accidente."""
+    from app.research.motor import LITERATURA
+
+    for nombre in list(LITERATURA):
+        monkeypatch.setitem(LITERATURA, nombre, lambda *a, **k: [])
+
+
 @pytest.fixture
 def ollama_settings() -> OllamaSettings:
     return OllamaSettings(

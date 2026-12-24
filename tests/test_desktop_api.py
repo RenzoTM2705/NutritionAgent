@@ -428,7 +428,34 @@ def test_fecha_futura_devuelve_error(api: DesktopApi):
 
 def test_sugerencia_proactiva_respeta_el_ajuste(api: DesktopApi):
     _ok(api.guardar_objetivos({"kcal_diarias": 2000, "proteina_g": 150}))
-    assert _ok(api.sugerencia_proactiva())["proactiva"] is True
+    assert "Te faltan" in _ok(api.bienvenida())["proactiva"]["mensaje"]
     assert _ok(api.guardar_sugerencias_proactivas(False)) == {"sugerencias_proactivas": False}
-    assert _ok(api.sugerencia_proactiva()) is None
+    assert _ok(api.bienvenida())["proactiva"] is None
     assert _ok(api.ajustes())["sugerencias_proactivas"] is False
+
+
+def test_accion_de_un_boton_se_confirma_y_continua(api: DesktopApi):
+    _ok(api.guardar_alimento({"nombre": "Arroz", "unidad_base": "g", "kcal_por_100": 130}))
+    op = {"tipo": "agregar_item", "alimento_id": "arroz", "cantidad": 100, "unidad": "g"}
+    r = _ok(api.ejecutar_accion(op))["resultado"]
+    assert r["requiere_confirmacion"] and r["acciones"] == []
+    assert _ok(api.resumen_dia())["items"] == []
+    r = _ok(api.confirmar(r["operacion"]))["resultado"]
+    assert r["cambio"] and r["acciones"][0]["destino"] == "objetivos"
+    assert len(_ok(api.resumen_dia())["items"]) == 1
+    assert api.ejecutar_accion({"tipo": "eliminar_item", "indice": 1})["ok"] is False
+
+
+def test_lo_que_recuerda_el_asistente_sobrevive_a_otros_ajustes(api: DesktopApi):
+    for _ in range(3):
+        _ok(api.descartar_sugerencias(["totales"]))
+    _ok(api.usar_funcion("historial"))
+    _ok(api.guardar_ejemplos_bienvenida(False))
+    _ok(api.guardar_ajustes({"proveedor": "ninguno", "tema": "claro"}))
+    asistente = api._ctx.ajustes.asistente
+    assert (asistente.descartes, asistente.descubiertas, asistente.ejemplos) == ({"totales": 3}, ["historial"], False)
+    assert _ok(api.bienvenida())["ejemplos"] == []
+    # Volver a activar las sugerencias recupera lo ocultado.
+    _ok(api.guardar_sugerencias_proactivas(True))
+    assert api._ctx.ajustes.asistente.descartes == {} and _ok(api.bienvenida())["ejemplos"]
+    assert api.usar_funcion("inventado")["ok"] is False

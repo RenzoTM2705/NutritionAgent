@@ -1,0 +1,11 @@
+{
+  "mensajes": {
+    "pregunta-sodio": "Máximo de sodio que te indicó tu médico, si te dio uno",
+    "sodio": "La OMS recomienda a los adultos menos de 2000 mg de sodio al día, lo que equivale a menos de 5 g de sal. Si tu médico te indicó otra cifra, se usa la suya.",
+    "fibra": "La OMS recomienda al menos 25 g de fibra natural al día. Está en legumbres, verduras, frutas y cereales integrales.",
+    "salados": "Suele llevar mucho sodio. Mira la etiqueta y usa menos cantidad."
+  },
+  "guia": [
+    { "titulo": "De dónde viene el sodio", "texto": "No solo del salero: también de salsas, embutidos, caldos y panes. Comparar etiquetas de productos parecidos ayuda a elegir el que menos lleva.", "fuente": "oms-sodio" }
+  ]
+}

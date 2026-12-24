@@ -9,12 +9,12 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any, Iterable, Sequence
 
 import requests
 
 from app.config import OllamaSettings
-from app.providers.base import ProveedorError
+from app.providers.base import Imagen, ProveedorError, modelo_en_la_nube, url_en_este_equipo
 
 logger = logging.getLogger(__name__)
 
@@ -60,11 +60,31 @@ class OllamaClient:
         self._settings = settings
         self._session = requests.Session()
         self._base = settings.host.rstrip("/")
+        self._vision: bool | None = None
 
     @property
     def model(self) -> str:
         """Modelo activo en este cliente."""
         return self._settings.model
+
+    @property
+    def es_local(self) -> bool:
+        """Si el modelo corre en este equipo (los datos no salen de él)."""
+        return url_en_este_equipo(self._base) and not modelo_en_la_nube(self.model)
+
+    @property
+    def admite_imagenes(self) -> bool:
+        """Lo que declara el propio Ollama; se pregunta una vez por modelo."""
+        if self._vision is None:
+            try:
+                resp = self._request(
+                    "POST", "/api/show", json_body={"model": self.model}, timeout=3.0
+                )
+                capacidades = resp.json().get("capabilities") or []
+            except (OllamaError, ValueError, AttributeError):
+                return False  # sin respuesta no se recuerda: puede arrancar luego
+            self._vision = "vision" in capacidades
+        return self._vision
 
     def with_model(self, nuevo_modelo: str) -> "OllamaClient":
         """Devuelve un nuevo cliente con el mismo host pero otro modelo.
@@ -165,6 +185,7 @@ class OllamaClient:
         options: dict[str, Any] | None = None,
         keep_alive: str | None = None,
         timeout: float | None = None,
+        imagenes: Sequence[Imagen] = (),
     ) -> str:
         """Generación simple. Devuelve el texto de `response`."""
         body: dict[str, Any] = {
@@ -177,6 +198,8 @@ class OllamaClient:
                 **(options or {}),
             },
         }
+        if imagenes:
+            body["images"] = [i.base64 for i in imagenes]
         if format_json:
             body["format"] = "json"
         ka = keep_alive if keep_alive is not None else self._settings.keep_alive

@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "../api.js";
 import { UNIDADES, cx, fechaCorta, fechaLarga, hoyISO, kcal, num, slug, sumarDias } from "../utils.js";
+import Reglas from "./Reglas.jsx";
+import { NUTRIENTES_EXTRA, textoCobertura } from "../nutrientes.js";
 import { ErrorBox, Field, Icon, Modal, Spinner, useConfirmar } from "../ui.jsx";
 
 const MACROS = [
@@ -33,6 +35,8 @@ export default function PanelDia({
   const [alimentos, setAlimentos] = useState([]);
   const [recetas, setRecetas] = useState([]);
   const [objetivos, setObjetivos] = useState(null);
+  // Por qué una extensión cambia alguna meta.
+  const [notas, setNotas] = useState([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState("");
   const [modal, setModal] = useState(null); // 'nuevo' | 'editar'
@@ -48,13 +52,14 @@ export default function PanelDia({
         call("items_crudos", diaHoy),
         call("alimentos"),
         call("recetas"),
-        call("objetivos"),
+        call("objetivos_del_dia"),
       ]);
       setResumen(r);
       setItemsDia(its || []);
       setAlimentos(al || []);
       setRecetas(rec || []);
-      setObjetivos(obj);
+      setObjetivos(obj?.objetivos ?? null);
+      setNotas(obj?.notas ?? []);
     } catch (e) {
       setError(e.message);
     } finally {
@@ -281,7 +286,22 @@ export default function PanelDia({
               );
             })}
           </dl>
+          {notas.map((n) => (
+            <p key={n} className="mt-3 text-xs leading-5 text-slate-500 dark:text-slate-400">
+              {n}
+            </p>
+          ))}
         </section>
+
+        {resumen?.extensiones_danadas?.length ? (
+          <ErrorBox>
+            Una extensión que tenías activa no se puede leer y sus límites no se están vigilando. Revísala en
+            Configuración → Extensiones.
+          </ErrorBox>
+        ) : null}
+        <Reglas reglas={resumen?.reglas} titulo="Límites de tus extensiones" />
+
+        <OtrosNutrientes cobertura={resumen?.cobertura} />
 
         <section aria-labelledby="panel-balance">
           <h2 id="panel-balance" className="mb-2 text-[13px] font-semibold text-slate-600 dark:text-slate-300">
@@ -485,5 +505,46 @@ export default function PanelDia({
         </form>
       </Modal>
     </div>
+  );
+}
+
+/**
+ * Sodio, potasio, etc. Un total al que le faltan alimentos se muestra como
+ * mínimo, para que nunca parezca que se está por debajo de un límite.
+ */
+function OtrosNutrientes({ cobertura }) {
+  const filas = NUTRIENTES_EXTRA.map((n) => ({
+    ...n,
+    c: cobertura?.[n.campo],
+    texto: textoCobertura(cobertura?.[n.campo], n.unidad),
+  }));
+  const conDatos = filas.filter((f) => f.texto);
+  if (!conDatos.length) return null;
+  const sinDatos = filas.filter((f) => !f.texto).map((f) => f.etiqueta.toLowerCase());
+  return (
+    <section aria-labelledby="panel-otros">
+      <h2 id="panel-otros" className="mb-2 text-[13px] font-semibold text-slate-600 dark:text-slate-300">
+        Minerales y otros
+      </h2>
+      <dl className="space-y-1.5 text-xs">
+        {conDatos.map((f) => (
+          <div key={f.campo} className="flex items-baseline justify-between gap-3">
+            <dt className="text-slate-600 dark:text-slate-300">{f.etiqueta}</dt>
+            <dd className="tabular text-right text-slate-500 dark:text-slate-400">
+              <span className="font-semibold text-slate-800 dark:text-slate-100">{f.texto}</span>
+              {f.c.faltan ? ` · ${f.c.faltan === 1 ? "falta 1" : `faltan ${f.c.faltan}`}` : ""}
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {conDatos.some((f) => f.c.faltan) || sinDatos.length ? (
+        <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+          {conDatos.some((f) => f.c.faltan)
+            ? "«Al menos»: hay comidas sin ese dato, así que el total real puede ser mayor. "
+            : ""}
+          {sinDatos.length ? `Sin datos de ${sinDatos.join(", ")}.` : ""}
+        </p>
+      ) : null}
+    </section>
   );
 }

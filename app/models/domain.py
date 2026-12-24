@@ -13,9 +13,11 @@ from __future__ import annotations
 import json
 from datetime import date
 from enum import Enum
-from typing import Any, Optional, Union
+from typing import Annotated, Any, Literal, Optional, Union
 
 from pydantic import BaseModel, Field, field_validator
+
+from app.models.nutrientes import SinExtrasVacios
 
 ValorExtra = Union[str, int, float, bool]
 
@@ -124,7 +126,7 @@ class ActividadDia(BaseModel):
     notas: Optional[str] = Field(default=None, max_length=1000)
 
 # --- Alimentos ---
-class Alimento(BaseModel):
+class Alimento(SinExtrasVacios):
     """Valores nutricionales por 100 g (o 100 ml si unidad base es ml).
 
     ``extras`` permite guardar datos libres (código de barras, alérgenos,
@@ -143,6 +145,12 @@ class Alimento(BaseModel):
     proteina_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
     grasa_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
     carbo_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
+    sodio_mg_por_100: Optional[float] = Field(default=None, ge=0.0, le=60000.0)
+    potasio_mg_por_100: Optional[float] = Field(default=None, ge=0.0, le=60000.0)
+    fosforo_mg_por_100: Optional[float] = Field(default=None, ge=0.0, le=60000.0)
+    fibra_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    azucares_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    grasa_saturada_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     fuente: Optional[str] = Field(default=None, max_length=200)
     notas: Optional[str] = Field(default=None, max_length=1000)
     extras: dict[str, ValorExtra] = Field(default_factory=dict)
@@ -189,6 +197,9 @@ class IngredienteReceta(BaseModel):
     alimento_id: str
     cantidad: float = Field(gt=0.0, le=10000.0)
     unidad: Unidad = Unidad.G
+    # Rango de una cantidad estimada, en la misma unidad.
+    cantidad_min: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
+    cantidad_max: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
 
     @field_validator("alimento_id")
     @classmethod
@@ -204,6 +215,22 @@ class Receta(BaseModel):
     ingredientes: list[IngredienteReceta] = Field(default_factory=list)
     rendimiento_porciones: float = Field(default=1.0, gt=0.0, le=1000.0)
     notas: Optional[str] = Field(default=None, max_length=1000)
+    # «estimacion»: las cantidades se estimaron, no se pesaron.
+    # «importada»: viene de un texto, enlace, foto o archivo del usuario.
+    origen: Optional[Literal["estimacion", "importada"]] = None
+    confianza: Optional[Literal["alta", "media", "baja"]] = None
+    url: Optional[str] = Field(default=None, max_length=2000, pattern=r"^https?://\S+$")
+    pasos: list[Annotated[str, Field(min_length=1, max_length=1000)]] = Field(
+        default_factory=list, max_length=60
+    )
+    # Ingredientes de la receta que no entran en el cálculo. Los «al gusto» son
+    # condimentos: solo dejan incompletos los minerales, no las calorías.
+    sin_contar: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(
+        default_factory=list, max_length=60
+    )
+    al_gusto: list[Annotated[str, Field(min_length=1, max_length=120)]] = Field(
+        default_factory=list, max_length=60
+    )
 
     @field_validator("id")
     @classmethod

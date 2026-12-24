@@ -1,26 +1,28 @@
-# NutritionAgent v0.3.0
+# NutritionAgent v0.5.0
 
-**NutricionAgent pasa a llamarse NutritionAgent** y estrena un rediseño completo centrado en el chat con el agente, un avatar animado y un agente que investiga en la web con fuentes.
+El agente investiga en literatura médica, estima comidas, importa tus recetas y admite extensiones. Reúne también los cambios de la 0.4.0, que no se publicó por separado.
 
 ## Novedades
 
-- **Chat como pantalla principal**, al estilo de los asistentes conversacionales, con el **avatar animado** del agente y el **resumen del día** en un panel lateral (calorías, macros, balance y comidas). El historial y los reportes se abren desde ese panel.
-- **Tres pestañas**: Chat, **Alimentación** (alimentos y recetas con su ficha) y **Configuración**.
-- **Nueva identidad**: negro y verde neón, nuevo logo, icono y pantalla de arranque.
-- **El agente investiga**: responde preguntas de nutrición con fuentes citadas, propone recetas de la web emparejadas con tus alimentos y sugiere qué comer para llegar a tus objetivos. Lee las páginas completas (Tavily avanzado y, con Gemini, la herramienta URL Context) y comprueba cada cifra contra la página.
-- **Google AI Studio gratis con solo la clave**: la app lista los modelos, usa por defecto `gemini-flash-lite-latest` y avisa si eliges un modelo **de pago**.
-- Solo atiende alimentación, nutrición, recetas, actividad física y el uso de la app.
+- **Investigación con literatura médica** (Europe PMC y PubMed, gratis y sin clave), con modos Auto, Web y Profundo. Cada cifra se comprueba contra la fuente que cita.
+- **Estimación de comidas**: ingredientes, porciones, rango y confianza en una tarjeta editable. Nada se guarda sin confirmarlo.
+- **Importar recetas** desde texto, enlace, foto, PDF o Word, y **leer etiquetas** con una foto.
+- **Sodio, potasio, fósforo, fibra, azúcares y grasa saturada**, y búsqueda por código de barras. Si falta un dato, el total dice «al menos».
+- **Siguiente paso** tras cada respuesta, con botones que funcionan según tu configuración.
+- **Extensiones** (`.nutriext`): paquetes de datos, sin código, con límites y avisos para un caso concreto.
+- **Vista Salud**, solo con una extensión de salud activa: agua, presión, peso, análisis, hábitos y una hoja para la consulta. **La app no incluye ninguna extensión de salud y no sustituye la atención médica.**
+- **Más privacidad**: a una IA remota ya no se envían tu perfil ni los totales del día, y se pregunta antes de enviar un mensaje que parezca traer datos de salud.
 
-La lista completa está en [`docs/CHANGELOG.md`](https://github.com/RenzoTM2705/NutritionAgent/blob/v0.3.0/docs/CHANGELOG.md).
+La lista completa está en [`docs/CHANGELOG.md`](https://github.com/RenzoTM2705/NutritionAgent/blob/v0.5.0/docs/CHANGELOG.md).
 
 ## Instalación
 
-1. Descarga `NutritionAgent-Setup-0.3.0.exe` desde los assets de esta release.
+1. Descarga `NutritionAgent-Setup-0.5.0.exe` desde los assets de esta release.
 2. Ejecútalo. Por defecto se instala en `%LOCALAPPDATA%\Programs\NutritionAgent\` (sin permisos de administrador).
 3. Abre NutritionAgent desde el Menú Inicio y completa tu perfil en **Configuración → Perfil**.
 4. En **Configuración → Inteligencia artificial** elige el proveedor: Ollama, una API remota (por ejemplo, tu clave gratuita de Google AI Studio) o Solo memoria.
 
-**Actualizar desde la 0.2.0:** ejecuta el instalador nuevo. La app copia tus datos, ajustes y claves de NutricionAgent a NutritionAgent, sin borrar nada de la carpeta antigua.
+**Actualizar desde la 0.3.0:** ejecuta el instalador nuevo; tus datos se conservan. Los alimentos y recetas que guardes con datos nuevos **no se pueden abrir después con la 0.3.0**. La app guarda antes una copia en `backups`.
 
 ## Dónde están tus datos
 
@@ -35,15 +37,15 @@ Al desinstalar, el instalador pregunta si borrar los datos. Por defecto se conse
 
 - Windows 10/11 (x64), con Microsoft Edge WebView2 (viene de serie).
 - IA: Ollama 0.40 o superior con un modelo (recomendado `qwen3:4b-instruct-2507-q4_K_M`), una API compatible con OpenAI o ninguna (modo Solo memoria).
-- Para que el agente investigue: un proveedor de IA y la clave gratuita de Tavily.
+- Para que el agente investigue: un proveedor de IA. La clave gratuita de Tavily añade la web general.
 
 ## SHA256
 
-`NutritionAgent-Setup-0.3.0.exe`:
+`NutritionAgent-Setup-0.5.0.exe`:
 
-`43F3160B15A118DD89C9E85BB77504D28577AECF4F88C5A00FB53A1588F61FDA`
+`1807F7F761DBC149682CC053D7A0CCCB21AD6210BCEE10FE0B512E027A9584B2`
 
-En PowerShell: `(Get-FileHash .\NutritionAgent-Setup-0.3.0.exe -Algorithm SHA256).Hash`
+En PowerShell: `(Get-FileHash .\NutritionAgent-Setup-0.5.0.exe -Algorithm SHA256).Hash`
 
 ## Pendiente para futuras versiones
 
@@ -65,4 +67,4 @@ En PowerShell: `(Get-FileHash .\NutritionAgent-Setup-0.3.0.exe -Algorithm SHA256
 
 8. Fusionar `develop` en `main` por pull request, para que la rama principal muestre la versión publicada.
 
-La `v0.1.0` se etiquetó sobre `main`. La `v0.2.0` se etiquetó sobre `develop` y después `develop` se fusionó en `main` (el tag queda dentro de `main`). La `v0.3.0` se etiquetó sobre `main` tras fusionar `develop` por pull request.
+La `v0.1.0` se etiquetó sobre `main`. La `v0.2.0` se etiquetó sobre `develop` y después `develop` se fusionó en `main` (el tag queda dentro de `main`). La `v0.3.0` se etiquetó sobre `main` tras fusionar `develop` por pull request. La `v0.5.0` siguió el mismo proceso e incluye la 0.4.0.

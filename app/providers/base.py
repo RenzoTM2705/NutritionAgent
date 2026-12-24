@@ -12,8 +12,12 @@ Reglas:
 
 from __future__ import annotations
 
+import base64
+import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Any, Protocol, runtime_checkable
+from urllib.parse import urlparse
 
 
 class ProveedorError(Exception):
@@ -69,6 +73,22 @@ class ModeloIA:
     detalle: str = ""
 
 
+@dataclass(frozen=True)
+class Imagen:
+    """Una foto en memoria para el modelo. Nunca se escribe en disco."""
+
+    tipo: str  # image/jpeg, image/png o image/webp
+    datos: bytes
+
+    @property
+    def base64(self) -> str:
+        return base64.b64encode(self.datos).decode("ascii")
+
+    @property
+    def url(self) -> str:
+        return f"data:{self.tipo};base64,{self.base64}"
+
+
 @runtime_checkable
 class ProveedorIA(Protocol):
     """Interfaz mínima que consume el intérprete del agente."""
@@ -86,8 +106,9 @@ class ProveedorIA(Protocol):
         options: dict[str, Any] | None = None,
         keep_alive: str | None = None,
         timeout: float | None = None,
+        imagenes: Sequence[Imagen] = (),
     ) -> str:
-        """Genera texto a partir de un prompt."""
+        """Genera texto a partir de un prompt y, si el modelo ve, de imágenes."""
 
     def list_models(self) -> list[Any]:
         """Lista los modelos disponibles."""
@@ -100,6 +121,43 @@ class ProveedorIA(Protocol):
 
     def close(self) -> None:
         """Libera recursos de red."""
+
+
+def url_en_este_equipo(url: str) -> bool:
+    """True si la URL apunta a este mismo ordenador."""
+    host = (urlparse(url if "//" in url else f"//{url}").hostname or "").lower()
+    return host in ("localhost", "::1") or host.startswith("127.")
+
+
+def modelo_en_la_nube(modelo: str) -> bool:
+    """Ollama sirve modelos «…-cloud» desde localhost, pero corren fuera."""
+    return modelo.lower().endswith(("-cloud", ":cloud"))
+
+
+def es_local(proveedor: Any) -> bool:
+    """Si lo que se envía al proveedor se queda en este equipo.
+
+    Ante la duda es False: los datos personales no se envían.
+    """
+    return getattr(proveedor, "es_local", False) is True
+
+
+# Familias que aceptan imágenes según su documentación. Ante la duda, no: es
+# mejor no ofrecer la foto que fallar después de elegirla.
+_CON_VISION = re.compile(
+    r"gemini|gpt-4o|gpt-4\.1|gpt-5|claude-|llama-4|pixtral|gemma-?3|gemma-?4"
+    r"|[-_/]vl\b|\bvl[-_:]|vision|llava|minicpm-v",
+    re.I,
+)
+
+
+def modelo_con_vision(modelo: str) -> bool:
+    return bool(_CON_VISION.search(modelo or ""))
+
+
+def admite_imagenes(proveedor: Any) -> bool:
+    """Si se puede ofrecer la opción de foto con este proveedor."""
+    return getattr(proveedor, "admite_imagenes", False) is True
 
 
 def nombre_de_modelo(modelo: Any) -> str:

@@ -1,0 +1,78 @@
+{
+ "modelo": "models/gemini-flash-lite-latest",
+ "prompt_interprete": 4,
+ "respuestas": {
+  "arroz-chaufa": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"arroz chaufa de pollo\", \"ingredientes\": [{\"nombre\": \"arroz blanco\", \"en\": \"white rice\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"pollo\", \"en\": \"chicken\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"huevo\", \"en\": \"egg\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"cebolla china\", \"en\": \"scallion\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"aceite vegetal\", \"en\": \"vegetable oil\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"salsa de soya\", \"en\": \"soy sauce\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 198, \"etiqueta\": \"almuerzo\", \"fecha\": \"hoy\"}"
+  ],
+  "tallarin-saltado": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"tallarín saltado de res\", \"ingredientes\": [{\"nombre\": \"fideos\", \"en\": \"noodles\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"carne de res\", \"en\": \"beef\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"cebolla\", \"en\": \"onion\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"tomate\", \"en\": \"tomato\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"salsa de soya\", \"en\": \"soy sauce\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"aceite vegetal\", \"en\": \"vegetable oil\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 300, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "sopa-lentejas-carne": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"Sopa de lentejas con carne\", \"ingredientes\": [{\"nombre\": \"Lentejas\", \"en\": \"lentils\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Carne de res\", \"en\": \"beef\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Caldo\", \"en\": \"broth\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 350, \"etiqueta\": \"cena\", \"fecha\": \"hoy\"}"
+  ],
+  "sopa-lentejas": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"sopa de lentejas\", \"ingredientes\": [{\"nombre\": \"lentejas\", \"en\": \"lentils\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"caldo\", \"en\": \"broth\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"verduras\", \"en\": \"vegetables\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 300, \"etiqueta\": \"almuerzo\", \"fecha\": null}"
+  ],
+  "arroz-frejoles": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"arroz blanco con frejoles\", \"ingredientes\": [{\"nombre\": \"arroz blanco\", \"en\": \"white rice\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"frejoles\", \"en\": \"beans\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 300, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "chaufa-camarones": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"arroz chaufa de camarones\", \"ingredientes\": [{\"nombre\": \"arroz blanco\", \"en\": \"white rice\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"camarón\", \"en\": \"shrimp\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"huevo\", \"en\": \"egg\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"cebolla china\", \"en\": \"scallion\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"salsa de soya\", \"en\": \"soy sauce\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"aceite vegetal\", \"en\": \"vegetable oil\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 250, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "sandwich-cerdo": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"s\\u00e1ndwich de cerdo con queso\", \"ingredientes\": [{\"nombre\": \"pan de molde\", \"en\": \"sliced bread\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"carne de cerdo\", \"en\": \"pork meat\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"queso\", \"en\": \"cheese\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 135, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "res-arroz-verduras": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"carne de res con arroz y verduras\", \"ingredientes\": [{\"nombre\": \"carne de res\", \"en\": \"beef\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"arroz\", \"en\": \"rice\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"verduras\", \"en\": \"vegetables\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 300, \"etiqueta\": \"almuerzo\", \"fecha\": \"hoy\"}"
+  ],
+  "macarrones-queso": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"macarrones con queso\", \"ingredientes\": [{\"nombre\": \"macarrones\", \"en\": \"macaroni\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"queso cheddar\", \"en\": \"cheddar cheese\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"mantequilla\", \"en\": \"butter\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"leche\", \"en\": \"milk\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 230, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "lasana-carne": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"lasaña de carne\", \"ingredientes\": [{\"nombre\": \"láminas de lasaña\", \"en\": \"lasagna noodles\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"carne molida\", \"en\": \"ground beef\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"salsa de tomate\", \"en\": \"tomato sauce\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"queso mozzarella\", \"en\": \"mozzarella cheese\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 250, \"etiqueta\": \"cena\", \"fecha\": null}"
+  ],
+  "ensalada-papa": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"ensalada de papa con mayonesa\", \"ingredientes\": [{\"nombre\": \"papa\", \"en\": \"potato\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"mayonesa\", \"en\": \"mayonnaise\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 138, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "tostada-francesa": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"tostadas francesas\", \"ingredientes\": [{\"nombre\": \"pan de molde\", \"en\": \"sliced bread\", \"estado\": \"crudo\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"huevo\", \"en\": \"egg\", \"estado\": \"crudo\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"leche\", \"en\": \"milk\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"mantequilla\", \"en\": \"butter\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 130, \"etiqueta\": \"desayuno\", \"fecha\": \"hoy\"}"
+  ],
+  "arroz-leche": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"arroz con leche\", \"ingredientes\": [{\"nombre\": \"arroz\", \"en\": \"rice\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"leche\", \"en\": \"milk\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"azúcar\", \"en\": \"sugar\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 130, \"etiqueta\": null, \"fecha\": \"hoy\"}"
+  ],
+  "sandwich-atun": [
+   "{\n  \"tipo\": \"estimar_comida\",\n  \"plato\": \"sándwich de atún con mayonesa\",\n  \"ingredientes\": [\n    {\n      \"nombre\": \"pan blanco\",\n      \"en\": \"white bread\",\n      \"estado\": null,\n      \"cantidad\": null,\n      \"medida\": null,\n      \"tamano\": null\n    },\n    {\n      \"nombre\": \"atún en lata\",\n      \"en\": \"canned tuna\",\n      \"estado\": null,\n      \"cantidad\": null,\n      \"medida\": null,\n      \"tamano\": null\n    },\n    {\n      \"nombre\": \"mayonesa\",\n      \"en\": \"mayonnaise\",\n      \"estado\": null,\n      \"cantidad\": null,\n      \"medida\": null,\n      \"tamano\": null\n    }\n  ],\n  \"total_g\": 180,\n  \"etiqueta\": \"cena\",\n  \"fecha\": null\n}"
+  ],
+  "tortilla-queso": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"tortilla de huevo con queso\", \"ingredientes\": [{\"nombre\": \"huevo\", \"en\": \"egg\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"queso\", \"en\": \"cheese\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"aceite vegetal\", \"en\": \"vegetable oil\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 130, \"etiqueta\": \"desayuno\", \"fecha\": \"hoy\"}"
+  ],
+  "avena-leche": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"avena con leche\", \"ingredientes\": [{\"nombre\": \"avena\", \"en\": \"oats\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"leche descremada\", \"en\": \"skim milk\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 240, \"etiqueta\": \"desayuno\", \"fecha\": \"hoy\"}"
+  ],
+  "carne-pimiento": [
+   "{\n  \"tipo\": \"estimar_comida\",\n  \"plato\": \"carne de res salteada con pimientos y cebolla\",\n  \"ingredientes\": [\n    {\n      \"nombre\": \"carne de res\",\n      \"en\": \"beef\",\n      \"estado\": \"cocido\",\n      \"cantidad\": null,\n      \"medida\": null,\n      \"tamano\": null\n    },\n    {\n      \"nombre\": \"pimiento\",\n      \"en\": \"bell pepper\",\n      \"estado\": \"cocido\",\n      \"cantidad\": null,\n      \"medida\": null,\n      \"tamano\": null\n    },\n    {\n      \"nombre\": \"cebolla\",\n      \"en\": \"onion\",\n      \"estado\": \"cocido\",\n      \"cantidad\": null,\n      \"medida\": null,\n      \"tamano\": null\n    },\n    {\n      \"nombre\": \"aceite vegetal\",\n      \"en\": \"vegetable oil\",\n      \"estado\": null,\n      \"cantidad\": null,\n      \"medida\": null,\n      \"tamano\": null\n    },\n    {\n      \"nombre\": \"salsa de soya\",\n      \"en\": \"soy sauce\",\n      \"estado\": null,\n      \"cantidad\": null,\n      \"medida\": null,\n      \"tamano\": null\n    }\n  ],\n  \"total_g\": 217,\n  \"etiqueta\": null,\n  \"fecha\": null\n}"
+  ],
+  "porcion-chaufa": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"arroz chaufa de pollo\", \"ingredientes\": [{\"nombre\": \"arroz\", \"en\": \"rice\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": \"taza\", \"tamano\": null}, {\"nombre\": \"pollo\", \"en\": \"chicken\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"huevo\", \"en\": \"egg\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"aceite vegetal\", \"en\": \"vegetable oil\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"salsa de soya\", \"en\": \"soy sauce\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": null, \"etiqueta\": \"almuerzo\", \"fecha\": \"hoy\"}"
+  ],
+  "porcion-frejoles": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"arroz con frejoles\", \"ingredientes\": [{\"nombre\": \"arroz\", \"en\": \"rice\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"frejoles\", \"en\": \"beans\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": null, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "porcion-queso": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"sándwich de queso a la plancha\", \"ingredientes\": [{\"nombre\": \"pan de molde\", \"en\": \"sliced bread\", \"estado\": null, \"cantidad\": null, \"medida\": \"unidad\", \"tamano\": null}, {\"nombre\": \"queso\", \"en\": \"cheese\", \"estado\": null, \"cantidad\": null, \"medida\": \"tajada\", \"tamano\": null}, {\"nombre\": \"mantequilla\", \"en\": \"butter\", \"estado\": null, \"cantidad\": null, \"medida\": \"cucharadita\", \"tamano\": null}], \"total_g\": null, \"etiqueta\": \"cena\", \"fecha\": \"hoy\"}"
+  ],
+  "porcion-lentejas": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"sopa de lentejas\", \"ingredientes\": [{\"nombre\": \"lentejas\", \"en\": \"lentils\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"caldo\", \"en\": \"broth\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": null, \"etiqueta\": null, \"fecha\": null}"
+  ],
+  "porcion-mani": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"sándwich de mantequilla de maní en pan blanco\", \"ingredientes\": [{\"nombre\": \"pan blanco\", \"en\": \"white bread\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"mantequilla de maní\", \"en\": \"peanut butter\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": null, \"etiqueta\": \"desayuno\", \"fecha\": null}"
+  ],
+  "porcion-tostada": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"tostadas francesas\", \"ingredientes\": [{\"nombre\": \"pan de molde\", \"en\": \"sliced bread\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"huevo\", \"en\": \"egg\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"leche\", \"en\": \"milk\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"mantequilla\", \"en\": \"butter\", \"estado\": null, \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": null, \"etiqueta\": \"desayuno\", \"fecha\": \"hoy\"}"
+  ],
+  "pollo-arroz-verduras": [
+   "{\"tipo\": \"estimar_comida\", \"plato\": \"Pollo con arroz y verduras\", \"ingredientes\": [{\"nombre\": \"Pollo\", \"en\": \"chicken breast\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Arroz\", \"en\": \"white rice\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}, {\"nombre\": \"Verduras\", \"en\": \"mixed vegetables\", \"estado\": \"cocido\", \"cantidad\": null, \"medida\": null, \"tamano\": null}], \"total_g\": 300, \"etiqueta\": \"almuerzo\", \"fecha\": \"hoy\"}"
+  ]
+ }
+}

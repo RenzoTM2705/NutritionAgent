@@ -168,6 +168,7 @@ def test_run_loop_con_item_invalido_guardado_no_cierra_la_app(vault: Vault):
     )
     console = _console_silenciosa()
     client = MagicMock()
+    client.es_local = True  # solo un modelo local recibe los totales
     with patch(
         "app.agent.loop.Prompt.ask",
         side_effect=_lines("¿cuántas kcal llevo?", "/hoy", "/salir"),

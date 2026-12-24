@@ -1,0 +1,10 @@
+{
+  "formato": 1,
+  "id": "mas-fibra-menos-sal",
+  "nombre": "Más fibra, menos sal",
+  "version": "1.0.0",
+  "app_minima": "0.4.0",
+  "descripcion": "Ejemplo de extensión: vigila el sodio y la fibra con las recomendaciones generales de la OMS.",
+  "autor": "NutritionAgent (ejemplo)",
+  "alcance": "Para personas adultas sin una enfermedad que cambie estas cantidades. Es un ejemplo para probar las extensiones, no un plan de alimentación."
+}

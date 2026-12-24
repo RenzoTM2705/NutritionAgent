@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { NUTRIENTES_EXTRA, cantidadDe, conocido } from "./nutrientes.js";
 import { cx } from "./utils.js";
 
 const PATHS = {
@@ -58,6 +59,9 @@ const PATHS = {
   libro: "M4 5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2V5Zm0 15a2 2 0 0 0 2 2h13v-4",
   enlace: "M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1",
   mas: "M12 5v14M5 12h14",
+  pieza:
+    "M9 5a2 2 0 1 1 4 0v1h4a1 1 0 0 1 1 1v4h1a2 2 0 1 1 0 4h-1v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3V5Z",
+  camara: "M4 8a2 2 0 0 1 2-2h2l1.5-2h5L16 6h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8Zm11.5 4.5a3.5 3.5 0 1 1-7 0 3.5 3.5 0 0 1 7 0Z",
 };
 
 export function Icon({ name, size = 18, className = "" }) {
@@ -362,6 +366,7 @@ export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hech
       {candidatos.map((c, i) => {
         const clave = `${c.codigo || c.nombre}-${i}`;
         const hecho = hechos.includes(clave);
+        const extras = NUTRIENTES_EXTRA.filter((n) => conocido(c[n.por100]));
         return (
           <li
             key={clave}
@@ -394,6 +399,11 @@ export function ListaCandidatos({ candidatos, onElegir, accion = "Guardar", hech
                 · P {fmtValor(c.proteina_g_por_100)} · G {fmtValor(c.grasa_g_por_100)} · C{" "}
                 {fmtValor(c.carbo_g_por_100)} — por 100 {c.unidad_base === "ml" ? "ml" : "g"}
               </p>
+              {extras.length ? (
+                <p className="text-[11px] tabular-nums text-slate-500 dark:text-slate-400">
+                  {extras.map((n) => `${n.etiqueta} ${cantidadDe(c[n.por100], n.unidad)}`).join(" · ")}
+                </p>
+              ) : null}
               {c.evidencia ? (
                 <blockquote className="mt-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[11px] italic text-slate-700 dark:bg-amber-400/[0.07] dark:text-slate-300">
                   “{c.evidencia}”

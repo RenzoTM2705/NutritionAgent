@@ -12,10 +12,12 @@ o 100 ml, el mismo formato que guarda la bóveda.
 from __future__ import annotations
 
 import logging
+import re
 from typing import Any, Optional
 
 import requests
 
+from app.models.nutrientes import NUTRIENTES_EXTRA, g_a_mg, sal_g_a_sodio_mg
 from app.search.base import (
     MAX_KCAL as _MAX_KCAL,
     MAX_MACRO as _MAX_MACRO,
@@ -29,9 +31,20 @@ logger = logging.getLogger(__name__)
 
 URL_BUSCADOR = "https://search.openfoodfacts.org/search"
 URL_CLASICA = "https://world.openfoodfacts.org/cgi/search.pl"
+URL_CODIGO = "https://world.openfoodfacts.org/api/v2/product/{codigo}.json"
 URL_PRODUCTO = "https://world.openfoodfacts.org/product/{codigo}"
 CAMPOS = "code,product_name,brands,nutriments,product_quantity_unit"
 KJ_POR_KCAL = 4.184
+# Campo del dominio -> clave de Open Food Facts. OFF da todo en gramos,
+# también los minerales.
+_EXTRAS = {
+    "sodio_mg": "sodium_100g",
+    "potasio_mg": "potassium_100g",
+    "fosforo_mg": "phosphorus_100g",
+    "fibra_g": "fiber_100g",
+    "azucares_g": "sugars_100g",
+    "grasa_saturada_g": "saturated-fat_100g",
+}
 
 
 def buscar_en_open_food_facts(
@@ -85,6 +98,93 @@ def buscar_en_open_food_facts(
     )
 
 
+def es_codigo_barras(texto: str) -> bool:
+    """EAN-8, UPC-A, EAN-13 o GTIN-14, con o sin espacios o guiones."""
+    return re.fullmatch(r"\d{8}|\d{12,14}", _solo_codigo(texto)) is not None
+
+
+def _solo_codigo(texto: str) -> str:
+    return re.sub(r"[\s-]", "", texto or "")
+
+
+def _digito_control_valido(codigo: str) -> bool:
+    suma = sum(
+        int(d) * (3 if i % 2 else 1) for i, d in enumerate(reversed(codigo))
+    )
+    return suma % 10 == 0
+
+
+def buscar_por_codigo(
+    codigo: str,
+    *,
+    timeout_s: float = 15.0,
+    session: requests.Session | None = None,
+) -> list[CandidatoAlimento]:
+    """Producto con ese código de barras; lista vacía si no está en la base.
+
+    A diferencia de la búsqueda por nombre, se devuelve aunque no traiga
+    kcal: el código identifica el producto y el resto se puede escribir.
+    """
+    limpio = _solo_codigo(codigo)
+    if not es_codigo_barras(limpio):
+        raise BusquedaError("Un código de barras tiene 8, 12, 13 o 14 números.")
+    if not _digito_control_valido(limpio):
+        raise BusquedaError(
+            f"El código {limpio} no es válido: revisa los números, alguno está cambiado."
+        )
+    sesion = session or requests.Session()
+    try:
+        resp = sesion.get(
+            URL_CODIGO.format(codigo=limpio),
+            params={"fields": CAMPOS + ",product_name_es"},
+            headers={"User-Agent": USER_AGENT, "Accept": "application/json"},
+            timeout=timeout_s,
+        )
+        if resp.status_code == 404:  # producto desconocido
+            return []
+        if resp.status_code == 429:
+            raise BusquedaError("Open Food Facts: demasiadas consultas; espera un minuto.")
+        resp.raise_for_status()
+        datos = resp.json()
+    except (requests.RequestException, ValueError) as exc:
+        logger.warning("Open Food Facts (código) falló: %s", exc)
+        raise BusquedaError(
+            "No se pudo consultar Open Food Facts. Revisa tu conexión a internet."
+        ) from exc
+    producto = datos.get("product") if isinstance(datos, dict) else None
+    if not isinstance(producto, dict) or not producto:
+        return []
+    producto = dict(producto)
+    producto.setdefault("code", limpio)
+    producto["product_name"] = (
+        _texto(producto.get("product_name_es"))
+        or _texto(producto.get("product_name"))
+        or f"Producto {limpio}"
+    )
+    candidato = _candidato(producto)
+    if candidato is None:
+        return []
+    if candidato.kcal_por_100 is None:
+        candidato.avisos.append("La ficha no trae calorías: cópialas de la etiqueta.")
+    return [candidato]
+
+
+def _extras(n: dict[str, Any]) -> dict[str, Optional[float]]:
+    salida: dict[str, Optional[float]] = {}
+    for nutriente in NUTRIENTES_EXTRA:
+        maximo = nutriente.maximo_por_100
+        gramos = _numero(n.get(_EXTRAS[nutriente.campo]), 100.0)
+        if nutriente.unidad == "mg":
+            valor = g_a_mg(gramos)
+            if valor is None and nutriente.campo == "sodio_mg":
+                # Muchas etiquetas declaran sal en lugar de sodio.
+                valor = sal_g_a_sodio_mg(_numero(n.get("salt_100g"), 100.0))
+        else:
+            valor = gramos
+        salida[nutriente.campo_por_100] = _numero(valor, maximo)
+    return salida
+
+
 def _candidatos(productos: list[Any], limite: int) -> list[CandidatoAlimento]:
     vistos: set[tuple[str, Optional[str], float]] = set()
     salida: list[CandidatoAlimento] = []
@@ -131,6 +231,7 @@ def _candidato(producto: dict[str, Any]) -> CandidatoAlimento | None:
         carbo_g_por_100=_numero(n.get("carbohydrates_100g"), _MAX_MACRO),
         codigo=codigo,
         url=URL_PRODUCTO.format(codigo=codigo) if codigo else None,
+        **_extras(n),
     )
 
 

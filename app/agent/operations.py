@@ -14,7 +14,9 @@ from typing import Annotated, Literal, Optional, Union
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError, field_validator
 
 from app.core.catalogo import id_unico, por_100
+from app.estimation.motor import MAX_INGREDIENTES, IngredienteMencionado
 from app.models.domain import Alimento, Unidad, ValorExtra, validar_unidad_base
+from app.models.nutrientes import CAMPOS_EXTRA_POR_100, sal_g_a_sodio_mg
 
 
 class _BaseOp(BaseModel):
@@ -89,6 +91,14 @@ class AltaAlimentoOp(_BaseOp):
     proteina_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
     grasa_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
     carbo_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=200.0)
+    # Sal o sodio, según lo que diga el usuario; la app convierte la sal.
+    sal_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    sodio_mg_por_100: Optional[float] = Field(default=None, ge=0.0, le=60000.0)
+    potasio_mg_por_100: Optional[float] = Field(default=None, ge=0.0, le=60000.0)
+    fosforo_mg_por_100: Optional[float] = Field(default=None, ge=0.0, le=60000.0)
+    fibra_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    azucares_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
+    grasa_saturada_g_por_100: Optional[float] = Field(default=None, ge=0.0, le=100.0)
     fuente: Optional[str] = Field(default=None, max_length=200)
     notas: Optional[str] = Field(default=None, max_length=1000)
     extras: dict[str, ValorExtra] = Field(default_factory=dict)
@@ -112,6 +122,10 @@ class AltaAlimentoOp(_BaseOp):
         def normalizar(valor: Optional[float]) -> Optional[float]:
             return valor if cantidad is None else por_100(valor, cantidad)
 
+        extras = {c: normalizar(getattr(self, c)) for c in CAMPOS_EXTRA_POR_100}
+        if extras["sodio_mg_por_100"] is None:
+            extras["sodio_mg_por_100"] = normalizar(sal_g_a_sodio_mg(self.sal_g_por_100))
+
         return Alimento(
             id=id_,
             nombre=self.nombre,
@@ -122,6 +136,7 @@ class AltaAlimentoOp(_BaseOp):
             proteina_g_por_100=normalizar(self.proteina_g_por_100),
             grasa_g_por_100=normalizar(self.grasa_g_por_100),
             carbo_g_por_100=normalizar(self.carbo_g_por_100),
+            **extras,
             fuente=self.fuente,
             notas=self.notas,
             extras=self.extras,
@@ -192,6 +207,10 @@ class InvestigarOp(_BaseOp):
     tipo: Literal["investigar"]
     pregunta: str = Field(min_length=3, max_length=200)
     tema: Literal["nutricion", "alimento", "actividad", "salud", "receta"] = "nutricion"
+    # Palabras clave en inglés para la literatura médica.
+    consulta_en: Optional[str] = Field(default=None, max_length=120)
+    # Lo elige el usuario en el chat, no el modelo.
+    modo: Literal["auto", "web", "profundo"] = "auto"
 
 
 class BuscarRecetaWebOp(_BaseOp):
@@ -199,6 +218,22 @@ class BuscarRecetaWebOp(_BaseOp):
 
     tipo: Literal["buscar_receta_web"]
     consulta: str = Field(min_length=2, max_length=100)
+
+
+class EstimarComidaOp(_BaseOp):
+    """Descompone una comida sin datos en ingredientes; la app calcula.
+
+    El modelo nunca escribe calorías ni gramos supuestos: solo lo que dijo el
+    usuario. Nada se guarda hasta que el usuario confirma la tarjeta.
+    """
+
+    tipo: Literal["estimar_comida"]
+    plato: str = Field(min_length=1, max_length=100)
+    ingredientes: list[IngredienteMencionado] = Field(min_length=1, max_length=MAX_INGREDIENTES)
+    # Peso total del plato, si el usuario lo dijo ("300 g de causa").
+    total_g: Optional[float] = Field(default=None, gt=0.0, le=10000.0)
+    etiqueta: Optional[str] = Field(default=None, max_length=60)
+    fecha: Optional[str] = None
 
 
 class SugerirOp(_BaseOp):
@@ -224,6 +259,7 @@ Operacion = Annotated[
         RegistrarActividadOp,
         ResponderOp,
         BuscarAlimentoOp,
+        EstimarComidaOp,
     ],
     Field(discriminator="tipo"),
 ]
