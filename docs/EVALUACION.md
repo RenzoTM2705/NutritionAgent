@@ -57,6 +57,14 @@ Mismo modelo, con el prompt del intérprete en su versión 2.
 - Punto débil: en `inv-proteina`, 2 de las 3 fuentes citadas son blogs, y en `inv-creatina` se cita la web de una tienda de suplementos.
 - El prompt nuevo empeoró `memoria-02` («pon la mitad que eso»): editaba un item en vez de agregar otro. Se añadió una regla y ese caso y `ambiguo-04` acertaron en 4 de 4 pasadas. Como la regla se escribió mirando esos dos casos, el 50 de 50 es algo optimista.
 
+## Fase 2: micronutrientes (2026-12-23)
+
+El intérprete pasa a la versión 3 (sal, minerales y código de barras). Mismo modelo.
+
+- Los 50 casos anteriores: 50 de 50.
+- 3 casos nuevos (código de barras, sal en una etiqueta y sodio del día): 3 de 3.
+- Mediana: 0,8 s, 1 llamada a la IA y ~2350 tokens (antes ~2000 en la línea base).
+
 ## Límites
 
 - Las reglas comprueban que haya citas válidas, fuentes del tema y cifras respaldadas. No juzgan si la conclusión es médicamente correcta.

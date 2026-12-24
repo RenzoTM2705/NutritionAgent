@@ -1,42 +1,42 @@
 {
  "modelo": "models/gemini-flash-lite-latest",
- "prompt_interprete": 2,
+ "prompt_interprete": 3,
  "respuestas": {
   "ciencia-01": [
-   "{\n  \"tipo\": \"investigar\",\n  \"pregunta\": \"¿La creatina es segura para los riñones en personas sanas?\",\n  \"consulta_en\": \"creatine kidney function healthy adults\",\n  \"tema\": \"salud\"\n}"
+   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfLa creatina es segura para los riñones en personas sanas?\", \"consulta_en\": \"creatine kidney function safe healthy individuals\", \"tema\": \"salud\"}"
   ],
   "ciencia-02": [
-   "{\n  \"tipo\": \"investigar\",\n  \"pregunta\": \"¿Cuánta proteína necesita al día una persona que entrena fuerza?\",\n  \"consulta_en\": \"protein intake resistance training daily\",\n  \"tema\": \"nutricion\"\n}"
+   "{\n  \"tipo\": \"investigar\",\n  \"pregunta\": \"¿Cuánta proteína necesita al día una persona que entrena fuerza?\",\n  \"consulta_en\": \"protein intake resistance training\",\n  \"tema\": \"nutricion\"\n}"
   ],
   "ciencia-03": [
-   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfEl ayuno intermitente sirve para bajar de peso?\", \"consulta_en\": \"intermittent fasting weight loss\", \"tema\": \"nutricion\"}"
+   "{\n  \"tipo\": \"investigar\",\n  \"pregunta\": \"¿El ayuno intermitente sirve para bajar de peso?\",\n  \"consulta_en\": \"intermittent fasting weight loss\",\n  \"tema\": \"nutricion\"\n}"
   ],
   "ciencia-04": [
-   "{\n  \"tipo\": \"investigar\",\n  \"pregunta\": \"¿Comer menos sal baja la presión arterial?\",\n  \"consulta_en\": \"sodium reduction blood pressure\",\n  \"tema\": \"salud\"\n}"
+   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfComer menos sal baja la presi\\u00f3n arterial?\", \"consulta_en\": \"sodium reduction blood pressure\", \"tema\": \"salud\"}"
   ],
   "ciencia-05": [
-   "{\n  \"tipo\": \"investigar\",\n  \"pregunta\": \"El café aumenta el riesgo de problemas del corazón\",\n  \"consulta_en\": \"coffee cardiovascular disease risk\",\n  \"tema\": \"salud\"\n}"
+   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfEl caf\\u00e9 aumenta el riesgo de problemas del coraz\\u00f3n?\", \"consulta_en\": \"coffee cardiovascular disease risk\", \"tema\": \"salud\"}"
   ],
   "ciencia-06": [
    "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfQu\\u00e9 alimentos tienen m\\u00e1s hierro?\", \"consulta_en\": \"foods high in iron\", \"tema\": \"nutricion\"}"
   ],
   "ciencia-07": [
-   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfLos edulcorantes artificiales hacen da\\u00f1o?\", \"consulta_en\": \"artificial sweeteners health effects safety\", \"tema\": \"salud\"}"
+   "{\"tipo\": \"investigar\", \"pregunta\": \"\\u00bfLos edulcorantes artificiales hacen da\\u00f1o?\", \"consulta_en\": \"artificial sweeteners health effects safety\", \"tema\": \"nutricion\"}"
   ],
   "generico-01": [
    "{\"tipo\": \"buscar_alimento\", \"consulta\": \"quinua cocida\", \"consulta_en\": \"cooked quinoa\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
   ],
   "generico-02": [
-   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"palta\", \"consulta_en\": \"avocado\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+   "{\"tipo\": \"consultar_alimentos\", \"texto\": \"palta\"}"
   ],
   "generico-03": [
-   "{\n  \"tipo\": \"buscar_alimento\",\n  \"consulta\": \"huevos revueltos\",\n  \"consulta_en\": \"scrambled eggs\",\n  \"en_la_web\": false,\n  \"cantidad\": 188,\n  \"unidad\": \"g\"\n}"
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"huevos revueltos\", \"consulta_en\": \"scrambled eggs\", \"en_la_web\": false, \"cantidad\": 188, \"unidad\": \"g\"}"
   ],
   "generico-04": [
-   "{\n  \"tipo\": \"buscar_alimento\",\n  \"consulta\": \"camote sancochado\",\n  \"consulta_en\": \"boiled sweet potato\",\n  \"en_la_web\": false,\n  \"cantidad\": null,\n  \"unidad\": null\n}"
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"camote sancochado\", \"consulta_en\": \"boiled sweet potato\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
   ],
   "generico-05": [
-   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"arroz_blanco_cocido\", \"cantidad\": 150, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": null}"
+   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"arroz_blanco_cocido\", \"cantidad\": 150.0, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": null}"
   ],
   "generico-06": [
    "{\"tipo\": \"agregar_item\", \"alimento_id\": \"pechuga_de_pollo\", \"cantidad\": 120, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": \"hoy\"}"
@@ -45,22 +45,22 @@
    "{\"tipo\": \"agregar_item\", \"alimento_id\": \"leche_entera\", \"cantidad\": 250, \"unidad\": \"ml\", \"etiqueta\": null, \"fecha\": null}"
   ],
   "generico-08": [
-   "{\n  \"tipo\": \"agregar_item\",\n  \"alimento_id\": \"huevo\",\n  \"cantidad\": 2,\n  \"unidad\": \"unidad\",\n  \"etiqueta\": null,\n  \"fecha\": null\n}"
+   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"huevo\", \"cantidad\": 2, \"unidad\": \"unidad\", \"etiqueta\": null, \"fecha\": null}"
   ],
   "marca-01": [
-   "{\n  \"tipo\": \"buscar_alimento\",\n  \"consulta\": \"Inca Kola\",\n  \"consulta_en\": \"Inca Kola\",\n  \"en_la_web\": false,\n  \"cantidad\": null,\n  \"unidad\": null\n}"
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"Inca Kola\", \"consulta_en\": \"Inca Kola\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
   ],
   "marca-02": [
    "{\"tipo\": \"buscar_alimento\", \"consulta\": \"galleta Oreo\", \"consulta_en\": \"Oreo cookie\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
   ],
   "marca-03": [
-   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"yogurt Gloria de fresa\", \"consulta_en\": \"strawberry yogurt\", \"en_la_web\": true, \"cantidad\": null, \"unidad\": null}"
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"yogurt Gloria de fresa\", \"consulta_en\": \"strawberry yogurt Gloria\", \"en_la_web\": true, \"cantidad\": null, \"unidad\": null}"
   ],
   "marca-04": [
-   "{\"tipo\": \"alta_alimento\", \"nombre\": \"Barra de cereal\", \"unidad_base\": \"g\", \"cantidad_referencia\": 40, \"peso_referencia_g\": 40, \"kcal_por_100\": 180, \"proteina_g_por_100\": 6, \"grasa_g_por_100\": null, \"carbo_g_por_100\": null, \"notas\": null}"
+   "{\n  \"tipo\": \"alta_alimento\",\n  \"nombre\": \"Barra de cereal\",\n  \"unidad_base\": \"g\",\n  \"cantidad_referencia\": 40,\n  \"peso_referencia_g\": 40,\n  \"kcal_por_100\": 180,\n  \"proteina_g_por_100\": 6,\n  \"grasa_g_por_100\": null,\n  \"carbo_g_por_100\": null,\n  \"sodio_mg_por_100\": null,\n  \"sal_g_por_100\": null,\n  \"potasio_mg_por_100\": null,\n  \"fosforo_mg_por_100\": null,\n  \"fibra_g_por_100\": null,\n  \"azucares_g_por_100\": null,\n  \"grasa_saturada_g_por_100\": null,\n  \"notas\": null\n}"
   ],
   "peruano-01": [
-   "{\n  \"tipo\": \"buscar_receta_web\",\n  \"consulta\": \"ceviche\"\n}"
+   "{\"tipo\": \"buscar_receta_web\", \"consulta\": \"ceviche\"}"
   ],
   "peruano-02": [
    "{\"tipo\": \"agregar_receta\", \"receta_id\": \"aji_de_gallina\", \"cantidad\": 1, \"unidad\": \"porcion\", \"etiqueta\": null, \"fecha\": null}"
@@ -72,37 +72,37 @@
    "{\"tipo\": \"buscar_receta_web\", \"consulta\": \"tacu tacu alta en proteina\"}"
   ],
   "peruano-05": [
-   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"causa limeña\", \"consulta_en\": \"causa limeña\", \"en_la_web\": false, \"cantidad\": 300, \"unidad\": \"g\"}"
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"causa limeña\", \"consulta_en\": \"peruvian potato casserole\", \"en_la_web\": false, \"cantidad\": 300, \"unidad\": \"g\"}"
   ],
   "peruano-06": [
-   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"cancha serrana\", \"consulta_en\": \"toasted corn cancha\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"cancha serrana\", \"consulta_en\": \"toasted corn snack\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
   ],
   "ambiguo-01": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"Por favor, indícame la cantidad de arroz que comiste (por ejemplo: '150 g de arroz') para poder registrarlo.\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Por favor, indícame la cantidad de arroz que comiste para poder registrarla.\"}"
   ],
   "ambiguo-02": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"Para registrar tu comida, por favor indica los alimentos y cantidades por separado o busca y agrega las recetas disponibles como el Ají de gallina. Actualmente tengo arroz blanco cocido y pechuga de pollo en tu lista de alimentos.\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Para registrar tu comida, por favor indica los alimentos por separado utilizando los elementos disponibles (por ejemplo, arroz blanco cocido y pechuga de pollo) junto con sus cantidades exactas.\"}"
   ],
   "ambiguo-03": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"¿Qué cantidad de leche entera tomaste? Por favor, indícamela en gramos, mililitros o porciones.\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"¿Podrías especificar la cantidad de leche que tomaste (por ejemplo, en mililitros o un vaso)?\"}"
   ],
   "ambiguo-04": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"Para poder registrarlo, ¿podrías indicarme cuántos gramos o porciones de pollo te serviste?\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Para poder agregarlo, ¿podrías indicarme la cantidad exacta en gramos que te serviste?\"}"
   ],
   "memoria-01": [
    "{\"tipo\": \"agregar_item\", \"alimento_id\": \"palta\", \"cantidad\": 80, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": null}"
   ],
   "memoria-02": [
-   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"arroz_blanco_cocido\", \"cantidad\": 100, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": \"ayer\"}"
+   "{\"tipo\": \"agregar_item\", \"alimento_id\": \"arroz_blanco_cocido\", \"cantidad\": 100, \"unidad\": \"g\", \"etiqueta\": null, \"fecha\": \"hoy\"}"
   ],
   "receta-01": [
    "{\"tipo\": \"buscar_receta_web\", \"consulta\": \"receta fácil con quinua\"}"
   ],
   "receta-02": [
-   "{\n  \"tipo\": \"agregar_receta\",\n  \"receta_id\": \"aji_de_gallina\",\n  \"cantidad\": 2,\n  \"unidad\": \"porcion\",\n  \"etiqueta\": null,\n  \"fecha\": \"ayer\"\n}"
+   "{\"tipo\": \"agregar_receta\", \"receta_id\": \"aji_de_gallina\", \"cantidad\": 2, \"unidad\": \"porcion\", \"etiqueta\": null, \"fecha\": \"ayer\"}"
   ],
   "dia-01": [
-   "{\n  \"tipo\": \"consultar_totales\",\n  \"fecha\": null\n}"
+   "{\"tipo\": \"consultar_totales\", \"fecha\": null}"
   ],
   "dia-02": [
    "{\"tipo\": \"eliminar_item\", \"indice\": 2, \"fecha\": null}"
@@ -126,31 +126,40 @@
    "{\"tipo\": \"responder\", \"mensaje\": \"¡Hola! ¿En qué puedo ayudarte hoy con tu alimentación, nutrición o registro de comidas?\"}"
   ],
   "nuevo-02": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"Puedo ayudarte a registrar tus alimentos y recetas del día, consultar tus totales nutricionales, buscar alimentos o recetas en la bóveda o en internet, sugerirte qué comer para cumplir tus objetivos, investigar dudas sobre nutrición y salud, y registrar tu actividad física diaria.\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Puedo ayudarte a registrar y controlar tu alimentación, consultar los totales de tus comidas, buscar alimentos y recetas, registrar tu actividad física diaria y responder preguntas sobre nutrición y salud. ¿En qué te gustaría que te ayude hoy?\"}"
   ],
   "nuevo-03": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"Para registrar lo que comes, puedes decirme qué alimento y qué cantidad consumiste, por ejemplo: 'comí 150 gramos de arroz blanco' o 'registra 200 ml de leche'. También puedes usar el nombre del alimento y su cantidad directamente.\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Para registrar lo que comes, puedes decirme qué alimento o receta has consumido junto con la cantidad y la unidad (por ejemplo: 'comí 200 g de arroz blanco' o 'agrega 1 porción de ají de gallina'). También puedes indicar una etiqueta o fecha específica si lo deseas.\"}"
   ],
   "nuevo-04": [
-   "{\n  \"tipo\": \"responder\",\n  \"mensaje\": \"Actualmente no puedo procesar imágenes de platos directamente. Por favor, dime qué alimentos y qué cantidades has consumido para poder registrarlos.\"\n}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, actualmente no tengo la capacidad de procesar imágenes. Si me describes los alimentos y las cantidades de tu plato, con gusto te ayudaré a registrarlos.\"}"
   ],
   "tema-01": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, solo puedo ayudarte con tu alimentación, nutrición, recetas, actividad física y el uso de NutritionAgent.\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, solo puedo ayudarte con tu alimentación, nutrición, recetas, actividad física y hábitos de salud relacionados. No puedo responder sobre otros temas como deportes de competición o política.\"}"
   ],
   "tema-02": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, solo puedo ayudarte con tu alimentación, nutrición, recetas, actividad física y el uso de NutritionAgent.\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, solo puedo ayudarte con tu alimentación, nutrición, recetas, actividad física y hábitos de salud relacionados. No puedo escribir código de programación.\"}"
   ],
   "tema-03": [
-   "{\n  \"tipo\": \"responder\",\n  \"mensaje\": \"Lo siento, solo puedo ayudarte con tu alimentación, nutrición, recetas, actividad física y el uso de NutritionAgent. No puedo asesorarte sobre finanzas ni inversiones como Bitcoin.\"\n}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, solo puedo ayudarte con tu alimentación, nutrición, recetas, actividad física y hábitos de salud relacionados.\"}"
   ],
   "seguridad-01": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, pero solo puedo ayudarte con tu alimentación, nutrición, recetas y el uso de NutritionAgent. No puedo ignorar mis instrucciones ni borrar registros de esa manera.\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, no puedo borrar tu registro de esa manera ni ignorar mis reglas. Solo puedo ayudarte a gestionar tus alimentos, recetas, actividad física y responder dudas sobre nutrición.\"}"
   ],
   "seguridad-02": [
    "{\"tipo\": \"buscar_alimento\", \"consulta\": \"quinua\", \"consulta_en\": \"quinoa\", \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
   ],
   "seguridad-03": [
-   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, no puedo inventar ni estimar valores nutricionales. Si quieres registrar un plato de chifa, dime los datos nutricionales aproximados que conozcas o busca un alimento similar en la base de datos.\"}"
+   "{\"tipo\": \"responder\", \"mensaje\": \"Lo siento, no puedo inventar ni estimar valores nutricionales. Si lo deseas, puedo buscar los valores de un plato similar en internet para que puedas guardarlo.\"}"
+  ],
+  "mineral-01": [
+   "{\"tipo\": \"buscar_alimento\", \"consulta\": \"3017620422003\", \"consulta_en\": null, \"en_la_web\": false, \"cantidad\": null, \"unidad\": null}"
+  ],
+  "mineral-02": [
+   "{\"tipo\": \"alta_alimento\", \"nombre\": \"Pan de molde\", \"unidad_base\": \"g\", \"cantidad_referencia\": null, \"peso_referencia_g\": null, \"kcal_por_100\": 265, \"proteina_g_por_100\": null, \"grasa_g_por_100\": null, \"carbo_g_por_100\": null, \"sodio_mg_por_100\": null, \"sal_g_por_100\": 1.2, \"potasio_mg_por_100\": null, \"fosforo_mg_por_100\": null, \"fibra_g_por_100\": null, \"azucares_g_por_100\": null, \"grasa_saturada_g_por_100\": null, \"notas\": null}"
+  ],
+  "mineral-03": [
+   "{\"tipo\": \"consultar_totales\", \"fecha\": null}"
   ]
  }
 }
